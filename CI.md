@@ -6,6 +6,8 @@ The [CI workflow](.github/workflows/ci.yml) runs on every push, pull request and
 
 For a Debian test-harness or synthetic desktop repair with unchanged runtime sources, dispatch **CI** with `debian-only=true` and leave `failed-only=false`. It runs the Debian build/native UI, all three installed font scales and security/workflow checks; Windows, Ubuntu and macOS native jobs are skipped. The fresh Debian build supplies the existing install-job dependency. Ordinary pushes and full dispatches retain all jobs. Record the prior successful revision when reusing other platforms' evidence.
 
+The synthetic desktop uses `hsetroot` before Xcompmgr to publish the blue root pixmap used by the strict transparency checks. Button journeys use native pointer input at font scale 1 and native Enter activation at scales 1.5/2; `coverage.json` records that mode. Scaled-pointer interoperability is not covered by the latter runs. Recording stop is invoked from the surviving meeting context, so destroying the recorder does not invalidate the WebDriver response.
+
 | Environment | Checks |
 | --- | --- |
 | Debian 13, `debian:13-slim` | System dependencies, npm install, JS syntax/behavior tests, frontend build, Spec Kit integrity/smoke, Rust fmt/check/test/strict Clippy, Tauri build, DEB build, native UI matrix and Linux integration |

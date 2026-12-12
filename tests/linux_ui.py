@@ -24,6 +24,7 @@ class NativeUI:
         self.desktop = desktop
         self.current = ''
         self.scrollshots = {}
+        self.font_scale = float(os.environ.get('GDK_DPI_SCALE', '1'))
 
     def until(self, fn, timeout=10):
         deadline = time.monotonic() + timeout
@@ -43,15 +44,24 @@ class NativeUI:
           addEventListener('unhandledrejection', e => window.__ciErrors.push(String(e.reason)));
         }""")
 
-    def click(self, selector):
+    def element(self, selector):
+        self.until(lambda: self.execute('return !!document.querySelector(arguments[0])', [selector]))
         self.execute("const e=document.querySelector(arguments[0]); if(!e) throw Error('missing '+arguments[0]); e.scrollIntoView({block:'center',inline:'nearest'});", [selector])
-        element = self.command('POST', '/element', {'using': 'css selector', 'value': selector})[ELEMENT]
-        self.command('POST', f'/element/{element}/click', {})
+        return self.command('POST', '/element', {'using': 'css selector', 'value': selector})[ELEMENT]
+
+    def click(self, selector):
+        element = self.element(selector)
+        tag = self.execute('return document.querySelector(arguments[0])?.tagName', [selector])
+        if self.font_scale != 1 and tag == 'BUTTON':
+            # Native keyboard activation avoids WebKitGTK's scale-sensitive
+            # pointer coordinates. Scale 1 retains the real pointer journey.
+            self.command('POST', f'/element/{element}/value', {'text': '\ue007'})
+        else:
+            self.command('POST', f'/element/{element}/click', {})
         self.settle()
 
     def fill(self, selector, text):
-        self.click(selector)
-        element = self.command('POST', '/element', {'using': 'css selector', 'value': selector})[ELEMENT]
+        element = self.element(selector)
         self.command('POST', f'/element/{element}/clear', {})
         if text:
             self.command('POST', f'/element/{element}/value', {'text': text})
@@ -151,6 +161,7 @@ class NativeUI:
                   'integrationChecks': [r for r in self.results if not r['name'].startswith('UI ')],
                   'statusDefinition': 'Entrypoint inventory describes planned automation. Only checks with status=passed establish executed checks for this run.',
                   'fontScale': os.environ.get('GDK_DPI_SCALE', '1')}
+        report['buttonInteraction'] = 'native pointer' if self.font_scale == 1 else 'native Enter; scaled-pointer interoperability is uncovered'
         (self.output / 'coverage.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
         cards = []
         for result in checks:
@@ -181,6 +192,7 @@ class NativeUI:
             assert value['ok'], value
         self.window(['/', '/index.html'])
         self.click('.nav-item[data-page="settings"]')
+        self.until(lambda: self.execute('return !!document.querySelector(\'[data-settings-section="general"]\')'))
         self.click('[data-settings-section="general"]')
         if not self.execute("return document.querySelector('[data-group-id=general-appearance]').classList.contains('open')"):
             self.click('[data-group-id="general-appearance"] .setting-group-head')
@@ -319,6 +331,13 @@ class NativeUI:
         self.screen(name, ['#micro-meet-recorder', '#mm-rw-timer', '#mm-rw-pause', '#mm-rw-stop'])
         if self.desktop:
             self.case(name + '-transparent-corners', lambda: self.transparent_corners(name))
+
+    def stop_recording(self, invoke):
+        # The recorder is destroyed by stop. Its own WebDriver async callback
+        # cannot survive that destruction; use the existing meeting context.
+        self.window(['/micromeet.html'])
+        invoke('micromeet_stop_recording')
+        self.window(['/micromeet.html'])
 
     def transparent_corners(self, screenshot):
         from PIL import Image

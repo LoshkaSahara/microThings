@@ -44,6 +44,9 @@ trap cleanup EXIT
 } > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-environment.log" 2>&1
 openbox > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-window-manager.log" 2>&1 &
 wm_pid=$!
+# Publish a root pixmap before the compositor reads its wallpaper. xsetroot's
+# server-only background is replaced by Xcompmgr's gray fallback.
+hsetroot -solid '#89b4fa'
 # Normal client-side composition preserves alpha; automatic server-side (-a)
 # leaves redirected WebKit surfaces black on this synthetic X11 desktop.
 xcompmgr -n > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-compositor.log" 2>&1 &
@@ -77,8 +80,7 @@ else:
 display_api.XCloseDisplay(display)
 PY
 kill -0 "$wm_pid" "$compositor_pid"
-# A known desktop color makes opaque black corners observable in screenshots.
-xsetroot -solid '#89b4fa'
+# The known root pixmap makes opaque black corners observable in screenshots.
 pulseaudio --start --exit-idle-time=-1
 pactl load-module module-null-sink sink_name=ci-synthetic rate=16000 channels=1
 pactl set-default-sink ci-synthetic

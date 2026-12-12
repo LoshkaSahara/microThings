@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import io
+import os
 import urllib.error
 from types import SimpleNamespace
 import unittest
@@ -14,6 +15,38 @@ from linux_webdriver import request_value, invocation_value
 
 
 class HarnessTests(unittest.TestCase):
+    def test_scaled_buttons_use_native_enter_but_scale_one_keeps_pointer(self):
+        for scale, expected in [('1', '/click'), ('1.5', '/value'), ('2', '/value')]:
+            calls = []
+            def command(method, route, body=None):
+                calls.append((method, route, body))
+                return {'element-6066-11e4-a52e-4f735466cecf': 'synthetic-button'}
+            with self.subTest(scale=scale), patch.dict(os.environ, {'GDK_DPI_SCALE': scale}):
+                ui, _ = self.harness(command=command, execute=lambda *args: 'BUTTON')
+                ui.settle = lambda: None
+                ui.click('#button')
+                activations = [call for call in calls if call[1].endswith(('/click', '/value'))]
+                self.assertEqual(len(activations), 1)
+                self.assertEqual(activations[0][1], '/element/synthetic-button' + expected)
+                if expected == '/value':
+                    self.assertEqual(activations[0][2], {'text': '\ue007'})
+
+    def test_recording_stop_uses_surviving_meeting_context(self):
+        ui, _ = self.harness()
+        active = ['recorder']
+        calls = []
+        def select_window(pages):
+            self.assertEqual(pages, ['/micromeet.html'])
+            active[0] = 'meeting'
+            calls.append('select-meeting')
+        def invoke(name):
+            self.assertEqual(active[0], 'meeting', 'recorder would disappear before the async callback')
+            self.assertEqual(name, 'micromeet_stop_recording')
+            calls.append('stop')
+        ui.window = select_window
+        ui.stop_recording(invoke)
+        self.assertEqual(calls, ['select-meeting', 'stop', 'select-meeting'])
+
     def test_application_refusal_is_a_value_not_a_driver_error(self):
         value = {'ok': False, 'error': 'Операция недоступна из этого окна'}
         response = io.BytesIO(json.dumps({'value': value}).encode())

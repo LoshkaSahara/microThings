@@ -152,8 +152,7 @@ try:
             ui.recorder(recording_theme, 'recording', phase='resumed')
             time.sleep(2)  # Deliberate sample duration, not a readiness wait.
         finally:
-            invoke("micromeet_stop_recording")
-            window(['/micromeet.html'])
+            ui.stop_recording(invoke)
         assert invoke("micromeet_recording_status")["recording"] is False
         data = Path(os.environ["XDG_DATA_HOME"]) / "com.utilityhub.desktop" / "micromeet" / meeting["id"]
         for name in ["track_me.wav", "track_them.wav"]:
