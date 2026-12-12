@@ -4,6 +4,10 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const source = fs.readFileSync(new URL('./linux-ui-audit.js', import.meta.url), 'utf8');
+test('Linux package declares the WebKit media sink required for recorded audio', () => {
+  const config = JSON.parse(fs.readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+  assert.ok(config.bundle.linux.deb.depends.includes('gstreamer1.0-plugins-bad'));
+});
 function audit({ style = {}, rect = {}, missing = false, errors = [], broken = false, icons = false } = {}) {
   const element = {
     tagName: 'BUTTON', id: 'primary', hidden: false, parentElement: null,

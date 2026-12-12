@@ -25,6 +25,7 @@ class NativeUI:
         self.current = ''
         self.scrollshots = {}
         self.font_scale = float(os.environ.get('GDK_DPI_SCALE', '1'))
+        self.geometries = []
 
     def until(self, fn, timeout=10):
         deadline = time.monotonic() + timeout
@@ -40,7 +41,7 @@ class NativeUI:
     def monitor(self):
         self.execute("""if (!window.__ciErrors) {
           window.__ciErrors=[];
-          addEventListener('error', e => window.__ciErrors.push(String(e.message || 'resource load error')), true);
+          addEventListener('error', e => window.__ciErrors.push(String(e.message || ('resource load error: '+(e.target?.tagName || 'unknown')+' mediaCode='+(e.target?.error?.code || 0)))), true);
           addEventListener('unhandledrejection', e => window.__ciErrors.push(String(e.reason)));
         }""")
 
@@ -81,14 +82,36 @@ class NativeUI:
         if self.desktop:
             # Desktop evidence must survive invalid/blank WebView captures too.
             try:
-                subprocess.run(['scrot', '--overwrite', str(self.output / f'{self.current}-desktop.png')],
-                               check=True, timeout=15, capture_output=True)
+                self.capture_desktop()
             except Exception as error:
                 errors.append(f'desktop: {error}')
         if errors:
             raise AssertionError('; '.join(errors))
         if self.desktop:
             self.capture_scroll_states()
+
+    def capture_desktop(self):
+        recorder = self.current.startswith('recorder-')
+        rect = None
+        deadline = time.monotonic() + 3 if recorder else 0
+        path = self.output / f'{self.current}-desktop.png'
+        while True:
+            subprocess.run(['scrot', '--overwrite', str(path)], check=True, timeout=15, capture_output=True)
+            if not recorder:
+                return
+            if rect is None:
+                rect = self.command('GET', '/window/rect')
+            from PIL import Image
+            with Image.open(path) as frame:
+                point = (int(rect['x'] + rect['width'] / 2), int(rect['y'] + rect['height'] / 2))
+                assert 0 <= point[0] < frame.width and 0 <= point[1] < frame.height, f'Recorder outside desktop: {rect}'
+                pixel = frame.convert('RGB').getpixel(point)
+            # Only wait for an unpainted desktop center. Opaque/black pixels
+            # proceed immediately to the existing strict corner assertion.
+            if max(abs(value - expected) for value, expected in zip(pixel, (137, 180, 250))) >= 35:
+                return
+            assert time.monotonic() < deadline, 'Recorder desktop paint did not appear within 3s'
+            time.sleep(.1)
 
     def capture_webview(self):
         deadline = time.monotonic() + 3
@@ -162,6 +185,7 @@ class NativeUI:
                   'statusDefinition': 'Entrypoint inventory describes planned automation. Only checks with status=passed establish executed checks for this run.',
                   'fontScale': os.environ.get('GDK_DPI_SCALE', '1')}
         report['buttonInteraction'] = 'native pointer' if self.font_scale == 1 else 'native Enter; scaled-pointer interoperability is uncovered'
+        report['windowGeometries'] = self.geometries
         (self.output / 'coverage.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
         cards = []
         for result in checks:
@@ -180,8 +204,19 @@ class NativeUI:
             '<a href="coverage.json">Coverage and uncovered states</a>. '
             'No claim of complete compositor, GPU or Wayland coverage.</p>' + ''.join(cards), encoding='utf-8')
 
-    def size(self, width, height):
-        self.command('POST', '/window/rect', {'x': 10, 'y': 10, 'width': width, 'height': height})
+    def size(self, width, height, right_aligned=False):
+        ratio = self.execute('return window.devicePixelRatio || 1')
+        assert isinstance(ratio, (int, float)) and 0 < ratio <= 4, f'Invalid devicePixelRatio: {ratio}'
+        physical_width, physical_height = round(width * ratio), round(height * ratio)
+        x = max(10, int(os.environ.get('MICROTHINGS_CI_DESKTOP_WIDTH', '3600')) - physical_width - 16) if right_aligned else 10
+        native = {'x': x, 'y': 16 if right_aligned else 10, 'width': physical_width, 'height': physical_height}
+        self.command('POST', '/window/rect', native)
+        def ready():
+            viewport = self.execute('return {width: innerWidth, height: innerHeight}')
+            return viewport['width'] >= width - 1 and viewport['height'] >= height - 1
+        self.until(ready)
+        self.geometries.append({'requestedCss': {'width': width, 'height': height}, 'native': native,
+                               'devicePixelRatio': ratio, 'viewport': self.execute('return {width: innerWidth, height: innerHeight}')})
         self.settle()
 
     def theme(self, theme):
@@ -305,6 +340,7 @@ class NativeUI:
             self.theme(theme)
             invoke('open_micro_capture')
             self.window(['/microcapture.html'])
+            self.size(1400, 900)
             self.monitor()
             self.screen(f'record-{theme}-empty', ['#capture-app', '#video-frame', '#preview-meta', '#preview-expand-toggle'])
 
@@ -312,6 +348,7 @@ class NativeUI:
         for theme in ['light', 'dark']:
             self.theme(theme)
             self.window(['/micromeet.html'])
+            self.size(1400, 920)
             self.monitor()
             self.until(lambda: self.execute('return document.documentElement.dataset.theme') == theme)
             self.screen(f'meet-{theme}-empty', ['#mm-record-btn', '#mm-search', '.mm-list-empty', '#mm-view-col'])
@@ -325,6 +362,7 @@ class NativeUI:
 
     def recorder(self, theme, state, phase=None):
         self.window(['/micromeet-recorder.html'])
+        self.size(370, 76, right_aligned=True)
         self.monitor()
         self.until(lambda: self.execute("return document.querySelector('#micro-meet-recorder')?.dataset.state") == state)
         name = f'recorder-{theme}-{phase or state}'
@@ -338,6 +376,17 @@ class NativeUI:
         self.window(['/micromeet.html'])
         invoke('micromeet_stop_recording')
         self.window(['/micromeet.html'])
+
+    def audio_metadata(self, meeting_id=None):
+        if meeting_id:
+            self.click(f'.mm-meeting-item[data-id="{meeting_id}"]')
+            self.click('.mm-tab[data-tab="transcript"]')
+            self.until(lambda: self.execute("return [...document.querySelectorAll('.mm-audio-track')].filter(e=>e.dataset.trackPath.includes(arguments[0])).length===2", [meeting_id]))
+        def ready():
+            tracks = self.execute("return [...document.querySelectorAll('audio.mm-audio')].map(e=>({metadata:e.readyState>=1 && Number.isFinite(e.duration) && e.duration>0,error:e.error?.code || 0}))")
+            assert not any(track['error'] for track in tracks), f'WAV metadata failed: {tracks}'
+            return len(tracks) == 2 and all(track['metadata'] for track in tracks)
+        self.until(ready)
 
     def transparent_corners(self, screenshot):
         from PIL import Image
@@ -379,6 +428,7 @@ class NativeUI:
             self.theme(theme)
             self.window(['/micromeet.html'])
             self.command('POST', '/refresh', {})
+            self.size(1400, 920)
             self.until(lambda: self.execute('return !!document.querySelector("[data-id=ci-ui-long]")'))
             self.monitor()
             for name, *_ in fixtures:

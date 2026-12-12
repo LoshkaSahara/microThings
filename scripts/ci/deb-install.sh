@@ -16,6 +16,7 @@ dpkg-deb --contents "$package"
 apt-get update
 apt-get install -y --no-install-recommends "./$package"
 test "$(dpkg-query -W -f='${db:Status-Status}' micro-things)" = installed
+test "$(dpkg-query -W -f='${db:Status-Status}' gstreamer1.0-plugins-bad)" = installed
 test -x /usr/bin/microthings
 test -f /usr/share/applications/microThings.desktop
 ldd /usr/bin/microthings > test-results/linux-ldd.log

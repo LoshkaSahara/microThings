@@ -8,6 +8,8 @@ For a Debian test-harness or synthetic desktop repair with unchanged runtime sou
 
 The synthetic desktop uses `hsetroot` before Xcompmgr to publish the blue root pixmap used by the strict transparency checks. Button journeys use native pointer input at font scale 1 and native Enter activation at scales 1.5/2; `coverage.json` records that mode. Scaled-pointer interoperability is not covered by the latter runs. Recording stop is invoked from the surviving meeting context, so destroying the recorder does not invalidate the WebDriver response.
 
+Window scenarios specify CSS viewport dimensions; the harness converts these to native screen pixels using the measured `devicePixelRatio` and records both requested and observed geometry. The synthetic desktop is 3600×2400 to fit double-scale windows. Desktop recorder capture waits up to three seconds for its first visible frame, then retains the strict opaque-corner assertions. Linux packages explicitly require `gstreamer1.0-plugins-bad` for WebKit's `fakevideosink`; clean install verifies that dependency before test packages are added. CI additionally checks `gst-inspect` and the real browser metadata of both recorded synthetic WAV tracks.
+
 | Environment | Checks |
 | --- | --- |
 | Debian 13, `debian:13-slim` | System dependencies, npm install, JS syntax/behavior tests, frontend build, Spec Kit integrity/smoke, Rust fmt/check/test/strict Clippy, Tauri build, DEB build, native UI matrix and Linux integration |
@@ -53,11 +55,11 @@ Results for the current revision belong in its Actions logs. Local verification 
 
 ## Native interface state matrix
 
-The primary build job and all three clean-install jobs run the real Tauri application through WebKitWebDriver. There is no mock IPC layer, patched application, sandbox bypass, API credential or host-device access. Openbox and xcompmgr provide a synthetic composited X11 desktop. `GDK_DPI_SCALE` changes test font DPI; it does not prove fractional monitor scaling. Xvfb uses a fixed 3200×2200 screen. Python Pillow, Openbox, xcompmgr, scrot, x11-utils and x11-xserver-utils are CI-only Debian packages.
+The primary build job and all three clean-install jobs run the real Tauri application through WebKitWebDriver. There is no mock IPC layer, patched application, sandbox bypass, API credential or host-device access. Openbox and xcompmgr provide a synthetic composited X11 desktop. `GDK_DPI_SCALE` changes test font DPI; it does not prove fractional monitor scaling. Xvfb uses a fixed 3600×2400 screen. Python Pillow, Openbox, xcompmgr, scrot, x11-utils and x11-xserver-utils are CI-only Debian packages.
 
 | Surface | Automated display states |
 | --- | --- |
-| Hub | Overview, shortcuts, five settings sections; every discovered subtab; every accordion collapsed and expanded; light/dark × 1200×650, 1400×790, 1600×1000 outer window sizes |
+| Hub | Overview, shortcuts, five settings sections; every discovered subtab; every accordion collapsed and expanded; light/dark × 1200×650, 1400×790, 1600×1000 CSS viewport sizes |
 | Provider dialogs | OpenAI, Claude, compatible provider, empty dialog, long display name/model ID, populated model list, search with no results; both chat and meeting connection tabs |
 | Command dialogs | New and edit preset, long Unicode name and multiline instruction, scope control, cancel without changing data |
 | Chat | No model, long multiline draft, command menu, selected command/reset; light/dark × 620×380, 720×560, 900×900; native missing-credential error with a synthetic model |

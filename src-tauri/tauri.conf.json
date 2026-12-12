@@ -46,7 +46,8 @@
           "pulseaudio-utils",
           "libglib2.0-bin",
           "libxdo3",
-          "libxkbcommon0"
+          "libxkbcommon0",
+          "gstreamer1.0-plugins-bad"
         ]
       }
     },

@@ -161,6 +161,7 @@ try:
             with wave.open(str(file), "rb") as wav:
                 assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (16000, 1, 2)
                 assert wav.getnframes() > 0
+        ui.audio_metadata(meeting['id'])
     for recording_theme in ['light', 'dark']:
         ui.theme(recording_theme)
         window(['/micromeet.html'])

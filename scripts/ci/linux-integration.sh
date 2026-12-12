@@ -9,8 +9,8 @@ if [ "${1-}" != --session ]; then
   chown ci-test:ci-test test-results
   # Never disable the WebKit sandbox to run the application as root.
   runuser -u ci-test -- env MICROTHINGS_CI_BINARY="$binary" MICROTHINGS_CI_WORKSPACE="$workspace" \
-    GDK_BACKEND=x11 GDK_DPI_SCALE="${GDK_DPI_SCALE:-1}" \
-    dbus-run-session -- xvfb-run -a -s '-screen 0 3200x2200x24 +extension Composite' \
+    GDK_BACKEND=x11 GDK_DPI_SCALE="${GDK_DPI_SCALE:-1}" MICROTHINGS_CI_DESKTOP_WIDTH=3600 \
+    dbus-run-session -- xvfb-run -a -s '-screen 0 3600x2400x24 +extension Composite' \
     bash scripts/ci/linux-integration.sh --session
   exit
 fi
@@ -40,6 +40,8 @@ trap cleanup EXIT
   cat /etc/os-release
   printf 'GDK_BACKEND=%s GDK_DPI_SCALE=%s\n' "$GDK_BACKEND" "$GDK_DPI_SCALE"
   dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver openbox xcompmgr fonts-dejavu-core
+  gst-inspect-1.0 fakevideosink
+  gst-inspect-1.0 wavparse
   xdpyinfo
 } > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-environment.log" 2>&1
 openbox > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-window-manager.log" 2>&1 &

@@ -15,6 +15,46 @@ from linux_webdriver import request_value, invocation_value
 
 
 class HarnessTests(unittest.TestCase):
+    def test_sizes_convert_requested_css_pixels_to_native_screen_pixels(self):
+        for ratio in [1, 1.5, 2]:
+            calls = []
+            def execute(script, args=None):
+                if script == 'return window.devicePixelRatio || 1':
+                    return ratio
+                return {'width': 620, 'height': 380}
+            ui, _ = self.harness(command=lambda *args: calls.append(args), execute=execute)
+            ui.settle = lambda: None
+            ui.size(620, 380)
+            self.assertIn(('POST', '/window/rect', {'x': 10, 'y': 10, 'width': round(620 * ratio), 'height': round(380 * ratio)}), calls)
+            self.assertEqual(ui.geometries[-1]['viewport'], {'width': 620, 'height': 380})
+
+    def test_audio_metadata_requires_both_tracks_and_rejects_media_errors(self):
+        ui, _ = self.harness(execute=lambda *args: [{'metadata': True, 'error': 0}] * 2)
+        ui.audio_metadata()
+        ui.execute = lambda *args: [{'metadata': False, 'error': 4}, {'metadata': True, 'error': 0}]
+        with self.assertRaisesRegex(AssertionError, 'WAV metadata'):
+            ui.audio_metadata()
+
+    def test_recorder_desktop_waits_for_first_paint_but_persistent_absence_fails(self):
+        from PIL import Image
+        ui, _ = self.harness(command=lambda *args: {'x': 10, 'y': 10, 'width': 370, 'height': 76},
+                             execute=lambda *args: '/micromeet-recorder.html')
+        ui.current = 'recorder-first-paint'
+        frames = [False, True]
+        def capture(*args, **kwargs):
+            visible = frames.pop(0) if len(frames) > 1 else frames[0]
+            frame = Image.new('RGB', (500, 300), (137, 180, 250))
+            if visible:
+                frame.putpixel((195, 48), (36, 36, 54))
+            frame.save(ui.output / f'{ui.current}-desktop.png')
+        with patch('linux_ui.subprocess.run', side_effect=capture) as native, patch('linux_ui.time.sleep'):
+            ui.capture_desktop()
+        self.assertEqual(native.call_count, 2)
+        frames[:] = [False]
+        with patch('linux_ui.subprocess.run', side_effect=capture), patch('linux_ui.time.monotonic', side_effect=[0, 0, 4]), patch('linux_ui.time.sleep'):
+            with self.assertRaisesRegex(AssertionError, 'Recorder desktop paint'):
+                ui.capture_desktop()
+
     def test_scaled_buttons_use_native_enter_but_scale_one_keeps_pointer(self):
         for scale, expected in [('1', '/click'), ('1.5', '/value'), ('2', '/value')]:
             calls = []

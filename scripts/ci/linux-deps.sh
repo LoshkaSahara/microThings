@@ -16,4 +16,5 @@ elif [ "$mode" != runtime ]; then
 fi
 apt-get install -y --no-install-recommends python3 dbus-x11 xvfb xauth xdotool xclip \
   pulseaudio pulseaudio-utils webkit2gtk-driver fonts-dejavu-core file \
-  openbox xcompmgr hsetroot scrot python3-pil x11-utils x11-xserver-utils
+  openbox xcompmgr hsetroot scrot python3-pil x11-utils x11-xserver-utils \
+  gstreamer1.0-plugins-bad gstreamer1.0-tools
