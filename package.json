@@ -13,7 +13,7 @@
     "prepare:ffmpeg:dev": "node scripts/prepare-ffmpeg.mjs --dev"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/api": "2.13.0",
     "mediabunny": "1.65.0"
   },
   "devDependencies": {

@@ -22186,9 +22186,9 @@ Source: https://www.npmjs.com/package/@rollup/rollup-win32-x64-msvc/v/4.66.0
 
 
 ========================================================================
-npm: @tauri-apps/api 2.12.4
+npm: @tauri-apps/api 2.13.0
 License: Apache-2.0 OR MIT
-Source: https://www.npmjs.com/package/@tauri-apps/api/v/2.12.4
+Source: https://www.npmjs.com/package/@tauri-apps/api/v/2.13.0
 
 License text identical to: Rust: arboard 3.7.0
 

@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { checkProjectTauriVersions } from './check-tauri-versions.mjs';
+
+checkProjectTauriVersions();
 
 const files = [];
 function walk(dir) {
