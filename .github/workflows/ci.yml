@@ -1,0 +1,281 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      failed-only:
+        description: 'Check only Windows and installed Debian scale 2'
+        type: boolean
+        default: false
+      source-run-id:
+        description: 'Existing run with unchanged debian-install-input (required for failed-only)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+
+jobs:
+  debian:
+    if: ${{ !inputs.failed-only }}
+    name: Debian 13 build and native UI
+    runs-on: ubuntu-24.04
+    container: debian:13-slim
+    timeout-minutes: 90
+    outputs:
+      package-id: ${{ steps.package.outputs.artifact-id }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Bootstrap container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git bash
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6, verified upstream ref
+        with:
+          persist-credentials: false
+      - name: Debian system dependencies
+        run: bash scripts/ci/linux-deps.sh build
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: rust-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: debian-stable-rust-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: debian-stable-rust-
+      - name: Frontend and tooling tests
+        run: |
+          npm ci
+          node scripts/check-js.mjs
+          node --test tests/*.test.js
+          python3 -m unittest discover -s tests -p test_linux_ui.py
+          npm run build
+      - name: Spec Kit integrity and isolated smoke
+        run: |
+          bash scripts/ci/install-pwsh.sh
+          pwsh -NoProfile -File scripts/check-speckit.ps1
+      - name: Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - name: Compile all targets
+        run: cargo check --manifest-path src-tauri/Cargo.toml --locked --all-targets
+      - name: Unit and regression tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - name: Strict Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+      - name: Build Tauri and DEB
+        run: npm run tauri -- build --bundles deb -- --locked
+      - name: Install Linux test driver
+        run: |
+          cargo install tauri-driver --version 2.2.0 --locked
+          install -m755 "$HOME/.cargo/bin/tauri-driver" /usr/local/bin/tauri-driver
+      - name: Stage package for clean installation
+        run: |
+          mkdir -p test-results/debian-package
+          cp src-tauri/target/release/bundle/deb/*.deb test-results/debian-package/
+          cp /usr/local/bin/tauri-driver test-results/debian-package/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: package
+        with:
+          name: debian-install-input
+          path: test-results/debian-package/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Native WebKitGTK UI matrix and Linux integration
+        run: bash scripts/ci/linux-integration.sh "$PWD/src-tauri/target/release/microthings"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: debian-integration-evidence
+          path: test-results/linux-*
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: warn
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: ${{ !cancelled() && steps.rust-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+
+  debian-install:
+    name: Debian 13 installed UI (font scale ${{ matrix.font-scale }})
+    needs: debian
+    if: ${{ !cancelled() && (inputs.failed-only || needs.debian.outputs.package-id != '') }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    container: debian:13-slim
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        font-scale: ${{ fromJSON(inputs.failed-only && '["2"]' || '["1", "1.5", "2"]') }}
+    env:
+      GDK_DPI_SCALE: ${{ matrix.font-scale }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Bootstrap clean container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git bash
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: debian-install-input
+          path: test-results/debian-package
+          run-id: ${{ inputs.failed-only && inputs.source-run-id || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify and install DEB without development dependencies
+        run: bash scripts/ci/deb-install.sh
+      - name: Installed application integration smoke
+        run: |
+          bash scripts/ci/linux-deps.sh runtime
+          install -m755 test-results/debian-package/tauri-driver /usr/local/bin/tauri-driver
+          bash scripts/ci/linux-integration.sh /usr/bin/microthings
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: debian-installed-evidence-font-${{ matrix.font-scale }}
+          path: test-results/linux-*
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: warn
+
+  native:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.failed-only && '[{"name":"Windows","os":"windows-2022"}]' || '[{"name":"Ubuntu","os":"ubuntu-24.04"},{"name":"Windows","os":"windows-2022"},{"name":"macOS","os":"macos-15"}]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Ubuntu system dependencies
+        if: runner.os == 'Linux'
+        run: sudo bash scripts/ci/linux-deps.sh build
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: rust-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: native-${{ runner.os }}-${{ runner.arch }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: native-${{ runner.os }}-${{ runner.arch }}-rust-
+      - name: Frontend and tooling tests
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/check-js.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test tests/security.test.js tests/publication.test.js tests/ci-selection.test.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Spec Kit integrity and isolated smoke
+        shell: pwsh
+        run: ./scripts/check-speckit.ps1
+      - name: Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - name: Compile all targets
+        run: cargo check --manifest-path src-tauri/Cargo.toml --locked --all-targets
+      - name: Unit and regression tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - name: Strict Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+      - name: Build Tauri (no installer or release publication)
+        run: npm run tauri -- build --no-bundle -- --locked
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: ${{ !cancelled() && steps.rust-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+
+  security:
+    if: ${{ !inputs.failed-only }}
+    name: Security and workflow checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-audit
+          key: security-cargo-audit-0.23.0-${{ runner.os }}
+      - name: Secret, publication and workflow checks
+        run: bash scripts/ci/security-tools.sh
+      - name: npm vulnerability audit
+        run: |
+          npm ci
+          npm audit --audit-level=moderate
+      - name: Rust vulnerability audit (warnings retained)
+        run: |
+          if ! command -v cargo-audit; then cargo install cargo-audit --version 0.23.0 --locked; fi
+          cd src-tauri
+          cargo audit
+      - name: Security static analysis
+        run: |
+          python3 -m venv /tmp/microthings-semgrep
+          /tmp/microthings-semgrep/bin/pip install semgrep==1.188.0
+          /tmp/microthings-semgrep/bin/semgrep scan --config .github/semgrep.yml --strict src scripts microcapture.js src-tauri/src
+          /tmp/microthings-semgrep/bin/semgrep scan --config .github/semgrep.yml --severity ERROR --error --strict src scripts microcapture.js src-tauri/src

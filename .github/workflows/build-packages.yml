@@ -1,0 +1,344 @@
+name: Build packages
+run-name: Packages (${{ inputs.platform }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to package
+        type: choice
+        options: [all, windows, linux, macos]
+        default: all
+        required: true
+      publish-release:
+        description: Publish verified packages to GitHub Releases (requires all)
+        type: boolean
+        default: false
+      reuse-macos-run:
+        description: Optional successful source-equivalent macOS run for failed-platform retry
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+  PUBLISH_RELEASE: ${{ inputs.publish-release }}
+  PLATFORM_SELECTION: ${{ inputs.platform }}
+
+jobs:
+  windows:
+    name: Windows x64 portable ZIP
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'windows' }}
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: packages-Windows-x64-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: native-Windows-X64-rust-
+      - name: Install locked frontend dependencies
+        run: npm ci
+      - name: Validate packaging tooling
+        run: |
+          node scripts/check-js.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test tests/package-artifacts.test.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test tests/release-assets.test.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/check-speckit.ps1
+      - name: Resolve version and portable config
+        id: package
+        run: node scripts/ci/package-artifacts.mjs prepare windows
+      - name: Prepare verified Microsoft local WebView2
+        run: ./scripts/ci/prepare-webview2.ps1
+      - name: Build Windows executable and resources
+        run: npm run build:windows -- --target x86_64-pc-windows-msvc --config test-results/package-config.json
+      - name: Stage and archive portable package
+        run: |
+          node scripts/ci/package-artifacts.mjs stage windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $folder = Join-Path $PWD "test-results/staging/microThings-$version"
+          $zip = Join-Path $PWD "test-results/packages/windows/microThings-$version-windows-x64-portable.zip"
+          Compress-Archive -LiteralPath $folder -DestinationPath $zip -CompressionLevel Optimal
+          node scripts/ci/package-artifacts.mjs checksum windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify extracted portable startup uses bundled WebView2
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $zip = Join-Path $PWD "test-results/packages/windows/microThings-$version-windows-x64-portable.zip"
+          $smoke = Join-Path $PWD 'test-results/portable-smoke'
+          Expand-Archive -LiteralPath $zip -DestinationPath $smoke
+          $appDir = Join-Path $smoke "microThings-$version"
+          $exe = Join-Path $appDir 'microThings.exe'
+          if (!(Test-Path -LiteralPath (Join-Path $appDir 'portable.flag') -PathType Leaf)) { throw 'Portable marker is missing from extracted ZIP' }
+          $appProcess = Start-Process -FilePath $exe -WorkingDirectory $appDir -WindowStyle Hidden -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(30)
+            $runtime = $null
+            $dataReady = $false
+            do {
+              $appProcess.Refresh()
+              if ($appProcess.HasExited) { throw 'Portable application exited before startup completed' }
+              $runtime = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($appDir + '\', [StringComparison]::OrdinalIgnoreCase) }
+              # Tauri starts WebView2 before .setup() initializes portable data.
+              $dataReady = Test-Path -LiteralPath (Join-Path $appDir 'data') -PathType Container
+              if (!$runtime -or !$dataReady) { Start-Sleep -Milliseconds 500 }
+            } until (($runtime -and $dataReady) -or (Get-Date) -ge $deadline)
+            $appProcess.Refresh()
+            if ($appProcess.HasExited) { throw 'Portable application exited during startup' }
+            if (!$runtime) { throw 'Bundled WebView2 process was not observed' }
+            if (!$dataReady) { throw 'Portable data directory was not created within startup deadline' }
+            Write-Output 'Portable startup and local WebView2 verified in extracted ZIP'
+          } finally {
+            if (!$appProcess.HasExited) { & "$env:SystemRoot/System32/taskkill.exe" /PID $appProcess.Id /T /F | Out-Null }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: test-results/packages/windows/*
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+  linux:
+    name: Debian amd64 DEB
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'linux' }}
+    runs-on: ubuntu-24.04
+    container: debian:13-slim
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Bootstrap Debian container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git bash
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install Debian build dependencies
+        run: bash scripts/ci/linux-deps.sh build
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: packages-Debian-amd64-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: debian-stable-rust-
+      - name: Validate packaging tooling and workflow
+        run: |
+          npm ci
+          node scripts/check-js.mjs
+          node --test tests/package-artifacts.test.js
+          node --test tests/release-assets.test.js
+          bash scripts/ci/install-pwsh.sh
+          pwsh -NoProfile -File scripts/check-speckit.ps1
+          curl --fail --location --proto '=https' --tlsv1.2 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o /tmp/actionlint.tgz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tgz' | sha256sum --check
+          tar -xzf /tmp/actionlint.tgz -C /tmp actionlint
+          /tmp/actionlint -shellcheck= .github/workflows/build-packages.yml
+      - name: Resolve package identity
+        id: package
+        run: node scripts/ci/package-artifacts.mjs prepare linux
+      - name: Build Debian package
+        run: npm run tauri -- build --ci --bundles deb -- --locked
+      - name: Verify DEB metadata and dependencies
+        run: |
+          node scripts/ci/package-artifacts.mjs collect linux
+          version=$(node -p "JSON.parse(require('fs').readFileSync('package.json')).version")
+          package="test-results/packages/linux/microThings-$version-linux-amd64.deb"
+          test "$(dpkg-deb --field "$package" Architecture)" = amd64
+          test "$(dpkg-deb --field "$package" Version)" = "$version"
+          dpkg-deb --field "$package" Depends
+          for dependency in libpulse0 pulseaudio-utils libglib2.0-bin libxdo3 libxkbcommon0 libwebkit2gtk-4.1-0; do
+            dpkg-deb --field "$package" Depends | grep -F "$dependency"
+          done
+          apt-get install -y --no-install-recommends "./$package"
+          ldd /usr/bin/microthings | tee test-results/package-ldd.log
+          if grep -q 'not found' test-results/package-ldd.log; then exit 1; fi
+          node scripts/ci/package-artifacts.mjs checksum linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: test-results/packages/linux/*
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+  macos:
+    name: macOS Universal DMG
+    if: ${{ (inputs.platform == 'all' || inputs.platform == 'macos') && !(inputs.publish-release && inputs.reuse-macos-run != '') }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      APPLE_SIGNING_IDENTITY: '-'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: packages-macOS-universal-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: native-macOS-
+      - name: Validate packaging tooling
+        run: |
+          npm ci
+          node scripts/check-js.mjs
+          node --test tests/package-artifacts.test.js
+          node --test tests/release-assets.test.js
+          pwsh -NoProfile -File scripts/check-speckit.ps1
+      - name: Prepare existing application icon
+        run: npm run tauri -- icon src-tauri/icons/icon.png --output src-tauri/ci-icons
+      - name: Resolve package identity and macOS config
+        id: package
+        run: node scripts/ci/package-artifacts.mjs prepare macos
+      - name: Build Universal DMG
+        run: npm run tauri -- build --ci --target universal-apple-darwin --bundles dmg --config test-results/package-config.json -- --locked
+      - name: Verify DMG and mounted Universal app
+        run: |
+          node scripts/ci/package-artifacts.mjs collect macos
+          version=$(node -p "JSON.parse(require('fs').readFileSync('package.json')).version")
+          image="test-results/packages/macos/microThings-$version-macos-universal.dmg"
+          hdiutil verify "$image"
+          mount="$RUNNER_TEMP/microthings-dmg"
+          mkdir -p "$mount"
+          hdiutil attach "$image" -nobrowse -readonly -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/microThings.app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          lipo "$app/Contents/MacOS/$executable" -verify_arch arm64 x86_64
+          codesign --verify --deep --strict "$app"
+          node scripts/ci/package-artifacts.mjs checksum macos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: test-results/packages/macos/*
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+  security:
+    name: Security for packaged source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SEMGREP_SEND_METRICS: 'off'
+      SEMGREP_ENABLE_VERSION_CHECK: '0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - name: Secret, publication and workflow checks
+        run: bash scripts/ci/security-tools.sh
+      - name: Locked frontend dependency audit
+        run: |
+          npm ci
+          npm audit --audit-level=moderate
+      - name: Rust dependency audit (warnings retained)
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo audit --file src-tauri/Cargo.lock
+      - name: Static security checks
+        run: |
+          python3 -m venv /tmp/microthings-package-semgrep
+          /tmp/microthings-package-semgrep/bin/pip install semgrep==1.188.0
+          /tmp/microthings-package-semgrep/bin/semgrep scan --config .github/semgrep.yml --strict src scripts microcapture.js src-tauri/src
+          /tmp/microthings-package-semgrep/bin/semgrep scan --config .github/semgrep.yml --severity ERROR --error --strict src scripts microcapture.js src-tauri/src
+
+  release:
+    name: Publish verified release
+    needs: [security, windows, linux, macos]
+    if: ${{ !cancelled() && inputs.publish-release && inputs.platform == 'all' && needs.security.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.reuse-macos-run != '')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    env:
+      REUSE_MACOS_RUN: ${{ inputs.reuse-macos-run }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: microThings-*
+          path: test-results/release-inputs
+          merge-multiple: false
+      - name: Validate reused macOS provenance
+        id: reuse
+        if: ${{ inputs.reuse-macos-run != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish-release.mjs --validate-reused-macos
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        if: ${{ inputs.reuse-macos-run != '' }}
+        with:
+          name: ${{ steps.reuse.outputs.artifact }}
+          path: test-results/release-inputs/${{ steps.reuse.outputs.artifact }}
+          run-id: ${{ inputs.reuse-macos-run }}
+          github-token: ${{ github.token }}
+      - name: Verify assets and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish-release.mjs

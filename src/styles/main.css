@@ -1,0 +1,1779 @@
+:root{font-family:var(--font-ui);color:var(--ui-text);background:var(--ui-bg);font-synthesis:none;text-rendering:optimizeLegibility}
+*{box-sizing:border-box}body{margin:0;min-width:900px;min-height:100vh}button,input,select,textarea{font:inherit}button{cursor:pointer}.shell{display:flex;min-height:100vh}.sidebar{width:258px;flex:0 0 258px;background:#fff;border-right:1px solid var(--line);padding:22px 14px 16px;display:flex;flex-direction:column;min-height:100vh}.brand{display:flex;align-items:center;gap:11px;padding:0 9px 27px}.brand-mark{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:#f0edfc}.brand-mark img{width:29px;height:29px}.brand-title{font-size:16.8px;font-weight:750;letter-spacing:-.25px}.brand-subtitle{font-size:10.5px;color:var(--muted);margin-top:3px}.nav-caption{padding:0 12px 8px;color:#8995a3;font-size:9.45px;font-weight:750;letter-spacing:.08em}.nav-list{display:grid;gap:4px}.nav-item{width:100%;height:42px;border:0;border-radius:9px;background:transparent;display:flex;align-items:center;gap:12px;padding:0 12px;color:#536171;text-align:left;font-size:12.6px;transition:background .15s,color .15s}.nav-item:hover{background:#f4f7f9;color:#263545}.nav-item.active{background:#eaf4fc;color:#086cb7;font-weight:650}.nav-icon{width:19px;height:19px;display:grid;place-items:center;color:currentColor}.nav-icon svg{width:18px;height:18px}.nav-count{margin-left:auto;font-size:10.5px;color:#788595;background:#edf1f4;border-radius:20px;min-width:20px;height:20px;display:grid;place-items:center}.nav-item.active .nav-count{background:#d5eafa;color:#086cb7}.nav-caption-system{margin-top:25px}.sidebar-bottom{margin-top:auto;padding:17px 11px 2px;border-top:1px solid var(--line-soft)}.build-label{font-size:9.45px;color:#8c97a4;letter-spacing:.05em;font-weight:650}.runtime-label{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:10.5px;color:#748190}.runtime-dot{width:7px;height:7px;border-radius:50%;background:#20a36a}.main-area{min-width:0;flex:1}.topbar{height:66px;display:flex;align-items:center;justify-content:space-between;padding:0 30px;border-bottom:1px solid #e5e9ed;background:#fff;position:sticky;top:0;z-index:10}.breadcrumbs{display:flex;align-items:center;gap:9px;font-size:11.55px;color:#8b96a2}.breadcrumbs strong{color:#374454;font-weight:650}.crumb-sep{color:#c2cad2}.top-icon-btn{width:35px;height:35px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;background:#fff;color:#657486}.top-icon-btn:hover{background:#f5f8fa;color:var(--blue)}.top-icon-btn svg{width:17px;height:17px}.page-content{padding:26px 30px 40px;max-width:1500px;margin:0 auto}.page-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:20px}.page-heading h1{font-size:25.2px;letter-spacing:-.45px;margin:0 0 6px;font-weight:750}.page-heading p{font-size:12.6px;color:var(--muted);margin:0;line-height:1.5}.heading-actions{display:flex;gap:8px}.primary-btn,.secondary-btn{height:35px;padding:0 13px;border-radius:8px;font-size:11.55px;font-weight:650;display:inline-flex;align-items:center;gap:7px}.primary-btn{border:1px solid var(--blue);background:var(--blue);color:#fff}.primary-btn:hover{background:var(--blue-dark)}.secondary-btn{border:1px solid var(--line);background:#fff;color:#526171}.secondary-btn:hover{background:#f7f9fb}.primary-btn svg,.secondary-btn svg{width:15px;height:15px}.dashboard-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(340px,.88fr);gap:18px;align-items:start}.stack{display:grid;gap:16px}.panel{background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 1px 2px #26354505}.panel-head{height:55px;padding:0 17px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line-soft)}.panel-head h2{font-size:14.7px;margin:0;font-weight:700}.panel-head a,.text-link{border:0;background:transparent;color:var(--blue);font-size:11.55px;text-decoration:none}.panel-body{padding:9px 16px 13px}.quick-row{display:flex;align-items:center;gap:13px;min-height:75px;padding:9px 3px;border-bottom:1px solid var(--line-soft)}.quick-row:last-child{border-bottom:0}.app-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:12px;background:#f0edfc;color:#6957c8}.app-icon.pink{background:#f9eaf0;color:#ce426c}.app-icon svg{width:22px;height:22px}.quick-copy{min-width:0;flex:1}.quick-copy strong{display:block;font-size:12.6px;font-weight:700;margin-bottom:4px}.quick-copy span{font-size:11.55px;color:var(--muted)}.key-group{display:flex;align-items:center;gap:5px;white-space:nowrap;margin-left:12px}.keycap{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:27px;padding:0 8px;border:1px solid #d5dde5;border-radius:6px;background:#f5f7f9;color:#435160;font-size:10.5px;box-shadow:0 1px 0 #d8e0e7}.key-plus{font-size:11.55px;color:#8a95a2}.app-list-row{display:flex;align-items:center;gap:12px;min-height:68px;padding:9px 15px;border-bottom:1px solid var(--line-soft);cursor:pointer;transition:background .14s}.app-list-row:last-child{border-bottom:0}.app-list-row:hover{background:#f8fafc}.app-list-row .quick-copy{flex:1}.app-list-row .quick-copy strong{margin-bottom:4px}.status-enabled{font-size:10.5px;color:var(--green)}.status-disabled{font-size:10.5px;color:#8994a1}.row-actions{display:flex;align-items:center;gap:10px}.chevron{color:#85919e;width:16px;height:16px}.chevron svg{width:16px;height:16px}.switch{border:0;width:38px;height:22px;border-radius:20px;background:#c2cbd4;padding:3px;position:relative;transition:background .15s;flex:0 0 38px}.switch:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0002;transition:transform .15s}.switch.on{background:var(--blue)}.switch.on:after{transform:translateX(16px)}.switch:focus-visible{outline:3px solid #b6daf4;outline-offset:2px}.mini-settings{padding:8px 16px}.mini-setting-row{display:flex;align-items:center;gap:10px;min-height:54px;border-bottom:1px solid var(--line-soft)}.mini-setting-row:last-child{border-bottom:0}.mini-setting-row .setting-symbol{width:23px;height:23px;color:#0878d1;display:grid;place-items:center}.mini-setting-row .setting-symbol svg{width:19px;height:19px}.mini-setting-row span:nth-child(2){font-size:11.55px;color:#475463;flex:1}.settings-page-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:17px;align-items:start}.settings-menu{padding:8px}.settings-menu button{display:flex;align-items:center;gap:10px;border:0;background:transparent;width:100%;text-align:left;height:39px;padding:0 10px;border-radius:8px;color:#586575;font-size:11.55px}.settings-menu button:hover{background:#f6f8fa}.settings-menu button.active{background:var(--blue-soft);color:#086cb7;font-weight:650}.settings-menu svg{width:16px;height:16px}.settings-body{padding:21px}.settings-body h2{font-size:18.9px;margin:0 0 6px}.settings-lead{font-size:11.55px;line-height:1.5;color:var(--muted);margin:0 0 18px}.setting-card{border:1px solid var(--line);border-radius:11px;padding:14px 16px;margin-bottom:13px}.setting-card h3{font-size:12.6px;margin:0 0 8px}.setting-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,260px);gap:18px;align-items:center;padding:12px 0;border-top:1px solid var(--line-soft)}.setting-row:first-of-type{border-top:0;padding-top:4px}.setting-label{font-size:11.55px;font-weight:650}.setting-hint{display:block;margin-top:4px;font-size:10.5px;font-weight:400;line-height:1.45;color:var(--muted)}.setting-control{display:flex;align-items:center;justify-content:flex-end;gap:9px}.input,.select{width:100%;height:34px;border:1px solid #d6dee6;border-radius:7px;background:#fff;padding:0 10px;color:#3b4856;font-size:11.55px;outline:0}.input:focus,.select:focus{border-color:#86bce4;box-shadow:0 0 0 3px #e5f2fb}.info-box{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid #d7e9f7;border-radius:9px;background:#f3f9fd;color:#567087;font-size:10.5px;line-height:1.5}.info-box svg{color:var(--blue);width:15px;height:15px;flex:0 0 15px}.command-list{display:grid;gap:8px}.command-item{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:9px;background:#fff}.command-item strong{font-size:11.55px;display:block}.command-item p{font-size:10.5px;color:var(--muted);margin:4px 0 0;line-height:1.45}.command-actions{display:flex;gap:6px}.small-button{height:29px;padding:0 9px;background:#fff;border:1px solid var(--line);border-radius:7px;color:#536171;font-size:10.5px}.small-button:hover{background:#f4f7f9}.small-button.danger:hover{color:#b83232;background:#fff5f5}.pill{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:20px;background:#eef2f5;color:#748191;font-size:9.45px;margin-left:6px}.pill.preset{background:#eef6fc;color:#1c75b5}.empty-list{padding:22px;border:1px dashed #d6dee6;border-radius:9px;text-align:center;color:#86919d;font-size:11.55px}.shortcut-table{width:100%;border-collapse:collapse}.shortcut-table th,.shortcut-table td{padding:12px 10px;text-align:left;border-bottom:1px solid var(--line-soft);font-size:11.55px}.shortcut-table th{font-size:9.45px;text-transform:uppercase;letter-spacing:.06em;color:#8b96a3;font-weight:700}.shortcut-table td:last-child{text-align:right}.toast-root{position:fixed;right:22px;bottom:20px;z-index:50;display:grid;gap:8px}.toast{padding:10px 13px;border-radius:9px;background:#263544;color:white;font-size:11.55px;box-shadow:var(--shadow);animation:toast-in .18s ease}@keyframes toast-in{from{transform:translateY(6px);opacity:0}to{transform:translateY(0);opacity:1}}.modal-backdrop{position:fixed;inset:0;z-index:40;background:#1a293855;display:flex;align-items:center;justify-content:center;padding:20px}.modal{width:min(520px,100%);background:#fff;border-radius:14px;border:1px solid var(--line);box-shadow:0 20px 60px #1b2b3c33;padding:19px}.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.modal-head h2{font-size:15.75px;margin:0}.modal-close{border:0;background:transparent;color:#748191;width:28px;height:28px;border-radius:7px}.modal-close:hover{background:#f1f4f6}.modal-description{font-size:11.55px;line-height:1.5;color:var(--muted);margin:0 0 14px}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:10.5px;font-weight:650;color:#435160}.field input,.field textarea,.field select{width:100%;border:1px solid #d8e0e7;border-radius:8px;padding:9px 10px;font-size:11.55px;color:var(--text);outline:0}.field textarea{min-height:110px;resize:vertical;line-height:1.5}.modal-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:15px}.danger-text{color:#b43a3a}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:1100px){.sidebar{width:224px;flex-basis:224px}.page-content{padding:22px}.dashboard-grid{grid-template-columns:1fr}.settings-page-layout{grid-template-columns:190px minmax(0,1fr)}}
+
+.app-click{display:flex;padding:0;border:0;background:transparent;border-radius:12px}.app-click:focus-visible{outline:3px solid #b6daf4;outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.settings-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.settings-title-row .settings-lead{max-width:620px}
+
+
+/* Readability pass: larger UI text and clearer controls across the hub. */
+body { font-size:14.7px; }
+.sidebar { width: 270px; flex-basis: 270px; padding-left: 16px; padding-right: 16px; }
+.brand-title { font-size:18.9px; }
+.brand-subtitle { font-size:12.6px; }
+.nav-caption { font-size:10.5px; }
+.nav-item { height: 46px; font-size:14.7px; gap: 13px; }
+.nav-icon, .nav-icon svg { width: 20px; height: 20px; }
+.nav-count { font-size:11.55px; min-width: 22px; height: 22px; }
+.build-label { font-size:10.5px; }
+.runtime-label { font-size:11.55px; }
+.topbar { height: 70px; padding: 0 32px; }
+.breadcrumbs { font-size:13.65px; }
+.page-content { padding: 30px 32px 44px; }
+.page-heading h1 { font-size:29.4px; }
+.page-heading p { font-size:14.7px; }
+.primary-btn, .secondary-btn { height: 40px; font-size:13.65px; }
+.panel-head { height: 60px; }
+.panel-head h2 { font-size:16.8px; }
+.panel-head a, .text-link { font-size:13.65px; }
+.quick-row { min-height: 84px; }
+.quick-copy strong { font-size:14.7px; }
+.quick-copy span { font-size:13.65px; line-height: 1.45; }
+.keycap { min-width: 36px; height: 30px; font-size:12.6px; }
+.key-plus { font-size:13.65px; }
+.app-list-row { min-height: 82px; padding: 12px 18px; gap: 15px; }
+.status-enabled, .status-disabled { font-size:12.6px; }
+.switch { width: 42px; height: 24px; flex-basis: 42px; }
+.switch:after { width: 18px; height: 18px; }
+.switch.on:after { transform: translateX(18px); }
+.settings-menu button { height: 44px; font-size:13.65px; }
+.settings-menu svg { width: 19px; height: 19px; }
+.settings-body { padding: 24px; }
+.settings-body h2 { font-size:21px; }
+.settings-lead { font-size:13.65px; margin-bottom: 18px; }
+.setting-card { padding: 16px 18px; }
+.setting-card h3 { font-size:14.7px; }
+.setting-row { padding: 14px 0; }
+.setting-label { font-size:13.65px; }
+.setting-hint { font-size:12.6px; }
+.input, .select { height: 38px; font-size:13.65px; }
+.info-box { font-size:12.6px; padding: 13px 14px; }
+.command-item strong { font-size:13.65px; }
+.command-item p { font-size:12.6px; }
+.small-button { height: 33px; font-size:12.6px; }
+.pill { font-size:10.5px; }
+.shortcut-table th, .shortcut-table td { font-size:13.65px; padding: 14px 12px; }
+.shortcut-table th { font-size:10.5px; }
+.field label { font-size:12.6px; }
+.field input, .field textarea, .field select { font-size:13.65px; }
+.modal-description { font-size:13.65px; }
+.modal-head h2 { font-size:18.9px; }
+
+.chat-settings-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.chat-settings-header h2 { margin-bottom:5px; }
+.module-state { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); border-radius:8px; padding:8px 11px; color:#687686; font-size:11.55px; white-space:nowrap; }
+.module-state svg { width:16px; height:16px; }
+.chat-settings-tabs { display:flex; flex-wrap:wrap; gap:5px; padding:6px; margin:8px 0 20px; border:1px solid var(--line-soft); border-radius:10px; background:#f8fafb; }
+.chat-settings-tab { display:inline-flex; align-items:center; gap:7px; min-height:37px; padding:0 11px; border:0; border-radius:7px; background:transparent; color:#596777; font-size:12.6px; transition:background .14s,color .14s; }
+.chat-settings-tab:hover { background:#edf2f6; color:#293847; }
+.chat-settings-tab.active { background:#e6f2fb; color:#0872c4; font-weight:650; }
+.chat-settings-tab svg { width:16px; height:16px; }
+.chat-settings-content h3 { margin:0 0 5px; font-size:16.8px; }
+.chat-settings-content .settings-lead { margin-bottom:15px; }
+.settings-title-row { align-items:center; }
+.connection-status { display:flex; align-items:flex-start; gap:11px; padding:12px 0 17px; border-bottom:1px solid var(--line-soft); }
+.connection-status-dot { width:9px; height:9px; margin-top:5px; border-radius:50%; background:#c78a27; box-shadow:0 0 0 4px #fbf4e7; }
+.connection-status strong, .connection-status span { display:block; }
+.connection-status strong { font-size:13.65px; }
+.connection-status div span { margin-top:4px; color:var(--muted); font-size:12.6px; line-height:1.45; }
+.planned-fields { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding-top:16px; }
+.planned-fields label { display:block; margin-bottom:6px; color:#566474; font-size:12.6px; font-weight:650; }
+.placeholder-input { height:38px; display:flex; align-items:center; padding:0 10px; border:1px solid var(--line); border-radius:7px; background:#f8fafb; color:#8b96a2; font-size:12.6px; }
+@media(max-width:1100px){ .sidebar{width:230px;flex-basis:230px}.page-content{padding:22px}.planned-fields{grid-template-columns:1fr} }
+
+
+/* Layout: keep the navigation column and the content viewport independently scrollable. */
+html, body { width:100%; height:100%; min-height:0; overflow:hidden; }
+body { min-height:0; }
+.shell { width:100%; height:100vh; min-height:0; overflow:hidden; }
+.sidebar { height:100vh; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+.main-area { height:100vh; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+.topbar { position:relative; top:auto; flex:0 0 66px; }
+.page-content { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-gutter:stable; }
+
+/* Unified enabled/disabled chips. */
+.app-status { margin-top:7px; display:flex; align-items:center; }
+.status-chip { display:inline-flex; align-items:center; justify-content:center; min-height:21px; padding:0 9px; border:1px solid transparent; border-radius:999px; font-size:10.5px; line-height:1; font-weight:650; white-space:nowrap; }
+.status-chip.is-enabled { color:#167342; background:#e9f7ef; border-color:#c9ead6; }
+.status-chip.is-disabled { color:#b42318; background:#fff0ef; border-color:#f3cdca; }
+
+/* Command action buttons use exact square geometry so their SVG stays centered. */
+.commands-toolbar { display:flex; align-items:center; gap:8px; }
+.small-button.icon-only { width:32px; height:32px; min-width:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; line-height:0; }
+.small-button.icon-only svg { display:block; width:14px; height:14px; flex:0 0 14px; }
+.small-button:disabled { opacity:.42; cursor:not-allowed; }
+.command-actions { display:flex; align-items:center; gap:7px; }
+
+
+/* Compact app list on the overview: keep only the name, status chip and controls. */
+.app-list-row.compact { min-height:60px; padding-top:8px; padding-bottom:8px; }
+.app-list-row.compact .quick-copy strong { margin-bottom:0; }
+.app-list-row.compact .app-status { margin-top:5px; }
+.nav-icon svg { display:block; flex:0 0 auto; }
+
+
+/* Motion system: shared timing for a calm, modern interface. */
+:root {
+  --motion-fast: .16s;
+  --motion-standard: .24s;
+  --motion-ease: cubic-bezier(.2,.75,.25,1);
+}
+.nav-item,
+.nav-icon svg,
+.nav-count,
+.top-icon-btn,
+.primary-btn,
+.secondary-btn,
+.text-link,
+.small-button,
+.settings-menu button,
+.chat-settings-tab,
+.app-click,
+.app-icon,
+.app-list-row,
+.panel,
+.input,
+.select,
+.field input,
+.field textarea,
+.field select,
+.modal-close,
+.keycap,
+.status-chip {
+  transition-timing-function: var(--motion-ease);
+}
+.nav-item,
+.nav-count,
+.top-icon-btn,
+.primary-btn,
+.secondary-btn,
+.small-button,
+.settings-menu button,
+.chat-settings-tab,
+.app-click,
+.app-icon,
+.app-list-row,
+.panel,
+.text-link,
+.modal-close,
+.keycap,
+.status-chip {
+  transition-duration: var(--motion-standard);
+}
+.nav-item { transition-property: background-color, color, transform; }
+.nav-item:active { transform: scale(.985); }
+.nav-item.active .nav-icon svg { transform: scale(1.06); }
+.nav-count { transition-property: background-color, color, transform; }
+.nav-item:hover .nav-count { transform: translateX(-2px); }
+.top-icon-btn,
+.primary-btn,
+.secondary-btn,
+.small-button,
+.modal-close {
+  transition-property: background-color, color, border-color, box-shadow, transform;
+}
+.primary-btn:hover,
+.secondary-btn:hover,
+.small-button:hover,
+.top-icon-btn:hover { transform: translateY(-1px); }
+.primary-btn:active,
+.secondary-btn:active,
+.small-button:active,
+.top-icon-btn:active,
+.modal-close:active { transform: translateY(0) scale(.97); }
+.text-link { transition-property: color, opacity; }
+.text-link:hover { opacity: .78; }
+.app-click { transition: transform var(--motion-standard) var(--motion-ease); }
+.app-click:hover { transform: translateY(-2px) scale(1.025); }
+.app-icon { transition: transform var(--motion-standard) var(--motion-ease), box-shadow var(--motion-standard) var(--motion-ease); }
+.app-click:hover .app-icon { box-shadow: 0 5px 14px #6957c81c; }
+.app-list-row { transition-property: background-color, border-color; }
+.panel { transition-property: box-shadow, border-color; }
+.input,
+.select,
+.field input,
+.field textarea,
+.field select {
+  transition-property: border-color, box-shadow, background-color;
+  transition-duration: var(--motion-standard);
+  transition-timing-function: var(--motion-ease);
+}
+.settings-menu button,
+.chat-settings-tab {
+  transition-property: background-color, color, transform, box-shadow;
+}
+.settings-menu button:hover,
+.chat-settings-tab:hover { transform: translateX(2px); }
+.settings-menu button.active,
+.chat-settings-tab.active {
+  animation: tab-selection-in .22s var(--motion-ease) both;
+}
+.setting-card,
+.command-item,
+.info-box,
+.shortcut-table tr {
+  transition: border-color var(--motion-standard) var(--motion-ease), background-color var(--motion-standard) var(--motion-ease), box-shadow var(--motion-standard) var(--motion-ease);
+}
+.command-item:hover { border-color: #d2e2ef; box-shadow: 0 4px 14px #25384a0b; }
+.keycap { transition-property: transform, background-color, border-color; }
+.key-group:hover .keycap { border-color: #c6dceb; }
+.status-chip { transition-property: background-color, color, border-color, transform; }
+
+/* Page navigation and settings tabs animate only when the user changes section. */
+.page-content.page-enter > * {
+  animation: page-content-enter .3s var(--motion-ease) both;
+}
+.page-content.page-enter > *:nth-child(2) { animation-delay: .035s; }
+.page-content.page-enter > *:nth-child(3) { animation-delay: .07s; }
+
+/* Switch track and thumb have dedicated direction-aware animations. */
+.switch {
+  transition: background-color .26s var(--motion-ease), transform .18s var(--motion-ease), box-shadow .18s var(--motion-ease);
+}
+.switch:after {
+  transition: transform .28s var(--motion-ease), box-shadow .2s var(--motion-ease);
+}
+.switch:active { transform: scale(.96); }
+.switch.animate-on { animation: switch-track-on .28s var(--motion-ease) both; }
+.switch.animate-off { animation: switch-track-off .28s var(--motion-ease) both; }
+.switch.animate-on:after { animation: switch-thumb-on .28s var(--motion-ease) both; }
+.switch.animate-off:after { animation: switch-thumb-off .28s var(--motion-ease) both; }
+
+/* Modal and toast feedback. */
+.modal-backdrop { animation: modal-backdrop-in .18s ease both; }
+.modal { transform-origin: center; animation: modal-window-in .24s var(--motion-ease) both; }
+.toast { animation: toast-in .22s var(--motion-ease) both; }
+
+@keyframes page-content-enter {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes tab-selection-in {
+  from { opacity: .75; transform: translateX(2px) scale(.985); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes switch-track-on {
+  from { background-color: #c2cbd4; }
+  to { background-color: var(--blue); }
+}
+@keyframes switch-track-off {
+  from { background-color: var(--blue); }
+  to { background-color: #c2cbd4; }
+}
+@keyframes switch-thumb-on {
+  from { transform: translateX(0); }
+  to { transform: translateX(18px); }
+}
+@keyframes switch-thumb-off {
+  from { transform: translateX(18px); }
+  to { transform: translateX(0); }
+}
+@keyframes modal-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modal-window-in {
+  from { opacity: 0; transform: translateY(9px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes modal-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes modal-window-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(5px) scale(.99); }
+}
+@keyframes toast-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(5px); }
+}
+.modal-backdrop.is-closing {
+  pointer-events: none;
+  animation: modal-backdrop-out .16s ease both;
+}
+.modal-backdrop.is-closing .modal { animation: modal-window-out .16s ease both; }
+.toast.is-leaving { animation: toast-out .16s ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* microChat settings: only the inner content panel changes on tab selection. */
+.chat-settings-content.chat-settings-content-enter {
+  animation: chat-settings-panel-enter .22s cubic-bezier(.2,.75,.25,1) both;
+}
+@keyframes chat-settings-panel-enter {
+  from { opacity: .55; transform: translate3d(0,6px,0); }
+  to { opacity: 1; transform: translate3d(0,0,0); }
+}
+.chat-settings-tab {
+  font-weight: 500;
+  transition: background-color .14s, color .14s, transform .14s, box-shadow .14s, font-weight .14s;
+  cursor: pointer;
+}
+.chat-settings-tab:hover,
+.chat-settings-tab.active {
+  font-weight: 650;
+}
+.settings-menu button { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-settings-content.chat-settings-content-enter { animation: none; }
+}
+
+
+/* Refined interactions: tabs stay still when an unrelated switch changes. */
+.settings-menu button.active,
+.chat-settings-tab.active {
+  animation: none !important;
+}
+
+.chat-settings-tab {
+  transition-property: background-color, color, transform, box-shadow;
+  transition-duration: .14s;
+  transition-timing-function: var(--motion-ease);
+}
+.chat-settings-tab:hover,
+.chat-settings-tab.active {
+  font-weight: 650;
+}
+
+
+/* Stable app status chips: switching enabled state must not move or bounce the row. */
+.status-chip {
+  width: 88px;
+  min-width: 88px;
+  flex: 0 0 88px;
+  padding-inline: 6px;
+  transform: none !important;
+  animation: none !important;
+  transition-property: background-color, color, border-color;
+  transition-duration: .16s;
+  transition-timing-function: var(--motion-ease);
+}
+
+/* Shortcut combinations share one left alignment regardless of key count. */
+.shortcut-table {
+  table-layout: fixed;
+}
+.shortcut-table th:first-child,
+.shortcut-table td:first-child {
+  width: 44%;
+}
+.shortcut-table th:last-child,
+.shortcut-table td:last-child {
+  width: 56%;
+}
+.shortcut-table td:last-child {
+  text-align: left;
+}
+.shortcut-table td:last-child .key-group {
+  display: inline-flex;
+  justify-content: flex-start;
+  margin-left: 0;
+  vertical-align: middle;
+}
+
+
+/* Theme-specific component styling is centralized in the Catppuccin token layer below. */
+
+/* microThings global shortcut recording controls */
+.shortcut-current { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.shortcut-change { height: 30px; min-height: 30px; }
+.shortcut-capture { display: inline-flex; align-items: center; gap: 10px; padding: 5px 8px; border: 1px dashed var(--blue); border-radius: 8px; color: var(--text); background: var(--blue-soft); }
+.shortcut-capture span { font-size:11.55px; }
+.shortcut-unavailable { color: var(--muted); font-size:11.55px; }
+.shortcut-help { margin-top: 14px; }
+html[data-theme="dark"] .shortcut-capture { background: var(--app-accent-soft); border-color: var(--app-accent-border); color: var(--ui-text); }
+html[data-theme="dark"] .shortcut-unavailable { color: var(--muted); }
+
+/* Unified dropdown appearance across microThings pages and dialogs. */
+:root {
+  --select-chevron-color: #7b8998;
+}
+select,
+.select,
+.field select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 36px 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  background-color: var(--surface);
+  background-image: none;
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 14px 14px;
+  line-height: 1.2;
+  cursor: pointer;
+  vertical-align: middle;
+}
+select:focus-visible,
+.select:focus-visible,
+.field select:focus-visible {
+  outline: none;
+  border-color: #86bce4;
+  box-shadow: 0 0 0 3px #e5f2fb;
+}
+select:disabled,
+.select:disabled,
+.field select:disabled {
+  cursor: not-allowed;
+  opacity: .65;
+}
+select option,
+.select option,
+.field select option {
+  color: var(--text);
+  background-color: var(--surface);
+}
+html[data-theme="dark"] {
+  --select-chevron-color: #a5b3c2;
+}
+html[data-theme="dark"] select,
+html[data-theme="dark"] .select,
+html[data-theme="dark"] .field select {
+  color: var(--text);
+  background-color: var(--surface);
+  border-color: var(--line);
+  background-image: none;
+}
+html[data-theme="dark"] select option,
+html[data-theme="dark"] .select option,
+html[data-theme="dark"] .field select option {
+  color: #e8edf3;
+  background-color: #1b222c;
+}
+
+
+/* AI provider settings and configuration dialog */
+.provider-settings-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin-bottom:14px; }
+.provider-settings-head h3 { margin:0 0 5px; font-size:16.8px; }
+.provider-settings-head .settings-lead { margin:0; }
+.provider-add-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0; }
+.provider-add-card { display:flex; align-items:center; gap:10px; min-width:0; min-height:66px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; color:var(--text); background:var(--surface); text-align:left; cursor:pointer; transition:border-color .16s,background-color .16s,transform .16s; }
+.provider-add-card:hover { border-color:#8bbce0; background:var(--soft); transform:translateY(-1px); }
+.provider-add-card > span:nth-child(2) { display:grid; gap:3px; flex:1; min-width:0; }
+.provider-add-card strong { font-size:12.6px; }
+.provider-add-card small { color:var(--muted); font-size:10.5px; }
+.provider-add-plus { width:36px; height:36px; flex:0 0 36px; display:grid; place-items:center; border:1px solid var(--line); border-radius:9px; background:var(--soft); color:var(--blue); transition:background-color .15s,border-color .15s,color .15s,transform .15s; }
+.provider-add-plus svg { display:block; width:22px; height:22px; }
+.provider-add-card:hover .provider-add-plus { background:var(--blue-soft); border-color:#8bbce0; color:var(--blue); transform:scale(1.04); }
+.provider-add-card:focus-visible .provider-add-plus { outline:3px solid #b6daf4; outline-offset:2px; }
+.provider-add-mark { display:grid; place-items:center; width:38px; height:38px; flex:0 0 38px; border-radius:10px; font-size:24.15px; font-weight:650; }
+.provider-add-mark.openai-mark { color:#16866f; background:#e7f6f1; }
+.provider-add-mark.claude-mark { color:#b76b42; background:#f9eee6; }
+.provider-add-mark.format-mark { color:#6f60bc; background:#efecfb; }
+.provider-list { display:grid; gap:9px; }
+.provider-card { display:flex; align-items:center; justify-content:space-between; gap:14px; min-width:0; padding:13px; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+.provider-card-main { display:flex; align-items:center; gap:11px; min-width:0; }
+.provider-card-copy { display:grid; gap:3px; min-width:0; }
+.provider-card-copy strong { color:var(--text); font-size:13.65px; }
+.provider-card-copy > span,.provider-card-copy small { overflow:hidden; color:var(--muted); font-size:10.5px; text-overflow:ellipsis; white-space:nowrap; }
+.provider-card-actions { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
+.provider-empty { display:grid; justify-items:center; gap:6px; padding:24px 15px; border:1px dashed var(--line); border-radius:10px; color:var(--muted); text-align:center; }
+.provider-empty strong { color:var(--text); font-size:13.65px; }
+.provider-empty > span:last-child { font-size:11.55px; }
+.provider-empty-icon { color:var(--muted); }
+.provider-security-note { margin-top:13px; }
+.modal.provider-config-modal { width:min(660px,100%); max-height:min(92vh,860px); overflow-y:auto; overscroll-behavior:contain; }
+.provider-config-form { min-width:0; }
+.provider-config-modal .modal-head { align-items:flex-start; margin-bottom:12px; }
+.provider-config-modal .modal-description { margin:3px 0 0; }
+.provider-config-modal .field { gap:6px; margin:11px 0; }
+.provider-config-modal .field input { min-width:0; height:38px; }
+.provider-key-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; }
+.provider-key-row .provider-test-button { min-width:70px; }
+.provider-test-status { margin:10px 0 13px; padding:9px 11px; border:1px solid var(--line); border-radius:8px; color:var(--muted); background:var(--soft); font-size:11.55px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; }
+.provider-test-status[data-state="success"] { color:#18734f; border-color:#b9e3d0; background:#edf9f3; }
+.provider-test-status[data-state="error"] { color:#a83232; border-color:#f0c7c7; background:#fff4f3; }
+.provider-test-status[data-state="loading"] { color:var(--text); }
+.provider-clear-key { margin-top:5px; padding:0; border:0; color:#b13d3d; background:transparent; font-size:10.5px; cursor:pointer; }
+.provider-models-section { margin-top:15px; }
+.provider-section-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; color:var(--text); font-size:12.6px; }
+.provider-section-title span { color:var(--muted); font-size:10.5px; font-weight:400; }
+.provider-model-add { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:end; }
+.provider-model-add .field { margin:5px 0 8px; }
+.provider-model-add > button { height:38px; margin-bottom:8px; }
+.provider-model-search-field { margin:0 0 8px !important; }
+.provider-model-list { max-height:200px; overflow:auto; border:1px solid var(--line); border-radius:9px; background:var(--surface); }
+.provider-model-row { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:38px; padding:5px 9px; border-bottom:1px solid var(--line-soft); }
+.provider-model-row:last-child { border-bottom:0; }
+.provider-model-row label { display:flex; align-items:center; gap:9px; min-width:0; flex:1; color:var(--text); font-size:11.55px; cursor:pointer; }
+.provider-model-row label span { overflow-wrap:anywhere; }
+.provider-model-row input[type="checkbox"] { width:16px; height:16px; flex:0 0 16px; accent-color:var(--purple,#8b6fe8); }
+.provider-model-row .tiny-icon { flex:0 0 auto; }
+.provider-model-empty { padding:20px 12px; color:var(--muted); font-size:11.55px; text-align:center; }
+.provider-modal-actions { align-items:center; flex-wrap:wrap; }
+.modal-actions-spacer { flex:1; }
+html[data-theme="dark"] .provider-add-card:hover { background:#263340; border-color:#52718a; }
+html[data-theme="dark"] .provider-add-plus { background:#202b37; border-color:#3b4d5d; color:#8dcaff; }
+html[data-theme="dark"] .provider-add-card:hover .provider-add-plus { background:#263f52; border-color:#52718a; color:#b7dcfa; }
+html[data-theme="dark"] .provider-test-status[data-state="success"] { color:#8bd5ad; border-color:#315e4b; background:#1d342b; }
+html[data-theme="dark"] .provider-test-status[data-state="error"] { color:#ffaaa5; border-color:#704044; background:#392529; }
+html[data-theme="dark"] .provider-clear-key { color:#ffaaa5; }
+html[data-theme="dark"] .provider-model-row { border-color:var(--line-soft); }
+html[data-theme="dark"] .provider-add-mark.openai-mark { color:#79d9c0; background:#1e3935; }
+html[data-theme="dark"] .provider-add-mark.claude-mark { color:#e8ad8b; background:#3d2d26; }
+html[data-theme="dark"] .provider-add-mark.format-mark { color:#c0b2ff; background:#312b4b; }
+@media(max-width:760px) {
+  .provider-add-grid { grid-template-columns:1fr; }
+  .provider-card { align-items:flex-start; flex-direction:column; }
+  .provider-card-actions { align-self:flex-end; }
+  .provider-key-row { grid-template-columns:minmax(0,1fr) auto; }
+  .provider-key-row .provider-test-button { grid-column:2; }
+}
+
+/* One default model is shared across all providers. */
+.provider-model-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; }
+.provider-model-row .provider-model-enabled { min-width:0; }
+.provider-model-default { display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-size:10.5px; white-space:nowrap; cursor:pointer; }
+.provider-model-default input { width:13px; height:13px; margin:0; accent-color:var(--accent, #7c68db); cursor:pointer; }
+.provider-model-row .tiny-icon { flex:0 0 auto; }
+
+
+/* Keep the native WebView2 password reveal control inside the API-key field. */
+.provider-key-row input[type="password"] { padding-right: 34px; }
+.provider-key-row input[type="password"]::-ms-reveal { display: inline-block; }
+.provider-key-row input[type="password"]::-ms-clear { display: none; }
+.provider-default-model-hint { margin: -2px 0 9px; color: var(--muted); font-size:10.5px; line-height: 1.45; }
+.provider-model-default { max-width: 145px; }
+.provider-model-default span { overflow-wrap: normal !important; }
+@media (max-width: 560px) {
+  .provider-model-row { grid-template-columns: minmax(0,1fr) auto auto; gap: 6px; }
+  .provider-model-default { font-size:9.45px; max-width: 112px; }
+}
+
+.provider-add-mark svg { display:block; width:22px; height:22px; }
+.provider-add-mark.openai-mark svg { color:#16866f; }
+.provider-add-mark.claude-mark svg { color:#b76b42; }
+.provider-add-mark.format-mark svg { color:#6f60bc; }
+
+.provider-key-input-wrap { position:relative; display:flex; align-items:center; flex:1; min-width:0; }
+.provider-key-input-wrap input { width:100%; min-width:0; padding-right:38px; }
+.provider-key-toggle { position:absolute; right:7px; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:25px; height:25px; padding:0; border:0; border-radius:6px; color:var(--muted); background:transparent; cursor:pointer; }
+.provider-key-toggle:hover { color:var(--text); background:var(--soft); }
+.provider-key-toggle svg { width:16px; height:16px; }
+
+#provider-api-key::-ms-reveal, #provider-api-key::-ms-clear { display:none; }
+
+
+/* microThings settings polish: readable typography and a stable settings workspace. */
+.settings-page-layout {
+  height: 100%;
+  min-height: 500px;
+  align-items: stretch;
+}
+.settings-page-layout > .settings-menu,
+.settings-page-layout > .settings-body {
+  height: 100%;
+  min-height: 0;
+}
+.settings-page-layout > .settings-menu {
+  align-self: stretch;
+  overflow: auto;
+}
+.settings-page-layout > .settings-body {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.settings-body h2 { font-size:22.05px; }
+.settings-body h3,
+.chat-settings-content h3,
+.provider-settings-head h3 { font-size:17.85px; }
+.settings-body .settings-lead,
+.chat-settings-content .settings-lead { font-size:14.7px; line-height: 1.55; }
+.settings-body .setting-label { font-size:14.7px; }
+.settings-body .setting-hint { font-size:13.65px; line-height: 1.5; }
+.settings-body .setting-card h3 { font-size:15.75px; }
+.settings-body .input,
+.settings-body .select { font-size:14.7px; }
+.settings-body .info-box { font-size:13.65px; }
+.settings-body .command-item strong { font-size:14.7px; }
+.settings-body .command-item p { font-size:13.65px; }
+.settings-body .pill { font-size:11.55px; }
+.settings-body .field label { font-size:13.65px; }
+.settings-body .field input,
+.settings-body .field textarea,
+.settings-body .field select { font-size:14.7px; }
+.settings-body .provider-settings-head h3 { font-size:17.85px; }
+.settings-body .provider-add-card { min-height: 72px; }
+.settings-body .provider-add-card strong { font-size:14.7px; }
+.settings-body .provider-add-card small { font-size:12.6px; }
+.settings-body .provider-card-copy strong { font-size:14.7px; }
+.settings-body .provider-card-copy > span,
+.settings-body .provider-card-copy small { font-size:12.6px; }
+.settings-body .provider-model-default-hint { font-size:12.6px; }
+.settings-body .provider-section-title { font-size:14.7px; }
+.settings-body .provider-section-title span,
+.settings-body .provider-test-status,
+.settings-body .provider-model-row label,
+.settings-body .provider-model-empty,
+.settings-body .provider-empty > span:last-child { font-size:12.6px; }
+.settings-body .provider-model-default { font-size:12.6px; }
+.settings-body .provider-clear-key { font-size:12.6px; }
+.settings-body .provider-model-row { min-height: 42px; }
+.settings-body .provider-card-actions > button {
+  height: 38px;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.settings-body .provider-card-actions > .icon-only {
+  width: 38px;
+  min-width: 38px;
+  padding: 0;
+}
+.settings-menu button {
+  height: 46px;
+  font-size:14.7px;
+  font-weight: 550;
+  transform: none !important;
+}
+.settings-menu button:hover { background: var(--surface-secondary, #f3f6f9); }
+.settings-menu button.active { font-weight: 550; }
+.chat-settings-header h2 { font-size:22.05px; }
+.chat-settings-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 7px;
+  padding: 7px;
+  margin: 10px 0 20px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.chat-settings-tabs::-webkit-scrollbar { display: none; }
+.chat-settings-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 44px;
+  padding: 0 14px;
+  gap: 9px;
+  font-size:13.65px;
+  font-weight: 550 !important;
+  transform: none !important;
+  transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+.chat-settings-tab:hover {
+  background: var(--surface-hover, #edf2f7);
+  color: var(--text, #202a35);
+  font-weight: 550 !important;
+}
+.chat-settings-tab.active { font-weight: 550 !important; }
+.chat-settings-tab svg { width: 19px; height: 19px; flex: 0 0 19px; }
+.chat-settings-content.chat-settings-content-enter {
+  animation: chat-settings-panel-enter .34s cubic-bezier(.2,.75,.25,1) both;
+}
+.settings-menu button:hover,
+.chat-settings-tab:hover { box-shadow: none; }
+.setting-label-with-icon { display: inline-flex; align-items: center; gap: 9px; }
+.setting-label-with-icon svg { width: 19px; height: 19px; flex: 0 0 19px; color: var(--muted); }
+html[data-theme="dark"] .settings-body .provider-add-card small,
+html[data-theme="dark"] .settings-body .provider-card-copy > span,
+html[data-theme="dark"] .settings-body .provider-card-copy small,
+html[data-theme="dark"] .settings-body .provider-model-default-hint { color: #aebbc8; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-settings-content.chat-settings-content-enter { animation: none !important; }
+}
+
+/* Provider configuration dialog: larger type, clearer model controls and consistent actions. */
+.modal.provider-config-modal {
+  width: min(780px, calc(100vw - 56px));
+  max-height: min(94vh, 920px);
+  padding: 24px;
+}
+.provider-config-modal .modal-head h2 { font-size:21px; line-height: 1.3; }
+.provider-config-modal .modal-description { font-size:14.7px; line-height: 1.5; }
+.provider-config-modal .field { gap: 7px; margin: 13px 0; }
+.provider-config-modal .field label { font-size:13.65px; }
+.provider-config-modal .field input,
+.provider-config-modal .field textarea,
+.provider-config-modal .field select { height: 42px; font-size:14.7px; padding-inline: 12px; }
+.provider-config-modal .field-hint,
+.provider-config-modal .provider-clear-key { font-size:12.6px; }
+.provider-config-modal .provider-test-status { font-size:13.65px; padding: 11px 13px; }
+.provider-config-modal .provider-section-title { font-size:15.75px; margin-bottom: 9px; }
+.provider-config-modal .provider-section-title span { font-size:12.6px; }
+.provider-config-modal .provider-default-model-hint { font-size:12.6px; line-height: 1.5; margin-bottom: 12px; }
+.provider-config-modal .provider-model-add { gap: 10px; align-items: end; }
+.provider-config-modal .provider-model-add .field { margin: 5px 0 9px; }
+.provider-config-modal .provider-model-add-button {
+  width: 118px;
+  min-width: 118px;
+  height: 42px;
+  min-height: 42px;
+  margin-bottom: 9px;
+  justify-content: center;
+  font-size:13.65px;
+}
+.provider-config-modal .provider-model-add-button svg { width: 18px; height: 18px; }
+.provider-config-modal .provider-model-search-field { margin: 0 0 9px !important; }
+.provider-config-modal .provider-model-search-field input { height: 42px; }
+.provider-config-modal .provider-model-list { max-height: 250px; }
+.provider-config-modal .provider-model-row { min-height: 46px; padding: 6px 10px; gap: 12px; }
+.provider-config-modal .provider-model-row .provider-model-enabled { font-size:13.65px; }
+.provider-config-modal .provider-model-default { font-size:12.6px; max-width: none; }
+.provider-config-modal .provider-model-default input { width: 16px; height: 16px; }
+.provider-config-modal .provider-model-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  line-height: 0;
+}
+.provider-config-modal .provider-model-remove svg { display: block; width: 17px; height: 17px; }
+.provider-config-modal .provider-modal-actions { gap: 9px; margin-top: 18px; }
+.provider-config-modal .provider-modal-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 150px;
+  min-width: 150px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 9px;
+  font-size:12.6px;
+  white-space: nowrap;
+}
+.provider-config-modal .provider-modal-actions > button svg { display: block; width: 16px; height: 16px; flex: 0 0 16px; }
+.provider-config-modal .provider-delete-button { color: #b93838; border-color: #e9caca; background: #fff; }
+.provider-config-modal .provider-delete-button:hover { color: #b42323; border-color: #e8aaaa; background: #fff1f1; }
+.provider-config-modal .modal-close {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  line-height: 0;
+}
+.provider-config-modal .modal-close svg { display: block; width: 17px; height: 17px; margin: 0; }
+.provider-config-modal .provider-key-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  line-height: 0;
+}
+.provider-config-modal .provider-key-toggle svg { display: block; width: 17px; height: 17px; }
+.provider-config-modal .provider-clear-key { display: inline-flex; align-items: center; gap: 6px; }
+.provider-config-modal .provider-clear-key svg { width: 14px; height: 14px; }
+
+/* All destructive and close actions share a clear red hover state. */
+button.danger:hover,
+button[data-action*="remove"]:hover,
+button[data-action*="delete"]:hover,
+button[data-action="clear-provider-key"]:hover,
+.modal-close:hover {
+  color: #c42f35 !important;
+  border-color: #e6a9ac !important;
+  background: #fff0f1 !important;
+}
+button.danger:hover svg,
+button[data-action*="remove"]:hover svg,
+button[data-action*="delete"]:hover svg,
+button[data-action="clear-provider-key"]:hover svg,
+.modal-close:hover svg { color: #c42f35 !important; }
+.provider-model-remove:hover { box-shadow: none; }
+.provider-clear-key { color: #b93838; }
+.provider-clear-key:hover { opacity: 1; }
+html[data-theme="dark"] button.danger:hover,
+html[data-theme="dark"] button[data-action*="remove"]:hover,
+html[data-theme="dark"] button[data-action*="delete"]:hover,
+html[data-theme="dark"] button[data-action="clear-provider-key"]:hover,
+html[data-theme="dark"] .modal-close:hover {
+  color: #ffaaa5 !important;
+  border-color: #78464b !important;
+  background: #42282d !important;
+}
+html[data-theme="dark"] button.danger:hover svg,
+html[data-theme="dark"] button[data-action*="remove"]:hover svg,
+html[data-theme="dark"] button[data-action*="delete"]:hover svg,
+html[data-theme="dark"] .modal-close:hover svg { color: #ffaaa5 !important; }
+
+/* The settings section switcher hugs its content instead of stretching to the full pane. */
+.settings-page-layout > .settings-menu {
+  align-self: start;
+  height: fit-content;
+  min-height: 0;
+  overflow: visible;
+}
+.settings-menu { display: grid; align-content: start; gap: 4px; }
+
+/* Compact the single-row appearance card, especially in dark theme. */
+.settings-body .appearance-card { padding-bottom: 7px; margin-bottom: 8px; }
+.settings-body .appearance-card h3 { margin-bottom: 5px; }
+.settings-body .appearance-card .setting-row:last-child { padding-bottom: 1px; }
+.settings-body .appearance-card .setting-row:first-of-type { padding-top: 1px; }
+
+/* Center every modal close glyph within its hit target. */
+.modal-close {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  line-height: 0;
+}
+.modal-close svg { display: block; width: 17px; height: 17px; margin: 0; }
+
+
+/* Final provider dialog alignment fixes. */
+.provider-config-modal .provider-test-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 14px;
+  text-align: center;
+  line-height: 1;
+  flex: 0 0 72px;
+}
+.provider-config-modal .provider-delete-button {
+  width: 176px !important;
+  min-width: 176px !important;
+  flex: 0 0 176px;
+}
+
+
+/* Stable settings geometry: fixed tab widths prevent horizontal layout shifts. */
+.settings-page-layout {
+  width: 100%;
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+.settings-page-layout > .settings-menu {
+  width: 100%;
+  min-width: 0;
+}
+.settings-page-layout > .settings-body {
+  width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.settings-body > *,
+.chat-settings-content > * { min-width: 0; }
+.chat-settings-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scrollbar-gutter: stable;
+}
+.chat-settings-tabs::-webkit-scrollbar { display: none; }
+.chat-settings-tab {
+  flex: 0 0 180px;
+  width: 180px;
+  min-width: 180px;
+  justify-content: center;
+  font-weight: 550 !important;
+  transform: none !important;
+}
+.chat-settings-tab:hover,
+.chat-settings-tab.active {
+  font-weight: 550 !important;
+  transform: none !important;
+}
+
+/* Dark surfaces and component colors are provided by design-tokens.css. */
+
+/* Fixed viewport and settings geometry: tab changes must never resize the layout. */
+html {
+  scrollbar-gutter: stable;
+}
+.page-content {
+  width: 100%;
+  min-width: 0;
+}
+.settings-page-layout {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 17px;
+}
+.settings-page-layout > .settings-menu {
+  width: 220px;
+  min-width: 220px;
+  max-width: 220px;
+  align-self: stretch;
+}
+.settings-page-layout > .settings-body {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.settings-body,
+.chat-settings-content,
+.chat-settings-header,
+.chat-settings-tabs {
+  min-width: 0;
+  max-width: 100%;
+}
+.chat-settings-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scrollbar-gutter: stable;
+}
+.chat-settings-tabs::-webkit-scrollbar { display: none; }
+.chat-settings-tab,
+.chat-settings-tab:hover,
+.chat-settings-tab.active {
+  box-sizing: border-box;
+  flex: 0 0 180px;
+  width: 180px;
+  min-width: 180px;
+  max-width: 180px;
+  min-height: 44px;
+  padding-inline: 12px;
+  font-size:13.65px;
+  font-weight: 550 !important;
+  line-height: 1.2;
+  transform: none !important;
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease;
+}
+
+/* Latte/Mocha palette and theme state are centralized in design-tokens.css. */
+
+/* microChat settings: show every section in one fixed row; no horizontal carousel. */
+.chat-settings-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  overflow: visible !important;
+  padding: 4px;
+  scrollbar-gutter: auto !important;
+}
+.chat-settings-tab,
+.chat-settings-tab:hover,
+.chat-settings-tab.active {
+  display: flex;
+  flex: initial !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 58px;
+  height: 58px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size:11.55px;
+  line-height: 1.15;
+  transform: none !important;
+}
+.chat-settings-tab > span {
+  display: block;
+  max-width: 100%;
+  text-align: center;
+  white-space: normal;
+}
+
+/* Keep the fixed microRecord shortcut visible beside its quick-launch action. */
+.quick-row .key-group { flex: 0 0 auto; }
+.quick-row [data-action="open-capture"].secondary-btn { flex: 0 0 auto; }
+
+
+/* Reusable compact appearance preview for mini-app settings pages. */
+.appearance-preview-stack { display:flex; flex-direction:column; align-items:flex-start; gap:11px; padding-top:17px; }
+.appearance-preview-description { display:flex; min-width:0; flex-direction:column; gap:5px; }
+.appearance-preview-description strong { color:var(--text); font-size:14.7px; font-weight:650; }
+.appearance-preview-description span { max-width:420px; color:var(--muted); font-size:12.6px; line-height:1.5; }
+.app-appearance-preview { width:min(540px, 100%); min-width:260px; flex:0 1 540px; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:0 8px 24px #17283a12; }
+.app-appearance-preview-bar { height:36px; display:flex; align-items:center; gap:9px; padding:0 12px; border-bottom:1px solid var(--line-soft); background:var(--surface); color:var(--muted); }
+.app-appearance-preview-bar strong { color:var(--text); font-size:12.5px; font-weight:650; }
+.preview-window-dots { display:flex; align-items:center; gap:5px; }
+.preview-window-dots i { width:8px; height:8px; display:block; border-radius:50%; background:#d5dbe2; }
+.preview-window-dots i:first-child { background:#ed8c8c; }
+.preview-window-dots i:nth-child(2) { background:#e9c56e; }
+.preview-window-dots i:nth-child(3) { background:#79bd91; }
+.preview-window-label { margin-left:auto; font-size:11px; }
+.app-appearance-preview-scene { position:relative; aspect-ratio:16 / 9; overflow:hidden; background:#c5d1d8; }
+.app-appearance-preview-caption { display:flex; justify-content:space-between; gap:8px; padding:7px 10px; color:var(--muted); font-size:9.45px; }
+.app-appearance-preview-caption span:first-child { color:var(--text); font-weight:650; }
+.microrecord-preview-desktop { position:absolute; inset:0; overflow:hidden; background:linear-gradient(135deg,#c6d5df 0%,#a8c0d2 48%,#d4dce2 100%); }
+.microrecord-preview-app-window { position:absolute; inset:18% 12% 13%; overflow:hidden; border:1px solid #ffffffaa; border-radius:6px; background:#f4f6fa; box-shadow:0 7px 20px #26384a35; }
+.microrecord-preview-app-bar { height:13%; display:flex; align-items:center; gap:5px; padding:0 9px; background:#edf1f5; }
+.microrecord-preview-app-bar span { width:6px; height:6px; border-radius:50%; background:#b3bec9; }
+.microrecord-preview-app-content { display:flex; height:87%; gap:10px; padding:12px; }
+.microrecord-preview-side { width:19%; border-radius:3px; background:#dce5ed; }
+.microrecord-preview-lines { display:flex; flex:1; flex-direction:column; gap:8px; padding-top:3px; }
+.microrecord-preview-lines i { height:8px; border-radius:4px; background:#d5dfe7; }
+.microrecord-preview-lines i:nth-child(1) { width:67%; height:12px; background:#bfcbd7; }
+.microrecord-preview-lines i:nth-child(2) { width:91%; }
+.microrecord-preview-lines i:nth-child(3) { width:77%; }
+.microrecord-preview-lines i:nth-child(4) { width:85%; }
+.microrecord-preview-shade { position:absolute; inset:0; z-index:1; background:rgba(13,14,23,.72); backdrop-filter:blur(1px); opacity:0; transition:opacity .2s ease; }
+.microrecord-preview-shade.is-active { opacity:1; }
+.microrecord-preview-hud { position:absolute; z-index:2; top:9%; left:50%; width:56%; min-height:47%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:10px 12px; transform:translateX(-50%); border:1px solid #45475A; border-radius:8px; background:#1E1E2E; color:#CDD6F4; box-shadow:0 5px 15px #0005; text-align:center; }
+.microrecord-preview-brand { color:#CDD6F4; font-size:11px; font-weight:700; }
+.microrecord-preview-hud strong { font-size:12.5px; line-height:1.2; }
+.microrecord-preview-hud small { color:#A6ADC8; font-size:9.5px; }
+html[data-theme="dark"] .appearance-preview-description strong { color:#edf2f7; }
+html[data-theme="dark"] .app-appearance-preview { box-shadow:0 8px 24px #0003; }
+html[data-theme="dark"] .microrecord-preview-app-window { background:#f4f6fa; }
+
+/* microChat's miniature window uses the same shared preview frame as microRecord. */
+.microchat-appearance-preview .app-appearance-preview-scene { aspect-ratio:16 / 9; background:#c5d1d8; }
+.microchat-preview-window { position:absolute; inset:5% 10%; display:flex; flex-direction:column; overflow:hidden; border:1px solid #d5dde5; border-radius:8px; background:#fff; color:#293544; box-shadow:0 7px 18px #26384a35; font-family:Inter,"Segoe UI",Arial,sans-serif; }
+.microchat-preview-titlebar { height:22%; flex:0 0 22%; display:flex; align-items:center; justify-content:space-between; padding:0 12px; border-bottom:1px solid #edf0f3; }
+.microchat-preview-brand { display:flex; align-items:center; gap:7px; font-size:12.5px; font-weight:700; }
+.microchat-preview-brand > span { width:24px; height:24px; display:grid; place-items:center; border-radius:7px; background:#E8EFFE; color:#1E66F5; }
+.microchat-preview-brand svg { width:14px; height:14px; }
+.microchat-preview-actions { display:flex; gap:6px; }
+.microchat-preview-actions i { width:13px; height:13px; display:block; border:1px solid #cbd4dd; border-radius:4px; }
+.microchat-preview-messages { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:9px; padding:10px 13px; }
+.microchat-preview-bubble { max-width:88%; padding:8px 10px; border:1px solid transparent; border-radius:8px; font-size:9.5px; line-height:1.35; }
+.microchat-preview-bubble.is-user { align-self:flex-end; color:#31558B; background:#E8EFFE; border-color:#D0DEFB; }
+.microchat-preview-bubble.is-assistant { align-self:flex-start; color:#5C5F77; background:#F4F5F9; border-color:#E6E9EF; }
+.microchat-preview-composer { min-height:23%; flex:0 0 23%; display:flex; align-items:center; justify-content:space-between; gap:9px; margin:0 9px 9px; padding:8px 9px; border:1px solid #CCD0DA; border-radius:8px; color:#8C8FA1; font-size:9.5px; }
+.microchat-preview-composer i { width:20px; height:20px; display:grid; place-items:center; border-radius:6px; background:#1E66F5; color:#FFFFFF; font-size:12.5px; font-style:normal; }
+.microchat-preview-window.is-dark { color:#CDD6F4; background:#313244; border-color:#45475A; }
+.microchat-preview-window.is-dark .microchat-preview-titlebar { border-bottom-color:#45475A; }
+.microchat-preview-window.is-dark .microchat-preview-brand > span { color:#89B4FA; background:#39445C; }
+.microchat-preview-window.is-dark .microchat-preview-actions i { border-color:#7F849C; }
+.microchat-preview-window.is-dark .microchat-preview-bubble.is-user { color:#DCE7FF; background:#39445C; border-color:#4C5C7A; }
+.microchat-preview-window.is-dark .microchat-preview-bubble.is-assistant { color:#CDD6F4; background:#45475A; border-color:#585B70; }
+.microchat-preview-window.is-dark .microchat-preview-composer { color:#A6ADC8; border-color:#585B70; background:#45475A; }
+
+/* microMeet: окно встречи — шапка, индикатор записи, живая расшифровка.
+   Сцена следует теме приложения через общие переменные (без is-dark). */
+.micromeet-preview-window { position:absolute; inset:6% 9%; display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--line); border-radius:8px; background:var(--surface); box-shadow:0 7px 18px #26384a2e; font-family:Inter,"Segoe UI",Arial,sans-serif; }
+.micromeet-preview-titlebar { flex:0 0 24%; display:flex; align-items:center; gap:6px; padding:0 9px; border-bottom:1px solid var(--line-soft); }
+.micromeet-preview-mark { width:18px; height:18px; flex:0 0 18px; border-radius:5px; background:var(--app-accent, #179299); }
+.micromeet-preview-titlebar strong { font-size:12.5px; font-weight:700; color:var(--text); }
+.micromeet-preview-rec { margin-left:auto; display:flex; align-items:center; gap:5px; font-size:9.5px; font-weight:650; color:var(--text); }
+.micromeet-preview-rec i { width:8px; height:8px; border-radius:50%; background:#D20F39; box-shadow:0 0 0 3.5px #D20F3924; }
+.micromeet-preview-body { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:9px; padding:10px 13px; }
+.micromeet-preview-line { max-width:88%; padding:8px 10px; border:1px solid var(--line-soft); border-radius:8px; background:var(--surface-secondary, #F4F5F9); color:var(--text); font-size:9.5px; line-height:1.35; }
+.micromeet-preview-line.is-me { align-self:flex-end; }
+.micromeet-preview-live { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:9.5px; }
+.micromeet-preview-live i { width:8px; height:8px; border-radius:50%; background:var(--app-accent, #179299); animation:micromeet-preview-blink 1.2s ease-in-out infinite; }
+@keyframes micromeet-preview-blink { 50% { opacity:.25; } }
+
+/* microSnap: рабочий стол, выделение области и панель инструментов захвата. */
+.microsnap-preview-desktop { position:absolute; inset:0; }
+.microsnap-preview-selection { position:absolute; inset:24% 16% 18% 22%; border:2px dashed #1E66F5; border-radius:3px; background:#1E66F514; }
+.microsnap-preview-toolbar { position:absolute; left:50%; bottom:-17px; transform:translateX(-50%); display:flex; gap:4px; padding:4px 6px; border:1px solid #45475A; border-radius:6px; background:#1E1E2E; box-shadow:0 4px 10px #0004; }
+.microsnap-preview-toolbar i { width:10px; height:10px; border-radius:3px; background:#585B70; }
+.microsnap-preview-toolbar i.is-accent { background:#1E66F5; }
+@media(max-width:1100px) {
+  .app-appearance-preview { width:min(540px,100%); flex-basis:auto; }
+}
+
+
+/* r66 — clearer shortcut layout, more readable help, and slightly larger hub typography. */
+.quick-row .app-click-static { cursor: default; }
+.shortcut-table th:nth-child(1), .shortcut-table td:nth-child(1) { width: 36%; }
+.shortcut-table th:nth-child(2), .shortcut-table td:nth-child(2) { width: 42%; }
+.shortcut-table th:nth-child(3), .shortcut-table td:nth-child(3) { width: 150px; }
+.shortcut-table td.shortcut-key-cell { text-align: left; }
+.shortcut-table td.shortcut-action-cell { text-align: right; white-space: nowrap; }
+.shortcut-key-cell .key-group { margin-left: 0; }
+.shortcut-action-cell .secondary-btn,
+.shortcut-action-cell .small-button { min-width: 104px; justify-content: center; }
+.shortcut-capture { color: var(--muted); font-size: 13px; }
+.shortcut-help { align-items: flex-start; gap: 12px; padding: 15px 16px; font-size: 13px; line-height: 1.6; }
+.shortcut-help-icon { flex: 0 0 20px; display: inline-flex; justify-content: center; padding-top: 1px; }
+.shortcut-help-icon svg { width: 19px; height: 19px; }
+.shortcut-help strong { display: block; margin-bottom: 4px; color: var(--text); font-size: 14px; }
+.shortcut-help p { margin: 0; color: inherit; font-size: 13px; line-height: 1.6; }
+.appearance-preview-description span { font-size: 13px; }
+.app-appearance-preview-caption { display: none; }
+.app-appearance-preview { display: block; }
+
+.quick-row .app-click-static:hover { transform: none; }
+
+
+/* r67 — final interaction polish. */
+.quick-disabled-state { flex:0 0 auto; padding:6px 10px; border:1px solid var(--line); border-radius:7px; color:var(--muted); background:var(--surface-secondary, #f4f6f8); font-size:13px; font-weight:600; white-space:nowrap; }
+.quick-row .app-click-static { pointer-events:none; }
+.shortcut-help { font-size:14px; line-height:1.65; }
+.shortcut-help strong { font-size:15px; }
+.shortcut-help p { font-size:14px; line-height:1.65; }
+.appearance-preview-description span { font-size:14px; line-height:1.55; }
+html[data-theme="dark"] .quick-disabled-state { color:var(--muted); background:var(--soft); border-color:var(--line); }
+/* The preview is a child of a vertical stack: keep width from its own rule, not a 360px flex height. */
+.appearance-preview-stack > .app-appearance-preview { flex: 0 0 auto; height: auto; }
+
+.quick-row-shortcut { display:flex; flex:0 0 auto; align-items:center; }
+.quick-row-shortcut .key-group { margin-left:0; }
+
+/* r68 — app launch rows, visible dormant shortcuts, and aligned shortcut actions. */
+.quick-row-shortcut.is-disabled { opacity: .68; }
+.app-list-row[role="button"] { cursor: pointer; }
+.shortcut-table { width:100%; table-layout:fixed; }
+.shortcut-table col.shortcut-col-name { width:38%; }
+.shortcut-table col.shortcut-col-key { width:auto; }
+.shortcut-table col.shortcut-col-action { width:150px; }
+.shortcut-table th:nth-child(1),
+.shortcut-table td:nth-child(1) { width:auto; text-align:left; }
+.shortcut-table th:nth-child(2),
+.shortcut-table td:nth-child(2) { width:auto; text-align:left; }
+.shortcut-table th:nth-child(3),
+.shortcut-table td:nth-child(3) { width:150px; text-align:right; }
+.shortcut-table td.shortcut-key-cell { vertical-align:middle; }
+.shortcut-table td.shortcut-action-cell { white-space:nowrap; }
+.shortcut-table .shortcut-change,
+.shortcut-table .small-button { display:inline-flex; min-width:108px; justify-content:center; align-items:center; margin:0; }
+.shortcut-help { align-items:flex-start; }
+.shortcut-help p { margin:0; font-size:14px; line-height:1.55; }
+.chat-settings-content input[data-setting="quickChat.width"],
+.chat-settings-content input[data-setting="quickChat.height"] { max-width:170px; }
+
+
+/* r69 — center the hotkey action header and controls on one shared axis. */
+.shortcut-table col.shortcut-col-action { width:160px; }
+.shortcut-table th:nth-child(3),
+.shortcut-table td:nth-child(3),
+.shortcut-table td.shortcut-action-cell { text-align:center !important; }
+.shortcut-table td.shortcut-action-cell .shortcut-change,
+.shortcut-table td.shortcut-action-cell .small-button { margin-inline:auto; }
+
+/* Dashboard mini-apps: launch target is explicit and independent from the enable switch. */
+.app-list-row { cursor: default; }
+.app-launch-target {
+  min-width: 0;
+  min-height: inherit;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-launch-target:hover .quick-copy > strong { color: var(--blue); }
+.app-launch-target:focus-visible { outline: 3px solid #b6daf4; outline-offset: 3px; }
+.app-launch-target .quick-copy { flex: 1 1 auto; }
+.app-launch-target .app-status { margin-top: 7px; }
+.app-launch-target .chevron { flex: 0 0 16px; margin-left: 4px; }
+.app-launch-target:hover .chevron { color: var(--blue); }
+.app-list-row .row-actions { flex: 0 0 auto; }
+
+/* microThings — Catppuccin Latte / Mocha application skin. */
+body { color: var(--ui-text); background: var(--ui-bg); font-family: var(--font-ui); }
+.sidebar { background: var(--ui-panel); border-color: var(--ui-divider); }
+.topbar { background: var(--ui-surface); border-color: var(--ui-divider); }
+.panel, .settings-body, .settings-menu, .setting-card, .command-item,
+.modal, .input, .select, .field input, .field textarea, .field select,
+.small-button, .secondary-btn, .placeholder-input {
+  color: var(--ui-text);
+  background-color: var(--ui-surface);
+  border-color: var(--ui-border);
+}
+.panel-head, .sidebar-bottom, .quick-row, .setting-row, .shortcut-table th,
+.shortcut-table td { border-color: var(--ui-divider); }
+.panel-head { background: transparent; }
+.brand-mark { padding: 0; overflow: hidden; background: transparent; }
+.brand-logo { display: none; width: 100%; height: 100%; object-fit: contain; }
+html:not([data-theme="dark"]) .brand-logo-latte,
+html[data-theme="dark"] .brand-logo-mocha { display: block; }
+.brand-title, .page-heading h1, .panel-head h2, .settings-body h2,
+.setting-card h3, .setting-label, .command-item strong, .modal-head h2,
+.quick-copy strong { color: var(--ui-text); }
+.brand-subtitle, .nav-caption, .build-label, .runtime-label, .breadcrumbs,
+.page-heading p, .quick-copy span, .settings-lead, .setting-hint,
+.command-item p, .modal-description, .text-link, .field label,
+.shortcut-table th, .empty-list { color: var(--ui-text-secondary); }
+.breadcrumbs strong { color: var(--ui-text); }
+.nav-item { color: var(--ui-text-secondary); }
+.nav-item:hover, .settings-menu button:hover, .app-list-row:hover,
+.small-button:hover, .secondary-btn:hover { background: var(--ui-surface-soft); color: var(--ui-text); }
+.nav-item.active, .settings-menu button.active,
+.chat-settings-tab.active { background: var(--app-accent-soft); color: var(--app-accent); }
+.nav-item.active .nav-count { color: var(--app-accent); background: var(--app-accent-soft); }
+.nav-count, .pill { color: var(--ui-text-secondary); background: var(--ui-panel); }
+.pill.preset { color: var(--app-accent); background: var(--app-accent-soft); }
+.app-icon { padding: 0; border: 0; background: transparent; color: var(--app-accent); }
+.app-icon .brand-logo { width: 42px; height: 42px; }
+.app-icon.pink { background: transparent; color: var(--app-accent); }
+.quick-row .app-icon { box-shadow: none; }
+.status-enabled, .status-chip.is-enabled { color: var(--status-success); }
+.status-disabled, .status-chip.is-disabled { color: var(--ui-text-muted); }
+.keycap { color: var(--ui-text-secondary); background: var(--ui-panel); border-color: var(--ui-border); box-shadow: 0 1px 0 var(--ui-divider); }
+.key-plus { color: var(--ui-text-muted); }
+.switch { background: var(--cat-surface-1); }
+.switch.on { background: var(--app-accent); }
+.switch:focus-visible { outline: 2px solid var(--app-accent); box-shadow: var(--focus-ring); }
+.primary-btn { border-color: var(--app-accent); background: var(--app-accent); color: var(--app-on-accent); }
+.primary-btn:hover { border-color: var(--app-accent-hover); background: var(--app-accent-hover); }
+.secondary-btn, .small-button { color: var(--ui-text-secondary); background: var(--ui-surface); }
+.text-link, .panel-head a { color: var(--app-accent); }
+.input, .select, .field input, .field textarea, .field select, .placeholder-input {
+  color: var(--ui-text); background: var(--ui-surface); border-color: var(--ui-border);
+}
+.input::placeholder, .field input::placeholder, .field textarea::placeholder { color: var(--ui-text-muted); }
+.input:focus, .select:focus, .field input:focus, .field textarea:focus, .field select:focus {
+  border-color: var(--app-accent); box-shadow: var(--focus-ring); outline: 0;
+}
+.info-box { color: var(--ui-text-secondary); background: color-mix(in srgb, var(--status-info) 8%, var(--ui-surface)); border-color: color-mix(in srgb, var(--status-info) 24%, var(--ui-border)); }
+.info-box svg { color: var(--status-info); }
+.status-chip { border-color: var(--ui-border); }
+.status-chip.is-enabled { color: var(--status-success); background: color-mix(in srgb, var(--status-success) 10%, var(--ui-surface)); border-color: color-mix(in srgb, var(--status-success) 28%, var(--ui-border)); }
+.status-chip.is-disabled { color: var(--ui-text-muted); background: var(--ui-panel); border-color: var(--ui-border); }
+.chat-settings-tabs { background: var(--ui-panel); border-color: var(--ui-divider); }
+.chat-settings-tab { color: var(--ui-text-secondary); }
+.chat-settings-tab:hover { color: var(--ui-text); background: var(--ui-surface-soft); }
+.chat-settings-tab.active { background: var(--app-accent-soft); color: var(--app-accent); }
+.module-state { color: var(--ui-text-secondary); background: var(--ui-panel); }
+.connection-status { border-color: var(--ui-divider); }
+.planned-fields label { color: var(--ui-text-secondary); }
+.empty-list { color: var(--ui-text-muted); border-color: var(--ui-border); }
+.modal-backdrop { background: color-mix(in srgb, var(--cat-crust) 75%, transparent); }
+.modal { box-shadow: var(--ui-shadow); }
+.modal-close { color: var(--ui-text-muted); }
+.modal-close:hover { background: var(--ui-surface-soft); color: var(--ui-text); }
+.small-button.danger:hover { color: var(--status-error); background: color-mix(in srgb, var(--status-error) 10%, var(--ui-surface)); }
+.toast { color: var(--app-on-accent); background: var(--ui-text); box-shadow: var(--ui-shadow); }
+html[data-theme="dark"] ::selection { color: var(--app-on-accent); background: var(--app-accent); }
+html[data-theme="dark"] .modal-backdrop { background: color-mix(in srgb, #11111B 78%, transparent); }
+html[data-theme="dark"] .switch:after { background: #CDD6F4; }
+html[data-theme="dark"] .keycap { box-shadow: 0 1px 0 #11111B; }
+
+
+/* Remaining main-hub states use the same Catppuccin tokens, including provider settings. */
+.shortcut-capture { color: var(--ui-text); background: var(--app-accent-soft); border-color: var(--app-accent-border); }
+.provider-add-card { color: var(--ui-text); background: var(--ui-surface); border-color: var(--ui-border); }
+.provider-add-card:hover { background: var(--ui-surface-soft); border-color: var(--app-accent-border); }
+.provider-add-plus { color: var(--app-accent); background: var(--ui-surface-muted); border-color: var(--ui-border); }
+.provider-add-card:hover .provider-add-plus { color: var(--app-accent); background: var(--app-accent-soft); border-color: var(--app-accent-border); }
+.provider-test-status[data-state="success"] { color: var(--status-success); border-color: color-mix(in srgb, var(--status-success) 35%, var(--ui-border)); background: color-mix(in srgb, var(--status-success) 10%, var(--ui-surface)); }
+.provider-test-status[data-state="error"] { color: var(--status-error); border-color: color-mix(in srgb, var(--status-error) 35%, var(--ui-border)); background: color-mix(in srgb, var(--status-error) 10%, var(--ui-surface)); }
+.provider-clear-key { color: var(--status-error); }
+.provider-add-mark.openai-mark { color: var(--status-success); background: color-mix(in srgb, var(--status-success) 12%, var(--ui-surface)); }
+.provider-add-mark.claude-mark { color: var(--status-warning); background: color-mix(in srgb, var(--status-warning) 12%, var(--ui-surface)); }
+.provider-add-mark.format-mark { color: var(--app-accent); background: var(--app-accent-soft); }
+html[data-theme="dark"] .settings-body .provider-add-card small,
+html[data-theme="dark"] .settings-body .provider-card-copy > span,
+html[data-theme="dark"] .settings-body .provider-card-copy small,
+html[data-theme="dark"] .settings-body .provider-model-default-hint { color: var(--ui-text-secondary); }
+html[data-theme="dark"] .shortcut-capture { color: var(--ui-text); background: var(--app-accent-soft); border-color: var(--app-accent-border); }
+
+html[data-theme="dark"] .provider-add-card:hover { background: var(--ui-surface-soft); border-color: var(--app-accent-border); }
+html[data-theme="dark"] .provider-add-plus { background: var(--ui-surface-muted); border-color: var(--ui-border); color: var(--app-accent); }
+html[data-theme="dark"] .provider-add-card:hover .provider-add-plus { background: var(--app-accent-soft); border-color: var(--app-accent-border); color: var(--app-accent); }
+html[data-theme="dark"] .provider-test-status[data-state="success"] { color: var(--status-success); border-color: color-mix(in srgb, var(--status-success) 35%, var(--ui-border)); background: color-mix(in srgb, var(--status-success) 10%, var(--ui-surface)); }
+html[data-theme="dark"] .provider-test-status[data-state="error"] { color: var(--status-error); border-color: color-mix(in srgb, var(--status-error) 35%, var(--ui-border)); background: color-mix(in srgb, var(--status-error) 10%, var(--ui-surface)); }
+html[data-theme="dark"] .provider-clear-key { color: var(--status-error); }
+html[data-theme="dark"] .provider-add-mark.openai-mark { color: var(--status-success); background: color-mix(in srgb, var(--status-success) 12%, var(--ui-surface)); }
+html[data-theme="dark"] .provider-add-mark.claude-mark { color: var(--status-warning); background: color-mix(in srgb, var(--status-warning) 12%, var(--ui-surface)); }
+html[data-theme="dark"] .provider-add-mark.format-mark { color: var(--app-accent); background: var(--app-accent-soft); }
+html[data-theme="dark"] .command-item:hover, html[data-theme="dark"] .provider-card:hover { border-color: var(--app-accent-border); }
+html[data-theme="dark"] button.danger:hover,
+html[data-theme="dark"] button[data-action*="remove"]:hover,
+html[data-theme="dark"] button[data-action*="delete"]:hover,
+html[data-theme="dark"] .modal-close:hover {
+  color: var(--status-error);
+  border-color: color-mix(in srgb, var(--status-error) 42%, var(--ui-border));
+  background: color-mix(in srgb, var(--status-error) 12%, var(--ui-surface));
+}
+html[data-theme="dark"] button.danger:hover svg,
+html[data-theme="dark"] button[data-action*="remove"]:hover svg,
+html[data-theme="dark"] button[data-action*="delete"]:hover svg,
+html[data-theme="dark"] .modal-close:hover svg { color: var(--status-error) !important; }
+
+
+/* Focused r70.1 polish requested after the first brand review. */
+.brand { gap: 13px; }
+.brand-mark {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+  border-radius: 15px;
+}
+.brand-mark img { width: 48px; height: 48px; }
+
+.mini-setting-label {
+  flex: 1;
+  color: var(--ui-text-secondary);
+  font-size: 12.6px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.settings-app-brand-icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: inline-grid;
+  place-items: center;
+}
+.settings-app-brand-icon .brand-logo { width: 24px; height: 24px; object-fit: contain; }
+
+.commands-toolbar .primary-btn svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+}
+
+/* Native WebView select arrows are disabled; each control gets exactly one chevron. */
+.select,
+.field select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 34px;
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 14px 14px;
+  background-image: none;
+  cursor: pointer;
+}
+html[data-theme="dark"] .select,
+html[data-theme="dark"] .field select {
+  background-image: none;
+}
+.select option,
+.field select option { color: var(--ui-text); background: var(--ui-surface); }
+
+.mini-setting-row span.mini-setting-label {
+  font-size: 12.6px;
+  font-weight: 600;
+  color: var(--ui-text-secondary);
+}
+.mini-setting-row .setting-symbol { color: var(--app-accent); }
+.select::-ms-expand,
+.field select::-ms-expand { display: none; }
+
+/* r70.1: force a single custom chevron on every visible hub select in WebView2. */
+select:not(.sr-only):not(.control-compat-hidden),
+.select:not(.sr-only),
+.field select:not(.sr-only) {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-repeat: no-repeat !important;
+  background-position: right 11px center !important;
+  background-size: 14px 14px !important;
+  background-image: none !important;
+}
+html[data-theme="dark"] select:not(.sr-only):not(.control-compat-hidden),
+html[data-theme="dark"] .select:not(.sr-only),
+html[data-theme="dark"] .field select:not(.sr-only) {
+  background-image: none !important;
+}
+.panel-head a,
+.text-link { color: var(--ui-link); }
+
+
+/* r70.3: do not reserve empty classic-scrollbar gutters at the right edge. */
+html,
+body,
+.page-content,
+.settings-page-layout > .settings-body,
+.chat-settings-tabs {
+  scrollbar-gutter: auto !important;
+}
+
+/* r70.5: settings content remains scrollable without a classic scrollbar
+   consuming width and shifting the microChat appearance panel. */
+.settings-page-layout > .settings-body {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+}
+.settings-page-layout > .settings-body::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+
+/* r70.4: the selected mini-app owns the accent inside its settings workspace. */
+.settings-page-layout[data-settings-app="micro-chat"] {
+  --app-accent: #1E66F5;
+  --app-accent-secondary: #04A5E5;
+  --app-accent-hover: color-mix(in srgb, #1E66F5 88%, #000000);
+  --app-accent-active: color-mix(in srgb, #1E66F5 78%, #000000);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 11%, var(--ui-surface));
+  --app-accent-border: color-mix(in srgb, var(--app-accent) 34%, var(--ui-border));
+  --app-on-accent: #FFFFFF;
+  --app-accent-contrast: #FFFFFF;
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--app-accent) 24%, transparent);
+}
+html[data-theme="dark"] .settings-page-layout[data-settings-app="micro-chat"] {
+  --app-accent: #89B4FA;
+  --app-accent-secondary: #89DCEB;
+  --app-accent-hover: color-mix(in srgb, #89B4FA 86%, #FFFFFF);
+  --app-accent-active: color-mix(in srgb, #89B4FA 76%, #FFFFFF);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 14%, var(--ui-surface));
+  --app-accent-border: color-mix(in srgb, var(--app-accent) 42%, var(--ui-border));
+  --app-on-accent: #1E1E2E;
+  --app-accent-contrast: #1E1E2E;
+}
+.settings-page-layout[data-settings-app="micro-capture"] {
+  --app-accent: #D94C5B;
+  --app-accent-secondary: #E64553;
+  --app-accent-hover: color-mix(in srgb, #D94C5B 88%, #000000);
+  --app-accent-active: color-mix(in srgb, #D94C5B 78%, #000000);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 11%, var(--ui-surface));
+  --app-accent-border: color-mix(in srgb, var(--app-accent) 34%, var(--ui-border));
+  /* Тёмный текст на мягком красном: 4.6:1 (AA); белый давал лишь 4.1:1. */
+  --app-on-accent: #11111B;
+  --app-accent-contrast: #FFFFFF;
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--app-accent) 24%, transparent);
+}
+html[data-theme="dark"] .settings-page-layout[data-settings-app="micro-capture"] {
+  --app-accent: #F38BA8;
+  --app-accent-secondary: #EBA0AC;
+  --app-accent-hover: color-mix(in srgb, #F38BA8 86%, #FFFFFF);
+  --app-accent-active: color-mix(in srgb, #F38BA8 76%, #FFFFFF);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 14%, var(--ui-surface));
+  --app-accent-border: color-mix(in srgb, var(--app-accent) 42%, var(--ui-border));
+  --app-on-accent: #1E1E2E;
+  --app-accent-contrast: #1E1E2E;
+}
+
+/* Approved microThings Hub v8 app-card composition. The existing launch and
+   setting controls remain separate so toggling a module never opens settings. */
+.apps-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.app-card {
+  --card-accent: var(--app-accent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 148px;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  background: var(--ui-surface);
+  /* Полоска-акцент слева — внутренней тенью: она живёт в той же области, что и
+     заливка при наведении, поэтому на стыке не остаётся светлого шва. */
+  box-shadow:
+    0 5px 18px color-mix(in srgb, var(--ui-text) 4%, transparent),
+    inset 4px 0 0 0 color-mix(in srgb, var(--card-accent) 78%, transparent);
+  transition: border-color .18s var(--motion-ease), box-shadow .18s var(--motion-ease), background-color .18s var(--motion-ease);
+}
+/* Акцент карточки в покое — цветная полоска слева (см. border-left у .app-card). */
+/* Заливка цветом приложения при наведении: круг растёт ровно из угла карточки
+   и гарантированно накрывает её целиком (радиус = 130% ширины > диагонали). */
+.app-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 260%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 68%, color-mix(in srgb, var(--card-fill) 88%, #fff) 0%, var(--card-fill) 58%, color-mix(in srgb, var(--card-fill) 88%, #000) 100%);
+  transform: translate(50%, -50%) scale(0);
+  opacity: 0;
+  transition: transform .55s cubic-bezier(.22, 1, .36, 1), opacity .25s ease;
+  pointer-events: none;
+}
+.app-card.chat { --card-accent: #1E66F5; --card-fill: #1E66F5; }
+.app-card.record { --card-accent: #D94C5B; --card-fill: #D94C5B; }
+.app-card.meet { --card-accent: #179299; --card-fill: #179299; }
+.app-card:not(.is-disabled):hover {
+  border-color: color-mix(in srgb, var(--card-fill) 45%, var(--ui-border));
+  box-shadow:
+    0 14px 34px color-mix(in srgb, var(--card-fill) 30%, transparent),
+    inset 4px 0 0 0 var(--card-fill);
+}
+.app-card:not(.is-disabled):hover::after { transform: translate(50%, -50%) scale(1); opacity: 1; }
+/* На залитой карточке контент читается белым. */
+.app-brand-copy strong,
+.app-brand-copy small,
+.app-shortcut-label { transition: color .25s ease .06s; }
+.app-card:not(.is-disabled):hover .app-brand-copy strong { color: #fff; }
+.app-card:not(.is-disabled):hover .app-brand-copy small,
+.app-card:not(.is-disabled):hover .app-shortcut-label { color: rgba(255, 255, 255, .78); }
+.app-card:not(.is-disabled):hover .keycap { color: #fff; background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .35); box-shadow: none; }
+.app-card:not(.is-disabled):hover .key-plus { color: rgba(255, 255, 255, .65); }
+.app-card:not(.is-disabled):hover .app-card-open-hint { color: #fff; }
+/* Переключатель на залитой карточке: белое кольцо отделяет его от заливки,
+   выключенный трек затемняется, чтобы белый бегунок читался. */
+.app-card:not(.is-disabled):hover .app-card-switch .switch { box-shadow: 0 0 0 2px rgba(255, 255, 255, .65); }
+.app-card:not(.is-disabled):hover .app-card-switch .switch:not(.on) { background: rgba(15, 23, 42, .38); border-color: transparent; }
+.app-card:not(.is-disabled):hover .app-card-switch .switch.on { box-shadow: 0 0 0 2px rgba(255, 255, 255, .65), 0 0 12px rgba(255, 255, 255, .25); }
+.app-card-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 144px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 20px 20px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.app-card-main:focus-visible { outline-offset: -4px; border-radius: inherit; }
+.app-card-top { display: flex; align-items: center; min-width: 0; padding-right: 58px; }
+.app-brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.app-brand .app-icon {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+  padding: 0;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--card-accent) 11%, var(--ui-surface));
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--ui-text) 8%, transparent);
+}
+.app-brand .app-icon img { width: 100%; height: 100%; object-fit: cover; }
+.app-brand-copy { display: block; min-width: 0; }
+.app-brand-copy strong { display: block; margin: 0 0 5px; color: var(--ui-text); font-size: 16px; font-weight: 750; letter-spacing: -.2px; }
+.app-brand-copy small { display: block; color: var(--ui-text-muted); font-size: 11.5px; line-height: 1.4; }
+.app-card-bottom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-divider);
+}
+.app-shortcut-label { color: var(--ui-text-muted); font-size: 10.5px; }
+/* Хоткеи прижаты к левой части, сразу за подписью — как на макете. */
+.app-card-bottom .key-group { margin: 0; gap: 5px; }
+.app-card-bottom-keys { display: flex; align-items: center; gap: 10px; margin: 0; }
+.app-card-bottom-keys .key-group { margin-left: 0; }
+.app-card-bottom-keys .app-shortcut-label:not(:first-child) { margin-left: 16px; }
+/* App cards and shortcut panels share the global .keycap sizing. */
+.app-card-switch { position: absolute; z-index: 2; top: 27px; right: 23px; }
+.app-card-switch .switch { width: 46px; height: 26px; flex-basis: 46px; background: var(--ui-border); }
+.app-card-switch .switch::after { top: 3px; left: 3px; width: 20px; height: 20px; }
+.app-card-switch .switch.on::after { transform: translateX(20px); }
+.app-card-switch .switch:focus-visible { outline-color: color-mix(in srgb, var(--card-accent) 45%, transparent); }
+.app-card.chat .switch.on { background: #1E66F5; }
+.app-card.record .switch.on { background: #D94C5B; }
+.app-card.meet .switch.on { background: #179299; }
+.app-card.frame-snap .switch.on { background: #FE640B; }
+.app-card.is-disabled { opacity: .62; }
+/* Выключенным приложениям — без заливки: некликабельно по смыслу. */
+.app-card.is-disabled::after { display: none; }
+.app-card.is-disabled .app-brand .app-icon { filter: grayscale(.65); }
+.app-card.is-disabled .app-card-main { cursor: pointer; }
+.hub-lower-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(300px, .9fr); gap: 16px; align-items: start; }
+.hub-shortcut-list { padding: 4px 17px 9px; }
+.hub-shortcut-row { display: flex; min-height: 44px; align-items: center; justify-content: flex-start; gap: 16px; border-bottom: 1px solid var(--ui-divider); color: var(--ui-text-secondary); font-size: 11.5px; }
+/* Названия фиксированной ширины — хоткеи выровнены в колонку по левому краю. */
+.hub-shortcut-row > span:first-child { flex: 0 0 210px; }
+.hub-shortcut-row:last-child { border-bottom: 0; }
+.hub-settings-panel .mini-settings { padding-top: 4px; }
+.hub-settings-panel .mini-setting-row { min-height: 51px; }
+html[data-theme="dark"] .app-card.chat .switch.on { background: #89B4FA; }
+html[data-theme="dark"] .app-card.record .switch.on { background: #F38BA8; }
+html[data-theme="dark"] .app-card.meet .switch.on { background: #94E2D5; }
+html[data-theme="dark"] .app-card.frame-snap .switch.on { background: #FAB387; }
+html[data-theme="dark"] .app-card .switch.on::after { background: #FFFFFF; }
+@media (max-width: 1120px) {
+  .apps-grid { gap: 12px; }
+  .app-card-main { padding-inline: 16px; }
+  .app-card-switch { right: 17px; }
+}
+@media (max-width: 980px) {
+  .apps-grid, .hub-lower-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+
+/* Micro Snap — screenshot app uses its own Peach brand accent. */
+.settings-page-layout[data-settings-app="frame-snap"] {
+  --app-accent: #FE640B;
+  --app-accent-secondary: #F28C45;
+  --app-accent-hover: color-mix(in srgb, #FE640B 88%, #000000);
+  --app-accent-active: color-mix(in srgb, #FE640B 78%, #000000);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 11%, var(--ui-surface));
+  --app-accent-border: color-mix(in srgb, var(--app-accent) 34%, var(--ui-border));
+  --app-on-accent: #FFFFFF;
+  --app-accent-contrast: #FFFFFF;
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--app-accent) 24%, transparent);
+}
+html[data-theme="dark"] .settings-page-layout[data-settings-app="frame-snap"] {
+  --app-accent: #FAB387;
+  --app-accent-secondary: #F5C2A0;
+  --app-accent-hover: color-mix(in srgb, #FAB387 86%, #FFFFFF);
+  --app-accent-active: color-mix(in srgb, #FAB387 76%, #FFFFFF);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 14%, var(--ui-surface));
+  --app-accent-border: color-mix(in srgb, var(--app-accent) 42%, var(--ui-border));
+  --app-on-accent: #1E1E2E;
+  --app-accent-contrast: #1E1E2E;
+}
+
+.app-card.frame-snap { --card-accent: #FE640B; --card-fill: #FE640B; }
+html[data-theme="dark"] .app-card.frame-snap { --card-accent: #FAB387; }
+.app-card.frame-snap .app-icon-frame-snap { background: color-mix(in srgb, var(--card-accent) 8%, var(--ui-surface)); }
+.app-card-open-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  color: var(--card-accent);
+  font-size: 11px;
+  font-weight: 650;
+}
+.app-card-open-hint svg { width: 14px; height: 14px; }
+
+/* The two dashboard utility panels match the app tiles in width and height.
+   Height is flexible now: the shortcuts panel carries four rows. */
+.hub-lower-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.hub-lower-grid > .panel {
+  height: auto;
+  min-height: 220px;
+  box-sizing: border-box;
+}
+@media (max-width: 980px) {
+  .hub-lower-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* === Settings: accordion groups (approved mockup mockups/settings_sections.html, variant A+D). === */
+.setting-group {
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+  margin-bottom: 14px;
+  overflow: hidden;
+  transition: border-color var(--motion-standard) var(--motion-ease), box-shadow var(--motion-standard) var(--motion-ease);
+}
+.setting-group:hover { border-color: var(--app-accent-border, var(--ui-border)); }
+.setting-group-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: var(--ui-panel);
+  padding: 12px 16px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ui-text);
+  transition: background-color var(--motion-standard) var(--motion-ease);
+}
+.setting-group-head:hover { background: color-mix(in srgb, var(--app-accent, #1E66F5) 5%, var(--ui-panel)); }
+.setting-group-head:focus-visible { outline: 2px solid var(--app-accent, #1E66F5); box-shadow: var(--focus-ring); }
+.setting-group-chip {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--app-accent, #1E66F5);
+  background: color-mix(in srgb, var(--app-accent, #1E66F5) 10%, var(--ui-surface));
+}
+.setting-group-chip svg { width: 17px; height: 17px; }
+.setting-group-copy { min-width: 0; flex: 1; }
+.setting-group-copy strong { display: block; font-size: 14.7px; font-weight: 700; letter-spacing: -.1px; }
+.setting-group-copy span { display: block; margin-top: 2px; font-size: 12.6px; color: var(--ui-text-secondary); line-height: 1.45; }
+.setting-group-state {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.6px;
+  color: var(--ui-text-secondary);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 20px;
+  padding: 4px 12px;
+}
+.setting-group-chevron {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--ui-text-muted);
+  transition: transform .18s var(--motion-ease);
+}
+.setting-group-chevron svg { width: 16px; height: 16px; }
+.setting-group.open .setting-group-chevron { transform: rotate(180deg); }
+/* Collapse/expand animation: 0fr <-> 1fr grid track, no JS measuring.
+   Collapsed groups are removed from the tab order via visibility transition. */
+.setting-group-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  border-top: 1px solid transparent;
+  visibility: hidden;
+  transition:
+    grid-template-rows .3s var(--motion-ease),
+    border-top-color .3s var(--motion-ease),
+    visibility 0s linear .3s;
+}
+.setting-group.open .setting-group-body {
+  grid-template-rows: 1fr;
+  border-top-color: var(--ui-divider);
+  visibility: visible;
+  transition:
+    grid-template-rows .3s var(--motion-ease),
+    border-top-color .3s var(--motion-ease),
+    visibility 0s;
+}
+.setting-group-inner { overflow: hidden; min-height: 0; padding: 0 18px; }
+.setting-group-inner > :last-child { margin-bottom: 12px; }
+.setting-group .setting-row:first-child { padding-top: 8px; }
+.settings-body .setting-group-copy strong { font-size: 15.75px; }
+.settings-body .setting-group-copy span,
+.settings-body .setting-group-state { font-size: 13.65px; }
+.settings-body .setting-group-chip { width: 34px; height: 34px; flex-basis: 34px; }
+html[data-theme="dark"] .setting-group-head:hover { background: color-mix(in srgb, var(--app-accent, #89B4FA) 10%, var(--ui-panel)); }
+html[data-theme="dark"] .setting-group-state { background: var(--ui-surface-muted); }

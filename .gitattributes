@@ -1,0 +1,13 @@
+# Keep bundled Spec Kit assets byte-stable on Windows and Unix clones.
+.agents/skills/speckit-*/SKILL.md text eol=lf
+.specify/** text eol=lf
+AGENTS.md text eol=lf
+SPEC_KIT.md text eol=lf
+SPEC_KIT_LICENSE.txt text eol=lf
+scripts/spec-kit-files.json text eol=lf
+scripts/bootstrap-speckit.ps1 text eol=lf
+scripts/check-speckit.ps1 text eol=lf
+specs/** text eol=lf
+# CI shell scripts must execute in Linux after a Windows checkout.
+scripts/ci/*.sh text eol=lf
+tests/*.py text eol=lf

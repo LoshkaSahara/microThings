@@ -1,0 +1,223 @@
+/* Microthings design system — Catppuccin Latte / Mocha.
+   Shared neutral roles are independent from each product's brand accent. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../../assets/fonts/inter/InterVariable.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light;
+  --cat-base: #EFF1F5;
+  --cat-mantle: #E6E9EF;
+  --cat-crust: #DCE0E8;
+  --cat-surface-0: #CCD0DA;
+  --cat-surface-1: #BCC0CC;
+  --cat-surface-2: #ACB0BE;
+  --cat-text: #4C4F69;
+  --cat-subtext-1: #5C5F77;
+  --cat-subtext-0: #62657B;
+  --cat-overlay-1: #8C8FA1;
+  --cat-overlay-0: #9CA0B0;
+
+  --ui-bg: var(--cat-base);
+  --ui-panel: var(--cat-mantle);
+  --ui-panel-secondary: var(--cat-crust);
+  --ui-surface: #FFFFFF;
+  --ui-surface-raised: #FFFFFF;
+  --ui-surface-soft: color-mix(in srgb, var(--cat-base) 72%, #FFFFFF);
+  --ui-surface-muted: var(--cat-mantle);
+  --ui-border: color-mix(in srgb, var(--cat-surface-0) 55%, var(--cat-base));
+  --ui-divider: color-mix(in srgb, var(--cat-surface-0) 32%, var(--cat-base));
+  --ui-text: var(--cat-text);
+  --ui-text-secondary: var(--cat-subtext-1);
+  --ui-text-muted: var(--cat-subtext-0);
+  --ui-overlay: color-mix(in srgb, var(--cat-crust) 72%, transparent);
+  --ui-shadow: 0 12px 32px color-mix(in srgb, #4C4F69 10%, transparent);
+
+  --app-accent: #8839EF;
+  /* Shared product roles also scope dialogs mounted outside settings cards. */
+  --product-chat: #1E66F5;
+  --product-record: #D94C5B;
+  --product-snap: #FE640B;
+  --product-meet: #179299;
+  --product-chat-on: #FFFFFF;
+  --product-record-on: #11111B;
+  --product-snap-on: #11111B;
+  --product-meet-on: #FFFFFF;
+  --app-accent-secondary: #7287FD;
+  --app-accent-hover: color-mix(in srgb, var(--app-accent) 88%, #000000);
+  --app-accent-active: color-mix(in srgb, var(--app-accent) 78%, #000000);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 11%, var(--ui-surface));
+  --app-accent-border: color-mix(in srgb, var(--app-accent) 34%, var(--ui-border));
+  --app-on-accent: #FFFFFF;
+  --app-accent-contrast: #FFFFFF;
+
+  --status-success: #40A02B;
+  --status-warning: #DF8E1D;
+  --status-error: #D20F39;
+  --status-info: #1E66F5;
+  --ui-link: #1E66F5;
+
+  --font-ui: Inter, "Segoe UI", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --radius-control: 8px;
+  --radius-button: 9px;
+  --radius-card: 12px;
+  --radius-modal: 14px;
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--app-accent) 24%, transparent);
+
+  /* Compatibility aliases for the existing UI stylesheets. */
+  --bg: var(--ui-bg);
+  --surface: var(--ui-surface);
+  --surface-soft: var(--ui-surface-soft);
+  --surface-muted: var(--ui-surface-muted);
+  --soft: var(--ui-surface-muted);
+  --line: var(--ui-border);
+  --line-soft: var(--ui-divider);
+  --line-strong: var(--ui-border);
+  --text: var(--ui-text);
+  --muted: var(--ui-text-secondary);
+  --muted-2: var(--ui-text-muted);
+  --blue: var(--app-accent);
+  --blue-dark: var(--app-accent-hover);
+  --blue-soft: var(--app-accent-soft);
+  --purple: var(--app-accent);
+  --purple-soft: var(--app-accent-soft);
+  --accent: var(--app-accent);
+  --accent-soft: var(--app-accent-soft);
+  --cyan: #209FB5;
+  --green: var(--status-success);
+  --shadow: var(--ui-shadow);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --cat-base: #1E1E2E;
+  --cat-mantle: #181825;
+  --cat-crust: #11111B;
+  --cat-surface-0: #313244;
+  --cat-surface-1: #45475A;
+  --cat-surface-2: #585B70;
+  --cat-text: #CDD6F4;
+  --cat-subtext-1: #BAC2DE;
+  --cat-subtext-0: #A6ADC8;
+  --cat-overlay-1: #7F849C;
+  --cat-overlay-0: #6C7086;
+
+  --ui-bg: var(--cat-base);
+  --ui-panel: var(--cat-mantle);
+  --ui-panel-secondary: var(--cat-crust);
+  --ui-surface: var(--cat-surface-0);
+  --ui-surface-raised: var(--cat-surface-1);
+  --ui-surface-soft: color-mix(in srgb, var(--cat-surface-0) 76%, var(--cat-base));
+  --ui-surface-muted: var(--cat-mantle);
+  --ui-border: var(--cat-surface-1);
+  --ui-divider: color-mix(in srgb, var(--cat-surface-1) 54%, var(--cat-base));
+  --ui-text: var(--cat-text);
+  --ui-text-secondary: var(--cat-subtext-1);
+  --ui-text-muted: var(--cat-subtext-0);
+  --ui-overlay: color-mix(in srgb, var(--cat-crust) 76%, transparent);
+  --ui-shadow: 0 12px 32px color-mix(in srgb, #11111B 35%, transparent);
+
+  --app-accent: #CBA6F7;
+  --product-chat: #89B4FA;
+  --product-record: #F38BA8;
+  --product-snap: #FAB387;
+  --product-meet: #94E2D5;
+  --product-chat-on: #1E1E2E;
+  --product-record-on: #11111B;
+  --product-snap-on: #1E1E2E;
+  --product-meet-on: #1E1E2E;
+  --app-accent-secondary: #B4BEFE;
+  --app-accent-hover: color-mix(in srgb, var(--app-accent) 86%, #FFFFFF);
+  --app-accent-active: color-mix(in srgb, var(--app-accent) 76%, #FFFFFF);
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 14%, var(--ui-surface));
+  --app-accent-border: color-mix(in srgb, var(--app-accent) 42%, var(--ui-border));
+  --app-on-accent: #1E1E2E;
+  --app-accent-contrast: #1E1E2E;
+
+  --status-success: #A6E3A1;
+  --status-warning: #F9E2AF;
+  --status-error: #F38BA8;
+  --status-info: #89B4FA;
+  --ui-link: #89B4FA;
+}
+
+:root[data-app="microthings"] {
+  --app-accent: #8839EF;
+  --app-accent-secondary: #7287FD;
+}
+:root[data-app="microthings"][data-theme="dark"] {
+  --app-accent: #CBA6F7;
+  --app-accent-secondary: #B4BEFE;
+}
+
+:root[data-app="micro-capture"] {
+  --app-accent: #D94C5B;
+  --app-on-accent: #11111B;
+  --app-accent-secondary: #E64553;
+  --app-accent-hover: #B90E33;
+  --app-accent-active: #9E0B2A;
+  --app-accent-soft: #FFF0F2;
+  --app-accent-border: #F4CBD3;
+}
+:root[data-app="micro-capture"][data-theme="dark"] {
+  --app-accent: #F38BA8;
+  --app-accent-secondary: #EBA0AC;
+  --app-accent-hover: #F5A0B8;
+  --app-accent-active: #E97898;
+  --app-accent-soft: #482D3A;
+  --app-accent-border: #704452;
+  /* Crust on the pink accent: 8.1:1 (AA), темнее прежнего #1E1E2E (7.1:1). */
+  --app-on-accent: #11111B;
+}
+
+:root[data-app="micro-chat"] {
+  --app-accent: #1E66F5;
+  --app-accent-secondary: #04A5E5;
+  --app-accent-hover: color-mix(in srgb, #1E66F5 88%, #000000);
+  --app-accent-active: color-mix(in srgb, #1E66F5 78%, #000000);
+}
+:root[data-app="micro-chat"][data-theme="dark"] {
+  --app-accent: #89B4FA;
+  --app-accent-secondary: #89DCEB;
+  --app-accent-hover: color-mix(in srgb, #89B4FA 86%, #FFFFFF);
+  --app-accent-active: color-mix(in srgb, #89B4FA 76%, #FFFFFF);
+}
+
+:root[data-app="micro-snap"], .settings-page-layout[data-settings-app="frame-snap"] {
+  --app-accent: #FE640B;
+  --app-on-accent: #11111B;
+}
+:root[data-app="micro-snap"][data-theme="dark"],
+:root[data-theme="dark"] .settings-page-layout[data-settings-app="frame-snap"] {
+  --app-accent: #FAB387;
+  --app-on-accent: #1E1E2E;
+}
+:root[data-app="micro-meet"], .mm-page, .mm-window,
+.settings-page-layout[data-settings-app="micro-meet"] {
+  --app-accent: #179299;
+  --app-on-accent: #FFFFFF;
+}
+:root[data-app="micro-meet"][data-theme="dark"], :root[data-theme="dark"] .mm-page,
+:root[data-theme="dark"] .mm-window, :root[data-theme="dark"] .settings-page-layout[data-settings-app="micro-meet"] {
+  --app-accent: #94E2D5;
+  --app-on-accent: #1E1E2E;
+}
+
+:where(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

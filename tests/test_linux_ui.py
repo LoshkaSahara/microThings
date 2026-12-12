@@ -1,0 +1,163 @@
+"""Harness regressions; pixel readiness uses Pillow, without a Linux desktop."""
+import base64
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from linux_ui import NativeUI
+
+
+class HarnessTests(unittest.TestCase):
+    def harness(self, command=None, execute=None):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        results = []
+        ui = NativeUI(command or (lambda *args: base64.b64encode(b'\x89PNG\r\n\x1a\nfixture').decode()),
+                      execute or (lambda *args: {"issues": []}), lambda *args: None,
+                      results, Path(directory.name), desktop=False)
+        return ui, results
+
+    def test_failed_assertion_still_collects_screenshot_and_failed_result(self):
+        ui, results = self.harness(execute=lambda *args: {"issues": ["hidden #primary"]})
+        ui.case('hidden-control', lambda: ui.audit(['#primary']))
+        self.assertEqual(results[0]['status'], 'failed')
+        self.assertIn('hidden', results[0]['error'])
+        self.assertTrue((ui.output / 'hidden-control.png').exists())
+        self.assertTrue((ui.output / 'hidden-control-audit.json').exists())
+
+    def test_screenshot_failure_is_failure(self):
+        def broken(*args):
+            raise RuntimeError('driver disconnected')
+        ui, results = self.harness(command=broken)
+        ui.case('screenshot', lambda: None)
+        self.assertEqual(results[0]['status'], 'failed')
+        self.assertIn('driver disconnected', results[0]['error'])
+
+    def test_corrupt_png_is_failure(self):
+        ui, results = self.harness(command=lambda *args: base64.b64encode(b'not png').decode())
+        ui.case('corrupt', lambda: None)
+        self.assertEqual(results[0]['status'], 'failed')
+
+    def desktop_capture(self, frames):
+        """Use actual PNG pixels; no native desktop or scrot process is needed."""
+        from PIL import Image
+        import io
+        encoded = []
+        for visible in frames:
+            image = Image.new('RGB', (32, 32), 'white')
+            if visible:
+                image.putpixel((16, 16), (0, 0, 0))
+            buffer = io.BytesIO()
+            image.save(buffer, format='PNG')
+            encoded.append(base64.b64encode(buffer.getvalue()).decode())
+        calls = []
+        def command(*args):
+            calls.append(args)
+            return encoded[min(len(calls) - 1, len(encoded) - 1)]
+        ui, results = self.harness(command=command)
+        ui.desktop = True
+        ui.settle = lambda: None
+        ui.capture_scroll_states = lambda: None
+        return ui, results, calls
+
+    def test_initial_blank_frame_waits_for_visible_pixels(self):
+        ui, results, calls = self.desktop_capture([False, True])
+        with patch('linux_ui.subprocess.run') as desktop, patch('linux_ui.time.sleep'):
+            ui.case('first-frame', lambda: None)
+        self.assertEqual(results[0]['status'], 'passed')
+        self.assertEqual(len(calls), 2)
+        desktop.assert_called_once()
+
+    def test_persistent_blank_fails_with_desktop_evidence_attempt(self):
+        ui, results, calls = self.desktop_capture([False])
+        with patch('linux_ui.subprocess.run') as desktop, \
+                patch('linux_ui.time.monotonic', side_effect=[0, 0, 4]), \
+                patch('linux_ui.time.sleep'):
+            ui.case('blank', lambda: None)
+        self.assertEqual(results[0]['status'], 'failed')
+        self.assertIn('Blank/flat', results[0]['error'])
+        self.assertLessEqual(len(calls), 2)
+        self.assertTrue((ui.output / 'blank.png').exists())
+        desktop.assert_called_once()
+
+    def test_driver_error_still_attempts_desktop_without_retry(self):
+        ui, results = self.harness(command=lambda *args: (_ for _ in ()).throw(RuntimeError('driver disconnected')))
+        ui.desktop = True
+        with patch('linux_ui.subprocess.run') as desktop:
+            ui.case('driver', lambda: None)
+        self.assertIn('driver disconnected', results[0]['error'])
+        desktop.assert_called_once()
+
+    def test_corrupt_capture_still_attempts_desktop_without_retry(self):
+        ui, results = self.harness(command=lambda *args: base64.b64encode(b'not png').decode())
+        ui.desktop = True
+        with patch('linux_ui.subprocess.run') as desktop:
+            ui.case('invalid', lambda: None)
+        self.assertIn('Invalid PNG', results[0]['error'])
+        desktop.assert_called_once()
+
+    def test_desktop_failure_is_blocking_and_retains_webview_error(self):
+        ui, results, _ = self.desktop_capture([False])
+        with patch('linux_ui.subprocess.run', side_effect=RuntimeError('desktop unavailable')), \
+                patch('linux_ui.time.monotonic', side_effect=[0, 4]):
+            ui.case('both', lambda: None)
+        self.assertEqual(results[0]['status'], 'failed')
+        self.assertIn('Blank/flat', results[0]['error'])
+        self.assertIn('desktop unavailable', results[0]['error'])
+
+    def test_success_and_coverage_report(self):
+        ui, results = self.harness()
+        ui.case('visible-control', lambda: ui.audit(['#primary']))
+        ui.finish()
+        self.assertEqual(results[0]['status'], 'passed')
+        evidence = json.loads((ui.output / 'coverage.json').read_text(encoding='utf-8'))
+        self.assertEqual(evidence['checks'][0]['name'], 'UI visible-control')
+        self.assertTrue(evidence['limitations'])
+
+    def test_transparency_checks_pixels_and_rejects_black_corners(self):
+        ui, _ = self.harness(command=lambda *args: {'x': 10, 'y': 10, 'width': 370, 'height': 76})
+        class FakeImage:
+            width, height = 1000, 1000
+            corner = (137, 180, 250)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def convert(self, mode):
+                return self
+
+            def getpixel(self, point):
+                return (36, 36, 54) if point == (195, 48) else self.corner
+
+        image = FakeImage()
+        with patch.dict('sys.modules', {'PIL': SimpleNamespace(Image=SimpleNamespace(open=lambda *args: image))}):
+            ui.transparent_corners('synthetic')
+            image.corner = (0, 0, 0)
+            with self.assertRaisesRegex(AssertionError, 'Opaque/incorrect'):
+                ui.transparent_corners('synthetic')
+
+    def test_theme_does_not_invoke_denied_command_from_main(self):
+        commands = []
+        def command(*args):
+            commands.append(args)
+            return {'ok': True}
+        def execute(script, args=None):
+            if script == 'return location.pathname':
+                return '/index.html'
+            if script == 'return document.documentElement.dataset.theme':
+                return 'dark'
+            return True
+        ui, _ = self.harness(command=command, execute=execute)
+        ui.click = lambda *args: None
+        ui.theme('dark')
+        self.assertFalse(any(args[1] == '/execute/async' for args in commands))
+
+
+if __name__ == '__main__':
+    unittest.main()

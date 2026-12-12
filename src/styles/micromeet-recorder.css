@@ -1,0 +1,253 @@
+/* microMeet — компактный виджет записи (отдельное окно Tauri 370×76, контент 52px).
+   Финальный вид по макету Reader v4: одна горизонтальная полоса 52px — grip,
+   индикатор + заголовок, mono-таймер, мини-иконки источников, кнопки 28px.
+   Цветовая схема — из макета (Latte/Mocha). */
+
+html[data-app="micro-meet"] {
+  --ui-surface: #FFFFFF;
+  --ui-surface-soft: #F7F8FB;
+  --ui-border: #D8DCE6;
+  --ui-text: #4C4F69;
+  --ui-text-2: #5C5F77;
+  --ui-muted: #7C7F93;
+  --ui-faint: #9CA0B4;
+  --app-accent: #179299;
+  --app-accent-soft: #E7F4F3;
+  --app-accent-border: #B9DEDC;
+  --status-warning: #DF8E1D;
+  --status-error: #D20F39;
+  --record-dot: #D20F39;
+}
+html[data-theme="dark"][data-app="micro-meet"] {
+  --ui-surface: #242436;
+  --ui-surface-soft: #2A2B3D;
+  --ui-border: #45475A;
+  --ui-text: #CDD6F4;
+  --ui-text-2: #BAC2DE;
+  --ui-muted: #A6ADC8;
+  --ui-faint: #7F849C;
+  --app-accent: #94E2D5;
+  --app-accent-soft: #293E40;
+  --app-accent-border: #426467;
+  --status-warning: #F9E2AF;
+  --status-error: #F38BA8;
+  --record-dot: #F38BA8;
+}
+
+/* Прозрачный фон webview — видны скруглённые углы виджета. */
+:root, html, body { background: transparent !important; }
+
+body.mm-rw-page {
+  margin: 0;
+  height: 100vh;
+  /* Иначе 100vh + padding раздувает body за пределы окна и низ виджета обрезается. */
+  box-sizing: border-box;
+  overflow: hidden;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  /* Запасы со всех сторон: свечение (тень) виджета не должно обрезаться краем webview. */
+  padding: 8px 12px 16px;
+  user-select: none;
+}
+
+.mm-rw {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  border: 1px solid var(--app-accent-border);
+  border-radius: 13px;
+  background: var(--ui-surface);
+  /* Тень со всех сторон: сверху влезает в отступ 8px, снизу — в 16px, по бокам — в 12px. */
+  box-shadow: 0 3px 10px rgba(17, 17, 27, .16);
+}
+
+.mm-rw-header {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 13px;
+  background: var(--ui-surface);
+  cursor: grab;
+  touch-action: none;
+  white-space: nowrap;
+}
+.mm-rw-header:active { cursor: grabbing; }
+
+.mm-rw-grip {
+  flex: 0 0 12px;
+  width: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--ui-faint);
+}
+.mm-rw-grip svg { display: block; }
+
+.mm-rw-title-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 auto;
+  min-width: 70px;
+  max-width: 100px;
+}
+.mm-rw-title {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-text);
+  font: 700 12px/1.2 var(--font-ui);
+}
+.mm-rw-indicator {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--record-dot);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--record-dot) 14%, transparent);
+  animation: mm-rw-pulse 1.4s ease-in-out infinite;
+}
+.mm-rw[data-state="paused"] .mm-rw-indicator {
+  background: var(--status-warning);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--status-warning) 14%, transparent);
+  animation: none;
+}
+.mm-rw[data-state="new"] .mm-rw-indicator {
+  background: var(--ui-faint);
+  box-shadow: none;
+  animation: none;
+}
+@keyframes mm-rw-pulse {
+  50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--record-dot) 4%, transparent); }
+}
+
+.mm-rw-timer {
+  flex: 0 0 auto;
+  min-width: 48px;
+  color: var(--ui-text);
+  font: 700 14px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.mm-rw-sources-inline { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.mm-rw-source-mini {
+  width: 27px;
+  height: 27px;
+  flex: 0 0 27px;
+  /* Явная центровка: UA-паддинги кнопки сбивали иконку с центра. */
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-surface-soft);
+  color: var(--ui-muted);
+  cursor: pointer;
+  transition: opacity .15s, color .15s, background .15s, border-color .15s;
+}
+.mm-rw-source-mini svg { display: block; flex: none; }
+.mm-rw-source-mini.is-active {
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+  border-color: var(--app-accent-border);
+}
+.mm-rw-source-mini:not(.is-active) { opacity: .45; }
+.mm-rw-source-mini:hover { border-color: var(--app-accent-border); }
+/* Кнопки источников — кликабельны, не тянут окно. */
+.mm-rw-source-mini { -webkit-user-select: none; user-select: none; }
+.mm-rw[data-state="paused"] .mm-rw-source-mini { opacity: .58; }
+/* Тянуть окно можно только за элементы с data-tauri-drag-region:
+   гасим события у их детей, чтобы клик всегда попадал в сам drag-region. */
+.mm-rw-header [data-tauri-drag-region] * { pointer-events: none; }
+
+.mm-rw-spacer { flex: 1 1 auto; min-width: 2px; }
+
+.mm-rw-window-btn,
+.mm-rw-btn {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  flex: 0 0 28px;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mm-rw-window-btn {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-muted);
+}
+.mm-rw-window-btn:hover {
+  border-color: var(--app-accent);
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+}
+.mm-rw-pause {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface-soft);
+  color: var(--ui-text-2);
+}
+.mm-rw-pause:hover {
+  border-color: var(--app-accent);
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+}
+.mm-rw-stop {
+  background: var(--status-error);
+  border: 1px solid transparent;
+  color: #fff;
+}
+.mm-rw-stop:hover {
+  background: var(--status-error);
+  border-color: transparent;
+  color: #fff;
+  filter: brightness(.96);
+}
+
+@media (max-width: 420px) {
+  .mm-rw { width: calc(100vw - 14px); }
+  .mm-rw-header { gap: 5px; padding-inline: 7px; }
+  .mm-rw-title-line { min-width: 75px; max-width: 98px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-rw-indicator { animation: none !important; }
+}
+
+/* Сбой звуковой дорожки: плашка ошибки поверх виджета записи. */
+#mm-rw-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%) translateY(8px);
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--mm-danger, #e5484d);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 50;
+}
+#mm-rw-toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}

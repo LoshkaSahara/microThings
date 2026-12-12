@@ -1,0 +1,23 @@
+{
+  "name": "microthings",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420",
+    "build": "vite build",
+    "build:windows": "node scripts/build-windows.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 1420",
+    "tauri": "tauri",
+    "prepare:ffmpeg": "node scripts/prepare-ffmpeg.mjs",
+    "prepare:ffmpeg:dev": "node scripts/prepare-ffmpeg.mjs --dev"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "mediabunny": "1.65.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "vite": "^6.0.0"
+  }
+}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" role="img" aria-label="Micro Chat — Chat Spark (Catppuccin Mocha)">
+  <title>Micro Chat — Chat Spark · Catppuccin Mocha</title>
+  <rect x="2" y="2" width="124" height="124" rx="35" fill="#313244"/>
+  <rect x="2.75" y="2.75" width="122.5" height="122.5" rx="34.5" fill="none" stroke="#435879" stroke-width="1.5"/>
+  <defs>
+    <style>
+      .brand-fill { fill: #89B4FA; }
+      .brand-stroke { fill: none; stroke: #89B4FA; stroke-linecap: round; stroke-linejoin: round; }
+      .second-fill { fill: #89DCEB; }
+      .cutout { fill: #313244; }
+    </style>
+  </defs>
+  <path d="M34 26H94Q108 26 108 40V76Q108 90 94 90H52L34 104V90H34Q20 90 20 76V40Q20 26 34 26Z" class="brand-fill"/>
+  <path d="M64 39 69.5 52.5 83 58 69.5 63.5 64 77 58.5 63.5 45 58 58.5 52.5Z" class="cutout"/>
+</svg>

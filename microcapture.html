@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+
+<html lang="ru" data-app="micro-capture">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="#EFF1F5" name="theme-color"/>
+  <link rel="icon" data-theme-icons data-light="./brand/micro_capture_cam_recorder_play_latte.svg" data-dark="./brand/micro_capture_cam_recorder_play_mocha.svg" href="./brand/micro_capture_cam_recorder_play_latte.svg" type="image/svg+xml" />
+<script src="/theme-init.js"></script>
+<link href="./src/styles/design-tokens.css" rel="stylesheet"/>
+<link href="./microcapture.css" rel="stylesheet"/>
+<link href="./src/styles/microrecord-annotation-tokens.css" rel="stylesheet"/>
+<title>microRecord</title>
+  <link rel="stylesheet" href="./src/styles/ui-components.css" />
+</head>
+<body>
+<div class="capture-app" id="capture-app">
+<header class="titlebar">
+<div class="titlebar-brand">
+<span aria-hidden="true" class="brand-icon"><img class="brand-logo brand-logo-latte" src="./brand/micro_capture_cam_recorder_play_latte.svg" alt=""/><img class="brand-logo brand-logo-mocha" src="./brand/micro_capture_cam_recorder_play_mocha.svg" alt=""/></span>
+<span class="brand-copy"><strong>microRecord</strong></span>
+</div>
+<div aria-label="Переместить окно" class="titlebar-drag-spacer" data-tauri-drag-region="" title="Переместить окно"></div>
+<div class="titlebar-actions" data-no-drag="">
+<button aria-label="Настройки" class="window-action" data-action="settings" title="Настройки" type="button">
+<span aria-hidden="true" class="window-action-icon window-settings-gear" data-mc-icon="settings"></span>
+</button>
+<button aria-label="Закрыть" class="window-action close-action" data-action="close" title="Закрыть" type="button">
+<span aria-hidden="true" data-mc-icon="close"></span>
+</button>
+</div>
+</header>
+<main class="editor-layout">
+<div class="editor-top-row">
+<section class="panel tools-panel">
+<div class="panel-heading elements-panel-heading"><h2>Элементы</h2></div>
+<div aria-label="Элементы для добавления на видео" class="tool-grid" role="toolbar">
+<button aria-keyshortcuts="4" aria-label="Текст" title="Текст (4)" class="tool-card" data-tool="text" type="button"><span class="tool-icon violet" data-mc-icon="text"></span><span><strong>Текст</strong><small>Подписи и заголовки</small></span><kbd class="shortcut-badge tool-shortcut">4</kbd></button>
+<button aria-keyshortcuts="5" aria-label="Стрелка" title="Стрелка (5)" class="tool-card" data-tool="arrow" type="button"><span class="tool-icon cyan" data-mc-icon="arrowUpRight"></span><span><strong>Стрелка</strong><small>Указать на деталь</small></span><kbd class="shortcut-badge tool-shortcut">5</kbd></button>
+<button aria-keyshortcuts="6" aria-label="Фигура" title="Фигура (6)" class="tool-card" data-tool="shape" type="button"><span class="tool-icon pink" data-mc-icon="figure"></span><span><strong>Фигура</strong><small>Рамка или круг</small></span><kbd class="shortcut-badge tool-shortcut">6</kbd></button>
+<button aria-keyshortcuts="7" aria-label="Размытие" title="Размытие (7)" class="tool-card" data-tool="blur" type="button"><span class="tool-icon amber" data-mc-icon="blur"></span><span><strong>Размытие</strong><small>Скрыть данные</small></span><kbd class="shortcut-badge tool-shortcut">7</kbd></button>
+
+<button aria-keyshortcuts="8" aria-label="Маркер" title="Маркер (8)" class="tool-card" data-tool="highlight" type="button"><span class="tool-icon blue" data-mc-icon="marker"></span><span><strong>Маркер</strong><small>Рисовать от руки</small></span><kbd class="shortcut-badge tool-shortcut">8</kbd></button>
+</div>
+<div class="tool-hint"><span class="hint-spark" data-mc-icon="sparkles" aria-hidden="true"></span><span id="tool-hint-text">Выбери элемент, затем нажми на видео.</span></div>
+</section>
+<section class="panel preview-panel">
+<div class="panel-heading preview-heading">
+<div><h2>Предпросмотр</h2></div>
+<div class="preview-heading-actions">
+<div class="preview-meta" id="preview-meta"><span class="live-dot"></span><span>— × —</span><span class="meta-separator"></span><span>30 FPS</span></div>
+
+<button aria-label="Увеличить предпросмотр" aria-pressed="false" class="preview-expand-button" id="preview-expand-toggle" title="Увеличить предпросмотр до размера редактора" type="button">
+<span aria-hidden="true" data-mc-icon="maximize"></span>
+</button>
+</div>
+</div>
+<div class="preview-stage">
+<div class="video-frame" id="video-frame">
+<div class="video-content" hidden="" id="video-content">
+<video class="recorded-video" hidden="" id="recorded-video" playsinline="" preload="metadata"></video>
+<div aria-label="Слой элементов видео" class="annotation-layer" id="annotation-layer"></div>
+</div>
+<div class="mock-desktop" id="mock-desktop">
+<div class="mock-window-bar"><div class="mock-dots"><i></i><i></i><i></i></div><span>Рабочее пространство — Google Chrome</span><span class="mock-window-menu">···</span></div>
+<div class="mock-browser-bar"><span class="mock-nav">‹</span><span class="mock-nav">›</span><span class="mock-address">app.example.com / dashboard</span><span class="mock-avatar">И</span></div>
+<div class="mock-app">
+<aside class="mock-sidebar"><div class="mock-logo"><i></i><b>Workspace</b></div><div class="mock-nav-line active"><i></i>Обзор</div><div class="mock-nav-line"><i></i>Проекты</div><div class="mock-nav-line"><i></i>Задачи</div><div class="mock-nav-line"><i></i>Отчёты</div><div class="mock-nav-bottom"><i></i>Настройки</div></aside>
+<div class="mock-content"><div class="mock-page-head"><div><b>Добро пожаловать!</b><small>Сводка по рабочему пространству</small></div><span class="mock-date">Последние 30 дней⌄</span></div>
+<div class="mock-stats"><div><small>Активные проекты</small><b>12</b><em>↗ 8,2%</em></div><div><small>Открытые задачи</small><b>48</b><em>↗ 12,4%</em></div><div><small>Выполнено</small><b>86%</b><em>↗ 4,1%</em></div></div>
+<div class="mock-lower"><div class="mock-chart"><div class="mock-chart-title">Активность за неделю</div><div class="chart-bars"><i style="height:34%"></i><i style="height:55%"></i><i style="height:44%"></i><i style="height:74%"></i><i style="height:61%"></i><i style="height:88%"></i><i style="height:69%"></i><i style="height:96%"></i></div></div><div class="mock-tasks"><div class="mock-chart-title">Последние задачи</div><i></i><i></i><i></i><i></i></div></div>
+</div>
+</div>
+</div>
+</div>
+<div class="preview-stage-actions">
+<div aria-label="Элементы для добавления на видео" class="preview-focus-tools" id="preview-focus-tools" role="toolbar">
+<button data-tool="text" title="Текст" type="button" aria-label="Текст"><span data-mc-icon="text"></span></button>
+<button data-tool="arrow" title="Стрелка" type="button" aria-label="Стрелка"><span data-mc-icon="arrowUpRight"></span></button>
+<button data-tool="shape" title="Фигура" type="button" aria-label="Фигура"><span data-mc-icon="figure"></span></button>
+<button data-tool="blur" title="Размытие" type="button" aria-label="Размытие"><span data-mc-icon="blur"></span></button>
+
+<button data-tool="highlight" title="Маркер — рисовать от руки" type="button" aria-label="Маркер — рисовать от руки"><span data-mc-icon="marker"></span></button>
+</div>
+<div class="preview-export-controls">
+<div class="timeline-export-actions">
+<div class="gif-export-control" id="gif-export-control">
+<button class="export-button secondary gif-export-main" disabled id="copy-gif-button" title="Создать и скопировать GIF: исходное разрешение, 30 FPS" type="button"><span class="gif-label">GIF</span>Копировать GIF</button>
+</div>
+<div class="mp4-export-control" id="mp4-export-control">
+<button class="export-button primary mp4-export-main" disabled id="export-mp4-button" title="Сохранить смонтированное видео в формате MP4" type="button"><span aria-hidden="true" data-mc-icon="arrowDown"></span>Экспорт MP4</button>
+<button aria-label="MP4: Среднее" aria-expanded="false" aria-haspopup="menu" class="export-button primary mp4-quality-toggle" disabled id="mp4-quality-toggle" title="Качество экспорта: Среднее" type="button"><span id="mp4-quality-current">Среднее</span><span aria-hidden="true" class="mp4-quality-chevron" data-mc-icon="chevronDown"></span></button>
+<div aria-label="Настройки экспорта MP4" class="mp4-quality-menu" hidden id="mp4-quality-menu" role="menu">
+<div class="mp4-quality-menu-title">Качество видео</div>
+<button aria-checked="false" class="mp4-quality-option" data-mp4-quality="low" role="menuitemradio" type="button"><span class="mp4-quality-option-copy"><strong>Низкое</strong><small>Компактное сжатие</small></span><span aria-hidden="true" class="mp4-quality-check">✓</span></button>
+<button aria-checked="true" class="mp4-quality-option is-selected" data-mp4-quality="medium" role="menuitemradio" type="button"><span class="mp4-quality-option-copy"><strong>Среднее</strong><small>Обычное сжатие</small></span><span aria-hidden="true" class="mp4-quality-check">✓</span></button>
+<button aria-checked="false" class="mp4-quality-option" data-mp4-quality="high" role="menuitemradio" type="button"><span class="mp4-quality-option-copy"><strong>Высокое</strong><small>Максимальное сжатие</small></span><span aria-hidden="true" class="mp4-quality-check">✓</span></button>
+</div>
+</div>
+</div>
+
+</div>
+
+
+</div>
+
+<div class="preview-bottom-bar" id="preview-transport">
+<div class="preview-play">
+<button aria-label="Воспроизвести" class="play-button" id="preview-play" title="Воспроизвести / пауза" type="button">
+<span aria-hidden="true" class="preview-play-icon" data-mc-icon="play"></span>
+</button>
+<span class="preview-time"><b id="preview-current">00:00.000</b><i>/</i><span id="preview-duration">00:00.000</span></span>
+</div>
+<input aria-label="Позиция воспроизведения" class="preview-seek" disabled="" id="preview-seek" max="1000" min="0" step="1" type="range" value="0"/>
+
+</div>
+</div>
+</section>
+</div>
+<div class="editor-bottom-row">
+<aside aria-label="Панель редактора" class="project-side">
+<section class="panel property-panel">
+<div class="property-panel-heading"><div class="property-panel-title"><h3>Свойства</h3></div><span class="property-panel-status" hidden="" id="property-panel-status">ВЫБРАННЫЙ ЭЛЕМЕНТ</span></div><div class="property-selected-element" hidden="" id="property-selected-card"><span aria-hidden="true" class="property-selected-icon" data-mc-icon="text" id="property-selected-icon"></span><strong class="property-type-chip" id="property-selected-type">Текст</strong><span aria-hidden="true" class="property-selected-dot"></span></div>
+<div class="properties-empty" id="properties-empty">
+<span aria-hidden="true" class="properties-empty-icon" data-mc-icon="settings"></span>
+<strong id="properties-empty-title">Ничего не выбрано</strong>
+<span id="properties-empty-description">Выбери элемент на видео или его дорожку на таймлайне, чтобы изменить параметры.</span>
+</div>
+<section class="annotation-inspector" hidden="" id="annotation-inspector"><div class="inspector-scroll-area"><section class="inspector-text-style" hidden="" id="annotation-text-style"><label class="inspector-field inspector-text-input" id="annotation-text-field">Текст
+                <textarea id="annotation-text" maxlength="2000" placeholder="Введите текст. Enter — новая строка." rows="3"></textarea>
+</label>
+<div class="text-typography-row">
+<div class="inspector-field text-font-field"><span>Шрифт</span>
+<div class="inspector-select" data-inspector-select="">
+<button aria-controls="annotation-font-family-options" aria-expanded="false" aria-haspopup="listbox" class="inspector-select-trigger" id="annotation-font-family-trigger" type="button"><span class="inspector-select-value">Arial</span><span aria-hidden="true" class="inspector-select-chevron" data-mc-icon="chevronDown"></span></button>
+<div aria-label="Шрифт" class="inspector-select-menu" hidden="" id="annotation-font-family-options" role="listbox">
+<button aria-selected="true" class="inspector-select-option is-selected" data-inspector-option="" data-value="Arial, sans-serif" role="option" type="button">Arial</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Inter, sans-serif" role="option" type="button">Inter</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Segoe UI, sans-serif" role="option" type="button">Segoe UI</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Tahoma, sans-serif" role="option" type="button">Tahoma</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Verdana, sans-serif" role="option" type="button">Verdana</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Georgia, serif" role="option" type="button">Georgia</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="'Times New Roman', serif" role="option" type="button">Times New Roman</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Consolas, monospace" role="option" type="button">Consolas</button>
+</div>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-font-family" tabindex="-1">
+<option value="Arial, sans-serif">Arial</option><option value="Inter, sans-serif">Inter</option><option value="Segoe UI, sans-serif">Segoe UI</option><option value="Tahoma, sans-serif">Tahoma</option><option value="Verdana, sans-serif">Verdana</option><option value="Georgia, serif">Georgia</option><option value="'Times New Roman', serif">Times New Roman</option><option value="Consolas, monospace">Consolas</option>
+</select>
+</div>
+</div>
+<label class="inspector-field text-size-field" id="annotation-size-label">Размер
+                  <input id="annotation-size" max="160" min="8" step="1" type="number" value="30"/>
+</label>
+
+</div>
+<div aria-label="Форматирование текста" class="text-format-toolbar" role="toolbar">
+<button aria-pressed="true" class="format-toggle" id="annotation-bold" title="Полужирный" type="button" aria-label="Полужирный"><span aria-hidden="true" data-mc-icon="bold"></span></button>
+<button aria-pressed="false" class="format-toggle" id="annotation-italic" title="Курсив" type="button" aria-label="Курсив"><span aria-hidden="true" data-mc-icon="italic"></span></button>
+<button aria-pressed="false" class="format-toggle" id="annotation-underline" title="Подчёркивание" type="button" aria-label="Подчёркивание"><span aria-hidden="true" data-mc-icon="underline"></span></button>
+</div><div class="text-alignment-control">
+<div class="alignment-control-group">
+<span class="inspector-field-label">Горизонтально</span>
+<div aria-label="Горизонтальное выравнивание" class="alignment-matrix alignment-horizontal" role="group">
+<button aria-label="По левому краю" data-text-align="left" title="По левому краю" type="button"><span data-mc-icon="arrowLeft"></span></button>
+<button aria-label="По центру" data-text-align="center" title="По центру" type="button"><span data-mc-icon="arrowHorizontalCenter"></span></button>
+<button aria-label="По правому краю" data-text-align="right" title="По правому краю" type="button"><span data-mc-icon="arrowRight"></span></button>
+</div>
+</div>
+<div class="alignment-control-group">
+<span class="inspector-field-label">Вертикально</span>
+<div aria-label="Вертикальное выравнивание" class="alignment-matrix alignment-vertical" role="group">
+<button aria-label="Сверху" data-text-valign="top" title="Сверху" type="button"><span data-mc-icon="arrowUp"></span></button>
+<button aria-label="По центру вертикали" data-text-valign="middle" title="По центру вертикали" type="button"><span class="vertical-center-icon" data-mc-icon="arrowHorizontalCenter"></span></button>
+<button aria-label="Снизу" data-text-valign="bottom" title="Снизу" type="button"><span data-mc-icon="arrowDown"></span></button>
+</div>
+</div>
+</div>
+</section><div class="inspector-columns-wrap"><div class="inspector-column inspector-content-column"><div class="inspector-color-size-row" hidden="" id="annotation-text-content">
+<div class="palette-control annotation-common-style">
+<div class="inspector-color-label-row"><span class="inspector-field-label" id="annotation-color-label">Цвет текста</span><output id="annotation-color-value">#8839EF</output></div>
+<div class="swatch-row" data-swatch-group="color">
+<button aria-label="Фиолетовый" class="color-swatch" data-color="#8839EF" data-color-prop="color" style="--swatch:#8839EF" type="button"></button>
+<button aria-label="Синий" class="color-swatch" data-color="#1E66F5" data-color-prop="color" style="--swatch:#1E66F5" type="button"></button>
+<button aria-label="Зелёный" class="color-swatch" data-color="#40A02B" data-color-prop="color" style="--swatch:#40A02B" type="button"></button>
+<button aria-label="Оранжевый" class="color-swatch" data-color="#FE640B" data-color-prop="color" style="--swatch:#FE640B" type="button"></button>
+
+<input aria-label="Свой цвет текста" id="annotation-color" type="color" value="#8839EF"/>
+</div>
+</div>
+
+</div><section class="inspector-arrow-ends" hidden="" id="annotation-arrow-ends">
+<div class="inspector-section-heading">Концы стрелки</div>
+<div class="arrow-ends-grid">
+<div class="inspector-field"><span>Начало линии</span>
+<div class="inspector-select" data-inspector-select="">
+<button aria-controls="annotation-arrow-start-cap-options" aria-expanded="false" aria-haspopup="listbox" class="inspector-select-trigger" id="annotation-arrow-start-cap-trigger" type="button"><span class="inspector-select-value">Без наконечника</span><span aria-hidden="true" class="inspector-select-chevron" data-mc-icon="chevronDown"></span></button>
+<div aria-label="Начало линии" class="inspector-select-menu" hidden="" id="annotation-arrow-start-cap-options" role="listbox">
+<button aria-selected="true" class="inspector-select-option is-selected" data-inspector-option="" data-value="none" role="option" type="button">Без наконечника</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="dot" role="option" type="button">Точка</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="arrow" role="option" type="button">Стрелка</button>
+</div>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-arrow-start-cap" tabindex="-1"><option value="none">Без наконечника</option><option value="dot">Точка</option><option value="arrow">Стрелка</option></select>
+</div>
+</div>
+<div class="inspector-field"><span>Конец линии</span>
+<div class="inspector-select" data-inspector-select="">
+<button aria-controls="annotation-arrow-end-cap-options" aria-expanded="false" aria-haspopup="listbox" class="inspector-select-trigger" id="annotation-arrow-end-cap-trigger" type="button"><span class="inspector-select-value">Стрелка</span><span aria-hidden="true" class="inspector-select-chevron" data-mc-icon="chevronDown"></span></button>
+<div aria-label="Конец линии" class="inspector-select-menu" hidden="" id="annotation-arrow-end-cap-options" role="listbox">
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="none" role="option" type="button">Без наконечника</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="dot" role="option" type="button">Точка</button>
+<button aria-selected="true" class="inspector-select-option is-selected" data-inspector-option="" data-value="arrow" role="option" type="button">Стрелка</button>
+</div>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-arrow-end-cap" tabindex="-1"><option value="none">Без наконечника</option><option value="dot">Точка</option><option selected="" value="arrow">Стрелка</option></select>
+</div>
+</div>
+</div>
+</section><section class="inspector-shape-type" hidden="" id="annotation-shape-type-control">
+<div class="inspector-section-heading">Тип фигуры</div>
+<div class="inspector-select" data-inspector-select="">
+<button aria-controls="annotation-shape-type-options" aria-expanded="false" aria-haspopup="listbox" class="inspector-select-trigger" id="annotation-shape-type-trigger" type="button"><span class="inspector-select-value">Прямоугольник</span><span aria-hidden="true" class="inspector-select-chevron" data-mc-icon="chevronDown"></span></button>
+<div aria-label="Тип фигуры" class="inspector-select-menu" hidden="" id="annotation-shape-type-options" role="listbox">
+<button aria-selected="true" class="inspector-select-option is-selected" data-inspector-option="" data-value="rectangle" role="option" type="button">Прямоугольник</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="ellipse" role="option" type="button">Эллипс</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="circle" role="option" type="button">Круг</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="triangle" role="option" type="button">Треугольник</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="diamond" role="option" type="button">Ромб</button>
+</div>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-shape-type" tabindex="-1"><option value="rectangle">Прямоугольник</option><option value="ellipse">Эллипс</option><option value="circle">Круг</option><option value="triangle">Треугольник</option><option value="diamond">Ромб</option></select>
+</div>
+</section></div><div class="inspector-column inspector-appearance-column"><section class="inspector-outline-style" id="annotation-outline-style">
+<div class="inspector-section-heading" id="annotation-outline-heading">Обводка</div>
+<input aria-hidden="true" class="control-compat-hidden" id="annotation-border-enabled" tabindex="-1" type="checkbox"/>
+<div class="outline-controls" id="annotation-border-controls">
+<div class="palette-control">
+<div class="swatch-row" data-swatch-group="borderColor">
+<button aria-label="Без обводки" class="color-swatch is-transparent" data-border-transparent="true" title="Без обводки" type="button"></button>
+<button aria-label="Чёрный" class="color-swatch" data-color="#242424" data-color-prop="borderColor" style="--swatch:#242424" type="button"></button>
+<button aria-label="Красный" class="color-swatch" data-color="#e5484d" data-color-prop="borderColor" style="--swatch:#e5484d" type="button"></button>
+<button aria-label="Зелёный" class="color-swatch" data-color="#2f9e44" data-color-prop="borderColor" style="--swatch:#2f9e44" type="button"></button>
+<button aria-label="Синий" class="color-swatch" data-color="#1971c2" data-color-prop="borderColor" style="--swatch:#1971c2" type="button"></button>
+<button aria-label="Оранжевый" class="color-swatch" data-color="#f08c00" data-color-prop="borderColor" style="--swatch:#f08c00" type="button"></button>
+
+<input aria-label="Свой цвет обводки" id="annotation-border-color" type="color" value="#e5484d"/>
+</div>
+<input aria-hidden="true" class="control-compat-hidden" id="annotation-border-width" max="16" min="0.5" step="0.5" tabindex="-1" type="number" value="2"/>
+</div>
+<div class="property-control-row" id="annotation-border-width-row">
+<span class="inspector-field-label">Толщина</span>
+<div aria-label="Толщина обводки" class="property-segmented compact-presets" role="group">
+<button data-border-width="1" type="button">1</button><button data-border-width="2" type="button">2</button><button data-border-width="3" type="button">3</button><button data-border-width="5" type="button">5</button><button data-border-width="8" type="button">8</button>
+</div>
+</div>
+<div class="property-control-row" id="annotation-border-style-row">
+<span class="inspector-field-label">Стиль линии</span>
+<div aria-label="Стиль обводки" class="property-segmented line-style-segmented compact-presets" role="group">
+<button aria-label="Сплошная" data-border-style="solid" title="Сплошная" type="button"><span class="line-preview solid"></span></button>
+<button aria-label="Пунктирная" data-border-style="dashed" title="Пунктирная" type="button"><span class="line-preview dashed"></span></button>
+<button aria-label="Точечная" data-border-style="dotted" title="Точечная" type="button"><span class="line-preview dotted"></span></button>
+<button aria-label="Двойная" data-border-style="double" title="Двойная" type="button"><span class="line-preview double"></span></button>
+</div>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-border-style" tabindex="-1"><option value="solid">Сплошная</option><option value="dashed">Пунктирная</option><option value="dotted">Точечная</option><option value="double">Двойная</option></select>
+</div>
+</div>
+</section><section class="inspector-fill-style" id="annotation-fill-style">
+<div class="inspector-section-heading" id="annotation-fill-heading">Фон фигуры</div>
+<input aria-hidden="true" class="control-compat-hidden" id="annotation-fill-enabled" tabindex="-1" type="checkbox"/>
+<div aria-label="Режим фона" class="property-segmented fill-mode-segmented" role="group">
+<button aria-pressed="false" data-fill-mode="colored" type="button">Цветной</button>
+<button aria-pressed="true" data-fill-mode="transparent" type="button">Бесцветный</button>
+</div>
+<div class="palette-control" id="annotation-fill-controls">
+<div class="inspector-color-label-row"><span class="inspector-field-label">Цвет фона</span><output id="annotation-fill-color-value">#E9D5FF</output></div><div class="swatch-row" data-swatch-group="fillColor">
+<button aria-label="Прозрачный фон" class="color-swatch is-transparent" data-fill-transparent="true" title="Прозрачный фон" type="button"></button>
+<button aria-label="Лавандовый" class="color-swatch" data-color="#E9D5FF" data-color-prop="fillColor" style="--swatch:#E9D5FF" title="Лавандовый" type="button"></button>
+<button aria-label="Голубой" class="color-swatch" data-color="#BFDBFE" data-color-prop="fillColor" style="--swatch:#BFDBFE" title="Голубой" type="button"></button>
+<button aria-label="Мятный" class="color-swatch" data-color="#BBF7D0" data-color-prop="fillColor" style="--swatch:#BBF7D0" title="Мятный" type="button"></button>
+<button aria-label="Персиковый" class="color-swatch" data-color="#FED7AA" data-color-prop="fillColor" style="--swatch:#FED7AA" title="Персиковый" type="button"></button>
+
+<button aria-label="Бирюзовый" class="color-swatch" data-color="#99F6E4" data-color-prop="fillColor" style="--swatch:#99F6E4" title="Бирюзовый" type="button"></button>
+
+<input aria-label="Свой цвет фона" id="annotation-fill-color" type="color" value="#E9D5FF"/>
+</div>
+</div>
+<div class="property-control-row fill-style-row">
+<span class="inspector-field-label">Заливка</span>
+<div aria-label="Стиль заливки" class="property-segmented fill-style-segmented" role="group">
+<button aria-label="Сплошная" data-fill-style="solid" title="Сплошная" type="button"><span class="fill-style-preview solid"></span></button>
+<button aria-label="Штриховка" data-fill-style="hachure" title="Штриховка" type="button"><span class="fill-style-preview hachure"></span></button>
+<button aria-label="Перекрёстная штриховка" data-fill-style="cross-hatch" title="Перекрёстная штриховка" type="button"><span class="fill-style-preview cross-hatch"></span></button>
+</div>
+</div>
+<div class="property-control-row" id="annotation-fill-opacity-row">
+<label class="inspector-field-label" for="annotation-fill-opacity">Непрозрачность <strong id="annotation-fill-opacity-value">55%</strong></label>
+<input aria-label="Непрозрачность фона" id="annotation-fill-opacity" max="100" min="0" step="1" type="range" value="55"/>
+</div>
+</section><section class="inspector-opacity-style" id="annotation-opacity-style">
+<label class="inspector-field" for="annotation-opacity">Непрозрачность <output id="annotation-opacity-value">100%</output></label>
+<input id="annotation-opacity" max="100" min="10" step="5" type="range" value="100"/>
+</section></div></div></div><div class="inspector-footer"><button class="inspector-delete" id="delete-annotation" type="button"><span aria-hidden="true" data-mc-icon="trash"></span><span>Удалить элемент</span></button></div></section>
+<div aria-hidden="true" class="property-legacy-meta" hidden="">
+<span id="project-save-state"></span>
+<span id="record-file-name">Новая запись</span>
+<span id="record-file-note">Видео появится здесь после завершения захвата</span>
+<span id="record-duration">—</span>
+<span id="record-resolution">—</span>
+</div>
+</section>
+</aside>
+<section class="panel timeline-panel">
+<div class="timeline-heading">
+<div class="timeline-heading-main">
+<div class="timeline-title"><h2>Таймлайн</h2></div>
+<div aria-label="Инструменты таймлайна" class="timeline-mode-tools" role="toolbar">
+<button aria-keyshortcuts="1" class="timeline-tool is-active" data-timeline-tool="select" title="Выбрать (1)" type="button"><span aria-hidden="true" data-mc-icon="cursor"></span>Выбрать<kbd class="shortcut-badge">1</kbd></button>
+<button aria-keyshortcuts="2" class="timeline-tool" data-timeline-tool="marker" title="Поставить маркер (2)" type="button"><span aria-hidden="true" data-mc-icon="flag"></span>Маркер<kbd class="shortcut-badge">2</kbd></button>
+<button aria-keyshortcuts="3" class="timeline-tool" data-timeline-tool="razor" title="Разрезать клип в точке нажатия (3)" type="button"><span aria-hidden="true" data-mc-icon="scissors"></span>Разрезать<kbd class="shortcut-badge">3</kbd></button>
+</div>
+<div class="timeline-tools">
+<div aria-label="Масштаб времени" class="timeline-mode-tools timeline-scale-group">
+<span class="timeline-height-caption">Время</span>
+<button aria-label="Уменьшить масштаб времени" class="timeline-tool timeline-scale-button" id="timeline-zoom-out" title="Уменьшить масштаб времени" type="button"><span data-mc-icon="minus"></span></button>
+<span class="timeline-zoom-value" id="timeline-zoom-value">100%</span>
+<button aria-label="Увеличить масштаб времени" class="timeline-tool timeline-scale-button" id="timeline-zoom-in" title="Увеличить масштаб времени" type="button"><span data-mc-icon="plus"></span></button>
+<button aria-label="Вписать весь ролик" class="timeline-tool timeline-scale-button timeline-fit" id="timeline-zoom-fit" title="Вписать весь ролик" type="button"><span data-mc-icon="fitHorizontal"></span></button>
+</div>
+<div aria-label="Высота дорожек" class="timeline-mode-tools timeline-scale-group">
+<span class="timeline-height-caption">Высота</span>
+<button aria-label="Уменьшить высоту дорожек" class="timeline-tool timeline-scale-button" id="timeline-height-down" title="Уменьшить высоту дорожек" type="button"><span data-mc-icon="minus"></span></button>
+<span class="timeline-zoom-value" id="timeline-height-value">100%</span>
+<button aria-label="Увеличить высоту дорожек" class="timeline-tool timeline-scale-button" id="timeline-height-up" title="Увеличить высоту дорожек" type="button"><span data-mc-icon="plus"></span></button>
+</div>
+</div>
+</div>
+<div class="timeline-heading-bottom">
+<span class="timeline-gesture-hint">Ctrl + колесо — масштаб времени · Shift + колесо — высота дорожек</span>
+</div>
+</div>
+<div aria-label="Таймлайн. Ctrl и колесо мыши — масштаб времени, Shift и колесо мыши — высота дорожек и клипов" class="timeline-viewport" id="timeline-viewport">
+<div class="timeline-stage" id="timeline-stage">
+<div class="timeline-row timeline-ruler-row">
+<div class="track-label timeline-sticky-label"><span class="track-icon marker-track-icon" data-mc-icon="flag"></span><span><b>Метки</b></span></div>
+<div aria-label="Линейка времени" class="timeline-ruler" id="timeline-ruler"></div>
+</div>
+<div class="timeline-row video-track-row">
+<div class="track-label timeline-sticky-label"><span class="track-icon video-track-icon" data-mc-icon="videoFrame"></span><span><b>Видео</b></span></div>
+<div aria-label="Дорожка видео" class="track-content video-track-content" id="video-track-content">
+<div class="video-clip" id="video-clip">
+<div aria-label="Фрагменты видеозаписи" class="video-segments" id="video-segments"></div>
+</div>
+</div>
+</div>
+<div aria-label="Дорожки аудио" class="audio-tracks" id="audio-tracks" hidden></div>
+<div aria-label="Дорожки элементов" class="annotation-tracks" id="annotation-tracks">
+<div class="timeline-empty-state"><span>+</span>Добавь элемент на видео — для него появится отдельная дорожка</div>
+</div>
+<div aria-label="Текущая позиция воспроизведения" class="playhead" id="timeline-playhead"><button aria-label="Переместить позицию воспроизведения" class="playhead-handle" id="playhead-handle" type="button"><span></span></button></div>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+<div aria-live="polite" class="capture-toast" id="capture-toast" role="status"></div>
+<div aria-label="Изменить размер окна" class="resize-grip" data-no-drag="" id="resize-grip" title="Изменить размер окна"></div>
+<script src="./microcapture.js" type="module"></script>
+  <script type="module" src="./src/ui-init.js"></script>
+</body>
+</html>

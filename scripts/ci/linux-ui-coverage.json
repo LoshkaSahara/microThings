@@ -1,0 +1,20 @@
+{
+  "minimumSettingsTabs": {"general": 0, "quick": 5, "microRecord": 2, "microMeet": 4, "frameSnap": 2},
+  "entrypoints": {
+    "index.html": {"status": "automated", "states": ["overview", "shortcuts", "all settings sections/subtabs", "each accordion expanded/collapsed", "three provider types", "provider models/filter/no-match", "new/edit command dialogs", "long command inputs", "light/dark", "1200x650/1400x790/1600x1000"]},
+    "chat.html": {"status": "automated", "states": ["no model", "draft", "long multiline draft", "command menu", "command selected", "missing credential error", "light/dark", "620x380/720x560/900x900"]},
+    "microcapture.html": {"status": "automated", "states": ["empty editor", "toolbars", "light/dark", "native initial size"]},
+    "micromeet.html": {"status": "automated", "states": ["empty list", "no search results", "model chooser", "populated meeting", "transcript", "empty summary", "personal notes", "delete confirmation cancelled", "light/dark"]},
+    "micromeet-recorder.html": {"status": "automated", "states": ["synthetic recording", "paused", "resumed", "light/dark"]},
+    "dictate.html": {"status": "uncovered", "reason": "Native dictation widget and transcription lifecycle are not exercised by this suite; no claim of dictation UI coverage."},
+    "micro-snap.html": {"status": "uncovered", "reason": "Native screenshot selection requires GNOME Shell Screenshot DBus service; unavailable in isolated Xvfb. No capture service or security contract is substituted."},
+    "capture-overlay.html": {"status": "uncovered", "reason": "Linux region recording is intentionally disabled; explicit backend unavailable error is tested."},
+    "capture-controls.html": {"status": "uncovered", "reason": "Linux region recording is intentionally disabled; recording control window cannot be reached through supported Linux lifecycle."}
+  },
+  "limitations": [
+    "All cases means the enumerated automated state matrix, not every possible data combination or Linux system.",
+    "X11 software compositing and font scaling do not establish native Wayland, GPU/DMABUF flicker, hardware capture, fractional monitor scaling, screen readers or OS file chooser behavior.",
+    "Screenshots and layout/style assertions are evidence; no trusted pixel baseline or automatic aesthetic judgment is claimed.",
+    "AI success/streaming, real attachments, populated Record/Snap editors and export dialogs are outside native automated coverage; no real keys or captures are used."
+  ]
+}

@@ -1,0 +1,29 @@
+rules:
+  - id: javascript-dynamic-code-execution
+    languages: [javascript]
+    severity: ERROR
+    message: Dynamic code execution requires a security review.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: rust-disabled-tls-validation
+    languages: [rust]
+    severity: ERROR
+    message: Preserve TLS certificate and hostname verification.
+    pattern-either:
+      - pattern: $CLIENT.danger_accept_invalid_certs(true)
+      - pattern: $CLIENT.danger_accept_invalid_hostnames(true)
+  - id: rust-shell-command-string
+    languages: [rust]
+    severity: ERROR
+    message: Do not interpolate a command through a shell.
+    pattern-either:
+      - pattern: Command::new("sh").arg("-c")
+      - pattern: Command::new("cmd").arg("/c")
+  - id: javascript-unescaped-html-insertion
+    languages: [javascript]
+    severity: WARNING
+    message: Review HTML insertion; only escaped or static content is allowed.
+    patterns:
+      - pattern: $ELEMENT.insertAdjacentHTML($POSITION, $HTML)
+      - pattern-not: $ELEMENT.insertAdjacentHTML($POSITION, "...")

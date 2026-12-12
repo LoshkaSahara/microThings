@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" role="img" aria-label="Micro Capture — Cam Recorder Play — monochrome red body (Catppuccin Latte)">
+  <title>Micro Capture — Cam Recorder Play — monochrome red body · Catppuccin Latte</title>
+  <rect x="2" y="2" width="124" height="124" rx="35" fill="#FFFFFF"/>
+  <rect x="2.75" y="2.75" width="122.5" height="122.5" rx="34.5" fill="none" stroke="#F4CBD3" stroke-width="1.5"/>
+  <defs>
+    <style>
+      .brand-fill { fill: #D20F39; }
+      .brand-stroke { fill: none; stroke: #D20F39; stroke-linecap: round; stroke-linejoin: round; }
+      .second-fill { fill: #D20F39; }
+      .cutout { fill: #FFFFFF; }
+    </style>
+  </defs>
+  <path d="M24 47Q24 39 32 39H79Q87 39 87 47V82Q87 90 79 90H32Q24 90 24 82V47Z" class="brand-fill"/>
+  <path d="M87 53 106 43Q111 41 111 47V82Q111 88 106 86L87 76V53Z" class="second-fill"/>
+  <path d="M39 39 47 29H66L73 39" class="brand-stroke" stroke-width="6"/>
+  <path d="M48 52 70.5 64 48 76Z" class="cutout"/>
+</svg>

@@ -1,0 +1,170 @@
+# === Зависимости и сборка ===
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# FFmpeg: бинарники и лицензии создаются скриптом scripts/prepare-ffmpeg.ps1
+src-tauri/bin/ffmpeg.exe
+src-tauri/bin/ffmpeg.exe.new
+src-tauri/bin/COPYING.GPLv3
+src-tauri/bin/FFmpeg-LICENSES.md
+src-tauri/bin/FFmpeg-BUILD-INFO.md
+
+# === Конфиденциальные данные ===
+# Локальный конфиг инструмента разработки
+opencode.json
+# Выгрузка сессий OpenCode — может содержать секреты и личные данные
+opencode-session-export.md
+# Локальный рабочий контекст, не предназначенный для публикации
+CONTEXT.md
+# Локальное окружение
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local audit tools, private diagnostics and agent state
+# Feature plans, research notes and review checklists stay local.
+specs/
+.security-tools/
+.security-audit/
+[Ss][Ee][Cc][Uu][Rr][Ii][Tt][Yy][_-][Aa][Uu][Dd][Ii][Tt]*
+[Ss][Ee][Cc][Uu][Rr][Ii][Tt][Yy][_-][Rr][Ee][Vv][Ii][Ee][Ww]*
+publication-ready/
+publication-ci/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/speckit-analyze/
+!.agents/skills/speckit-clarify/
+!.agents/skills/speckit-constitution/
+!.agents/skills/speckit-converge/
+!.agents/skills/speckit-checklist/
+!.agents/skills/speckit-implement/
+!.agents/skills/speckit-plan/
+!.agents/skills/speckit-specify/
+!.agents/skills/speckit-tasks/
+.agents/skills/speckit-*/*
+!.agents/skills/speckit-analyze/SKILL.md
+!.agents/skills/speckit-clarify/SKILL.md
+!.agents/skills/speckit-constitution/SKILL.md
+!.agents/skills/speckit-converge/SKILL.md
+!.agents/skills/speckit-checklist/SKILL.md
+!.agents/skills/speckit-implement/SKILL.md
+!.agents/skills/speckit-plan/SKILL.md
+!.agents/skills/speckit-specify/SKILL.md
+!.agents/skills/speckit-tasks/SKILL.md
+.codex/
+.claude/
+.opencode/
+.idea/
+.vscode/
+AGENTS.md
+!/AGENTS.md
+LOCKED_FEATURES.md
+opencode*.json
+opencode-session-*
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
+*.db
+*.db-shm
+*.db-wal
+*.dmp
+*.dump
+*.bak
+*.backup
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+coverage/
+test-results/
+playwright-report/
+
+# === Мокапы и dev-инструменты (только для локальной работы, в репо не нужны) ===
+mockups/
+mockup-preview.html
+docs/
+
+# Тесты и скрипты проверок публикуются вместе с исходниками.
+# Внутренние инструкции и черновые ревью остаются локальными.
+LINUX-AGENT-START.md
+SECURITY_REVIEW.md
+
+# === Артефакты сборок (лежат в корне проекта) ===
+*.deb
+*.exe
+*.zip
+*.AppImage
+*.rpm
+*.pdb
+
+# Папка сборки portable-версии (exe + ffmpeg + runtime-данные)
+portable/
+# Маркер portable-режима создаётся при распаковке
+portable.flag
+# Данные portable-режима (настройки, записи)
+data/
+
+# Гостевые скрипты для ВМ (личная инфраструктура, не нужен для сборки)
+guest-*.sh
+patches/*.zip
+
+# === Системный мусор ===
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+# Spec Kit: shared files only, exact allowlist in scripts/spec-kit-files.json.
+# Feature pointers, caches, workflow run logs, trust and local configuration stay private.
+.specify/*
+!.specify/.gitignore
+!.specify/init-options.json
+!.specify/integration.json
+!.specify/integrations/
+.specify/integrations/*
+!.specify/integrations/codex.manifest.json
+!.specify/integrations/speckit.manifest.json
+!.specify/memory/
+.specify/memory/*
+!.specify/memory/constitution.md
+!.specify/memory/.constitution-template.json
+!.specify/scripts/
+.specify/scripts/*
+!.specify/scripts/powershell/
+.specify/scripts/powershell/*
+!.specify/scripts/powershell/check-prerequisites.ps1
+!.specify/scripts/powershell/common.ps1
+!.specify/scripts/powershell/create-new-feature.ps1
+!.specify/scripts/powershell/resolve-template.ps1
+!.specify/scripts/powershell/setup-plan.ps1
+!.specify/scripts/powershell/setup-tasks.ps1
+!.specify/scripts/powershell/markdown_sections.py
+!.specify/templates/
+.specify/templates/*
+!.specify/templates/checklist-template.md
+!.specify/templates/constitution-template.md
+!.specify/templates/plan-template.md
+!.specify/templates/spec-template.md
+!.specify/templates/tasks-template.md
+!.specify/templates/overrides/
+.specify/templates/overrides/*
+!.specify/templates/overrides/tasks-template.md
+!.specify/workflows/
+.specify/workflows/*
+!.specify/workflows/workflow-registry.json
+!.specify/workflows/speckit/
+.specify/workflows/speckit/*
+!.specify/workflows/speckit/workflow.yml
+__pycache__/
+*.pyc
+
+# Native resources generated only by the manual packaging workflow.
+src-tauri/webview2-runtime/
+src-tauri/ci-icons/

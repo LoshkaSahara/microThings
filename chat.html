@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru" data-app="micro-chat">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#EFF1F5" />
+  <link rel="icon" data-theme-icons data-light="./brand/micro_chat_chat_spark_latte.svg" data-dark="./brand/micro_chat_chat_spark_mocha.svg" href="./brand/micro_chat_chat_spark_latte.svg" type="image/svg+xml" />
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="./src/styles/design-tokens.css" />
+  <link rel="stylesheet" href="./src/styles/mini-window.css" />
+  <link rel="stylesheet" href="./src/styles/chat.css" />
+  <title>microChat</title>
+  <link rel="stylesheet" href="./src/styles/ui-components.css" />
+</head>
+<body class="chat-page">
+  <main id="quick-chat" class="quick-chat-window mini-window-surface">
+    <header class="chat-titlebar">
+      <div class="chat-brand" aria-label="microChat">
+        <span class="chat-brand-icon" aria-hidden="true"><img class="brand-logo brand-logo-latte" src="./brand/micro_chat_chat_spark_latte.svg" alt="" /><img class="brand-logo brand-logo-mocha" src="./brand/micro_chat_chat_spark_mocha.svg" alt="" /></span>
+        <span>microChat</span>
+      </div>
+      <div class="chat-drag-spacer" data-tauri-drag-region aria-label="Перетащить окно" title="Перетащить окно"></div>
+      <div class="chat-window-actions" data-no-drag>
+        <button type="button" class="window-action" id="chat-settings" data-no-drag title="Настройки" aria-label="Настройки"><span data-icon="settings"></span></button>
+        <button type="button" class="window-action close" id="chat-close" data-no-drag title="Закрыть" aria-label="Закрыть"><span data-icon="close"></span></button>
+      </div>
+    </header>
+    <section class="chat-scroll-area" id="chat-scroll-area">
+      <div class="chat-empty" id="chat-empty">
+        <div class="chat-empty-icon" aria-hidden="true"><img class="brand-logo brand-logo-latte" src="./brand/micro_chat_chat_spark_latte.svg" alt="" /><img class="brand-logo brand-logo-mocha" src="./brand/micro_chat_chat_spark_mocha.svg" alt="" /></div>
+        <div class="chat-welcome" id="chat-welcome">
+          <h1>Чем могу помочь?</h1>
+          <p>Быстрый вопрос по выделенному тексту или без контекста.</p><span class="shortcut-hint" id="shortcut-hint" aria-label="Глобальное сочетание клавиш" hidden></span>
+        </div>
+        <div class="chat-no-model" id="chat-no-model" hidden>
+          <h1>Подключи первую модель</h1>
+          <p>Чтобы начать общение с microChat, добавь AI-провайдера и включи хотя бы одну модель.</p>
+          <button type="button" class="chat-add-model-button" id="add-first-model">Добавить модель</button>
+        </div>
+      </div>
+      <div id="messages" class="messages" aria-live="polite"></div>
+    </section>
+    <footer class="chat-composer-area">
+      <div class="chat-context" id="chat-context" hidden>
+        <div class="context-heading"><span data-icon="context"></span><strong>Выделенный текст</strong><span class="context-kind" id="context-kind" hidden>Выделенный текст</span><button id="remove-context" class="tiny-icon" title="Убрать контекст" aria-label="Убрать контекст"><span data-icon="close"></span></button></div>
+        <div class="context-text" id="context-text"></div>
+        <div id="context-files" class="context-files"></div>
+      </div>
+      <div class="composer-box" id="composer-box">
+        <textarea id="user-message" rows="1" placeholder="Напиши вопрос…" aria-label="Задайте вопрос"></textarea>
+        <div class="active-command-row" id="active-command-row" aria-live="polite" hidden>
+          <span class="active-command-icon" data-icon="sparkles"></span>
+          <span class="active-command-prefix">Команда:</span>
+          <strong class="active-command-name" id="active-command-name"></strong>
+          <button type="button" id="edit-active-command" class="active-command-clear" title="Изменить промпт" aria-label="Изменить промпт"><span data-icon="settings"></span></button>
+          <button type="button" id="clear-command-selection" class="active-command-clear" title="Отключить команду" aria-label="Отключить выбранную команду"><span data-icon="close"></span></button>
+        </div>
+        <div class="composer-bottom">
+          <div class="composer-left">
+            <div class="command-menu-wrap">
+              <button type="button" id="command-menu-button" class="command-menu-button" aria-label="Команды" title="Команды" aria-haspopup="menu" aria-expanded="false"><span data-icon="plus"></span></button>
+              <div id="command-menu" class="command-menu" role="menu" aria-label="Команды microChat" hidden></div>
+              <select id="command-select" class="sr-only" aria-hidden="true" tabindex="-1"><option value="">Без команды</option></select>
+            </div>
+          </div>
+          <div class="composer-right composer-selects">
+            <div class="thinking-mode-wrap">
+              <button type="button" id="thinking-mode-button" class="thinking-mode-button" aria-haspopup="menu" aria-expanded="false" disabled>
+                <span class="thinking-mode-icon" data-icon="think"></span>
+                <span id="thinking-mode-label">Стандартный</span>
+                <span class="thinking-mode-chevron" data-icon="chevron"></span>
+              </button>
+              <div id="thinking-mode-menu" class="thinking-mode-menu" role="menu" hidden>
+                <button type="button" role="menuitemradio" aria-checked="true" data-thinking-mode="default"><span>Стандартный</span><small>Без переопределения настроек модели</small></button>
+                <button type="button" role="menuitemradio" aria-checked="false" data-thinking-mode="low"><span>Низкий</span><small>Low</small></button>
+                <button type="button" role="menuitemradio" aria-checked="false" data-thinking-mode="medium"><span>Средний</span><small>Medium</small></button>
+                <button type="button" role="menuitemradio" aria-checked="false" data-thinking-mode="high"><span>Высокий</span><small>High</small></button>
+                <button type="button" role="menuitemradio" aria-checked="false" data-thinking-mode="xhigh"><span>Очень высокий</span><small>XHigh · только если модель поддерживает</small></button>
+                <button type="button" role="menuitemradio" aria-checked="false" data-thinking-mode="off"><span>Выключено</span><small>Только если модель поддерживает</small></button>
+              </div>
+            </div>
+            <label class="select-wrap model-wrap"><span class="sr-only">Модель</span><select id="model-select"><option value="">Выбрать модель</option><option value="__later" disabled>Подключение моделей — позже</option></select><span class="select-chevron" data-icon="chevron"></span></label>
+            <button type="button" id="send-message" class="send-button" title="Спросить"><span class="send-label">Спросить</span><span data-icon="send"></span></button>
+          </div>
+        </div>
+      </div>    </footer>
+    <dialog id="command-prompt-dialog" aria-labelledby="command-prompt-title">
+      <form id="command-prompt-form">
+        <h2 id="command-prompt-title">Промпт команды</h2>
+        <p>Изменения применяются к выбранной команде в этом чате. Шаблон в настройках не меняется.</p>
+        <label for="command-prompt-edit">Инструкция модели</label>
+        <textarea id="command-prompt-edit" rows="6" maxlength="3000" required></textarea>
+        <div class="command-prompt-actions"><button type="button" id="command-prompt-cancel">Отмена</button><button type="submit">Применить</button></div>
+      </form>
+    </dialog>
+    <div class="file-drop-overlay" id="file-drop-overlay" aria-hidden="true">
+      <div class="file-drop-prompt">
+        <span class="file-drop-icon" data-icon="file"></span>
+        <p>Перетащите сюда любой файл, чтобы добавить его в разговор</p>
+      </div>
+    </div>
+    <div class="resize-grip" id="resize-grip" data-no-drag title="Изменить размер окна" aria-label="Изменить размер окна"></div>
+  </main>
+  <div class="chat-toast" id="chat-toast" aria-live="polite"></div>
+  <script type="module" src="./src/chat.js"></script>
+  <script type="module" src="./src/ui-init.js"></script>
+</body>
+</html>

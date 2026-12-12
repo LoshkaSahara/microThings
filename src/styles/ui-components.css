@@ -1,0 +1,299 @@
+/* Approved UI presentation, loaded after app styles. Geometry stays in each app.
+   Explicit control selectors exclude canvas objects, timeline tracks and swatches.
+   Doubled :root bridges legacy app specificity after Vite extracts shared CSS
+   before app chunks; presentation must match in development and production. */
+:root:root {
+  --ui-control-height: 35px;
+  --ui-titlebar-height: 54px;
+  --ui-motion: 120ms;
+}
+
+/* All neutral roles come from the same MicroChat/ Catppuccin tokens. */
+:root:root[data-app="micro-meet"], :root:root .mm-page, :root:root .mm-window,
+:root:root .settings-page-layout, :root:root .mm-rw {
+  --ui-bg: var(--cat-base);
+  --ui-panel: var(--cat-mantle);
+  --ui-panel-2: var(--cat-crust);
+  --ui-surface: #FFFFFF;
+  --ui-surface-raised: #FFFFFF;
+  --ui-surface-soft: color-mix(in srgb, var(--cat-base) 72%, #FFFFFF);
+  --ui-border: color-mix(in srgb, var(--cat-surface-0) 55%, var(--cat-base));
+  --ui-divider: color-mix(in srgb, var(--cat-surface-0) 32%, var(--cat-base));
+  --ui-text: var(--cat-text);
+  --ui-text-2: var(--cat-subtext-1);
+  --ui-muted: var(--cat-subtext-0);
+  --ui-faint: var(--cat-overlay-1);
+}
+:root:root[data-app="micro-meet"][data-theme="dark"], :root:root[data-theme="dark"] .mm-page, :root:root[data-theme="dark"] .mm-window,
+:root:root[data-theme="dark"] .settings-page-layout, :root:root[data-theme="dark"] .mm-rw {
+  --ui-surface: var(--cat-surface-0);
+  --ui-surface-raised: var(--cat-surface-1);
+  --ui-surface-soft: color-mix(in srgb, var(--cat-surface-0) 76%, var(--cat-base));
+  --ui-border: var(--cat-surface-1);
+  --ui-divider: color-mix(in srgb, var(--cat-surface-1) 54%, var(--cat-base));
+}
+:root:root[data-app="micro-snap"], :root:root .settings-page-layout[data-settings-app="frame-snap"] { --app-on-accent: #11111B; }
+:root:root[data-theme="dark"][data-app="micro-snap"], :root:root[data-theme="dark"] .settings-page-layout[data-settings-app="frame-snap"] { --app-on-accent: #1E1E2E; }
+
+body, button, input, select, textarea { font-family: var(--font-ui); }
+/* Do not override annotation font choices rendered inside the canvas. */
+:root:root :is(.chat-titlebar, .titlebar, .mm-titlebar, .editor-header) {
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  border-color: var(--ui-border);
+}
+:root:root :is(.chat-titlebar, .titlebar, .mm-titlebar)::before {
+  background: var(--app-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--app-accent) 35%, transparent);
+  animation: none;
+}
+
+/* Shared button motion and neutral default; no size change while pressed. */
+:root:root :is(button, summary) {
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-duration: var(--ui-motion);
+  transition-timing-function: ease;
+}
+:root:root :is(.window-action, .tiny-icon, .send-button, .nav-item, .mm-btn,
+  .tool-card, .snap-tool-button, .primary-btn, .secondary-btn, .small-button,
+  .top-icon-btn, .modal-close, .switch, .provider-add-card):is(:active, :hover),
+:root:root :is(.window-action, .tiny-icon, .send-button):is(:active, :hover) svg { transform: none !important; }
+:root:root :is(.window-action, .tiny-icon, .command-menu-button, .thinking-mode-button,
+  .secondary-btn, .small-button, .control-button, .mm-btn, .mm-icon-button,
+  .mm-rw-window-btn, .mm-rw-btn, .mm-rw-source-mini,
+  .capture-button, .icon-button, .secondary-button, .ghost-button,
+  .cancel-button, .pc, .pseg, .ppat, .inspector-select-trigger,
+  .provider-key-toggle, .command-prompt-actions button,
+  .modal-close, .shortcut-change, .provider-add-card, .provider-model-add-button,
+  .provider-delete-button, .chat-add-model-button, .active-command-clear, .message-action,
+  .export-button, .mp4-quality-toggle, .mp4-quality-option, .play-button,
+  .preview-expand-button, .format-toggle, .inspector-delete, .timeline-scale-button, .timeline-tool) {
+  background: var(--ui-panel);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
+  box-shadow: none;
+}
+:root:root :is(.primary-btn, .primary-button, .send-button, .mm-btn-primary,
+  .finish-button, .mm-rw-stop, .export-button.primary, .mm-record-btn, .mm-audio-play, .chat-add-model-button, .command-prompt-actions button[type="submit"]) {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--app-on-accent);
+}
+/* Editor toolbar variant B, preserving all tool bindings and track colors. */
+:root:root :is(.tool-card[data-tool], .preview-focus-tools button[data-tool],
+  .snap-tool-button, .preview-toolbar button, .timeline-tool, .timeline-scale-button) {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--ui-text) !important;
+  box-shadow: none !important;
+}
+:root:root .tool-card[data-tool] .tool-icon,
+:root:root .tool-card[data-tool] .tool-icon svg {
+  background: transparent !important;
+  color: inherit !important;
+}
+
+/* Saturated hover and persistent selection. Specificity counters old theme layers. */
+:root:root :is(.window-action, .tiny-icon, .command-menu-button, .thinking-mode-button,
+  .secondary-btn, .small-button, .primary-btn, .primary-button, .send-button,
+  .control-button, .mm-btn, .mm-icon-button, .mm-rw-window-btn, .mm-rw-btn,
+  .mm-rw-source-mini, .capture-button, .icon-button, .secondary-button, .ghost-button,
+  .cancel-button, .pc, .pseg, .ppat, .inspector-select-trigger,
+  .provider-key-toggle, .command-prompt-actions button,
+  .modal-close, .shortcut-change, .provider-add-card, .provider-model-add-button,
+  .provider-delete-button, .chat-add-model-button, .active-command-clear, .message-action,
+  .export-button, .mp4-quality-toggle, .mp4-quality-option, .play-button,
+  .preview-expand-button, .format-toggle, .inspector-delete, .timeline-scale-button, .timeline-tool,
+  .nav-item, .settings-menu button, .chat-settings-tab, .setting-group-head,
+  .thinking-mode-menu button, .command-menu-option, .inspector-select-option,
+  .mm-tab, .mm-meeting-item, .mm-filter-option, .mm-menu-item,
+  .tool-card[data-tool], .preview-focus-tools button[data-tool], .snap-tool-button,
+  .preview-toolbar button):not(:disabled):not([aria-disabled="true"]):hover,
+:root:root :is(.nav-item, .settings-menu button, .chat-settings-tab, .mm-tab, .mm-meeting-item).active,
+:root:root :is(.thinking-mode-menu button, .command-menu-option, .tool-card[data-tool], .preview-focus-tools button[data-tool]).selected,
+:root:root :is(.command-menu-option[aria-checked="true"], .thinking-mode-button[data-mode="on"],
+  .snap-tool-button.active, .snap-tool-button[aria-pressed="true"],
+  .pc[aria-pressed="true"], .pc.is-active, .pseg[aria-pressed="true"], .ppat[aria-pressed="true"],
+  .inspector-select-option.is-selected, .mm-rw-source-mini.is-active,
+  .preview-toolbar button[aria-pressed="true"]) {
+  background: var(--app-accent) !important;
+  border-color: var(--app-accent) !important;
+  color: var(--app-on-accent) !important;
+  box-shadow: none !important;
+}
+:root:root :is(.nav-item, .settings-menu button, .chat-settings-tab, .mm-tab, .mm-meeting-item).active :is(svg, strong, small, span, p),
+:root:root :is(.nav-item, .settings-menu button, .chat-settings-tab, .setting-group-head,
+  .mm-meeting-item, .window-action, .tiny-icon):not(:disabled):hover :is(svg, strong, small, span, p) {
+  color: inherit !important;
+}
+:root:root .mm-meeting-item.active :is(.mm-meeting-title, .mm-meeting-date, .mm-meeting-meta, .mm-tag) {
+  color: var(--app-on-accent); background: transparent;
+}
+:root:root .setting-group-chip { background: var(--ui-panel-secondary); color: var(--ui-text-secondary); }
+:root:root .setting-group-head:hover .setting-group-chip { background: transparent; color: inherit; }
+:root:root :is(.window-action, .tiny-icon):hover svg { color: inherit !important; }
+
+:root:root button:disabled, :root:root button[aria-disabled="true"] {
+  background: var(--ui-panel) !important;
+  border-color: var(--ui-border) !important;
+  color: var(--ui-text-muted) !important;
+  opacity: .5;
+  cursor: not-allowed;
+  box-shadow: none !important;
+  transform: none !important;
+}
+:root:root :is(button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--app-accent) !important;
+  outline-offset: 2px;
+}
+/* UI fields only: color swatches, annotation font previews and slider geometry stay local. */
+:root:root :is(.select, .field input, .field textarea, .select-wrap select,
+  .inspector-select-trigger, .mm-input, .mm-select, .mm-textarea,
+  #command-prompt-edit, .preview-field input, .preview-card input:not([type="range"]):not([type="checkbox"])) {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+:root:root :is(.select, .field input, .field textarea, .select-wrap select, .mm-input, .mm-select,
+  .mm-textarea, #command-prompt-edit, .preview-field input, .preview-card input):focus,
+:root:root .composer-box:focus-within {
+  border-color: var(--app-accent);
+  box-shadow: var(--focus-ring);
+}
+:root:root :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--app-accent); }
+:root:root :is(input, select, textarea):disabled { color: var(--ui-text-muted); opacity: .5; }
+:root:root { scrollbar-width: thin; scrollbar-color: var(--cat-surface-1) transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--cat-surface-1) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--cat-surface-1); border-radius: 99px; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+:root:root .chat-scroll-area { scrollbar-width: thin; }
+:root:root .chat-scroll-area::-webkit-scrollbar { display: block; }
+:root:root :is(.chat-empty-icon, .chat-context:not([hidden]), .file-chip, .message,
+  .composer-box, .thinking-mode-menu, .command-menu) { animation: none; }
+
+.ui-tooltip {
+  position: fixed; inset: auto; margin: 0; z-index: 2147483647;
+  padding: 6px 9px; border: 1px solid var(--ui-border); border-radius: var(--radius-control);
+  background: var(--ui-panel); color: var(--ui-text); font: 11px/1.45 var(--font-ui);
+  overflow: hidden; overflow-wrap: anywhere; pointer-events: none; box-shadow: none;
+}
+.ui-tooltip::backdrop { display: none; }
+
+/* Ordinary mini-app chrome follows the reference, support widgets keep their size. */
+:root:root :is(.titlebar, .mm-titlebar) { height: var(--ui-titlebar-height); flex-basis: var(--ui-titlebar-height); padding-inline: 14px; }
+:root:root :is(.titlebar-brand, .mm-brand-title) { font-size: 14px; gap: 9px; }
+:root:root .capture-app { border-radius: var(--radius-modal) !important; }
+:root:root .titlebar::before { width: 42px; height: 3px; top: 5px !important; }
+:root:root .mm-titlebar::before { width: 42px; height: 3px; top: 5px; }
+:root:root :is(.titlebar .brand-icon, .mm-brand-icon) { width: 31px; height: 31px; border-radius: 10px; }
+:root:root .mm-page { font-size: 13px; line-height: 1.45; }
+:root:root :is(.mm-btn, .mm-model-toggle, .mm-filter-btn) { font-size: 11px; min-height: 35px; border-radius: var(--radius-button); }
+:root:root :is(.mm-dialog, .mm-modal) { border-radius: var(--radius-modal); }
+:root:root :is(.mm-model-toggle, .mm-filter-btn, .mm-audio-open, .mm-chip-add) { background: var(--ui-panel); color: var(--ui-text); border-color: var(--ui-border); }
+:root:root :is(.mm-model-toggle, .mm-filter-btn, .mm-audio-open, .mm-chip-add,
+  .mm-chip-remove, .mm-step-remove, .mm-jump-end, .mm-ac-pop .ac-item,
+  .mm-filter-pop .pop-item):not(:disabled):hover,
+:root:root .mm-model-toggle[aria-expanded="true"] {
+  background: var(--app-accent); border-color: var(--app-accent); color: var(--app-on-accent);
+}
+:root:root :is(.mm-ac-pop .ac-item, .mm-filter-pop .pop-item):hover :is(.new, .cnt) { color: inherit; }
+:root:root .mm-rw [data-ui-icon] { display: inline-flex; align-items: center; justify-content: center; pointer-events: none; }
+:root:root .mm-rw [data-ui-icon] svg { width: 16px; height: 16px; }
+:root:root .mm-rw-grip [data-ui-icon] svg { width: 13px; height: 19px; }
+:root:root .play-button .preview-play-icon :is(svg, svg path, svg rect) { fill: none; stroke: currentColor; }
+:root:root .recording-timer { font-family: var(--font-ui); }
+
+/* Status-only Dictate: retain waveform/loading and JS timings, remove decoration. */
+:root:root .widget { background: var(--ui-panel); border-color: var(--ui-border); color: var(--ui-text); box-shadow: none; backdrop-filter: none; transform: none; transition: opacity var(--ui-motion) ease; }
+:root:root .widget:is(.show, .leaving) { transform: none; }
+:root:root :is(.pill-wrap.swap, .widget.recording, .widget.processing, .widget.done, .widget.error) { animation: none; box-shadow: none; }
+:root:root .w-mic { background: var(--ui-panel-secondary); color: var(--app-accent); transition-duration: var(--ui-motion); }
+:root:root .widget :is(.ic-mic, .ic-check, .ic-x) { position: absolute; width: 15px; height: 15px; }
+:root:root .widget :is(.ic-mic, .ic-check, .ic-x) svg { position: static; display: block; width: 15px; height: 15px; transform: none; }
+:root:root .widget .w-label { color: var(--ui-text); }
+
+@media (prefers-reduced-motion: reduce) { :root:root :is(button, summary) { transition-duration: 0.01ms; } }
+
+/* Native selects keep their built-in arrow unless their existing wrapper supplies Lucide. */
+:root:root select:not(.sr-only):not(.control-compat-hidden) { appearance: auto !important; -webkit-appearance: auto !important; background-image: none !important; }
+:root:root .select-wrap select, :root:root .inspector-select select { appearance: none !important; -webkit-appearance: none !important; }
+:root:root .widget .ic-mic { color: var(--app-accent); }
+:root:root .widget .ic-check { color: var(--status-success); }
+:root:root .widget .ic-x { color: var(--status-error); }
+:root:root .widget .w-part { animation: none; }
+:root:root .widget .w-mic { background: var(--ui-panel-secondary); }
+:root:root .widget :is(.ic-mic, .ic-check, .ic-x) { transition: opacity var(--ui-motion) ease; transform: none !important; }
+:root:root .command-menu-option:is(:hover, .selected, [aria-checked="true"]) > small { color: inherit; }
+:root:root :is(.titlebar .brand-icon, .mm-brand-icon) { flex: 0 0 31px; }
+:root:root .mm-brand-name { font-size: 14px; }
+
+/* Remaining existing editor/menu controls use the same states, never swatches/tracks. */
+:root:root :is(.timeline-tool.is-active, .format-toggle.is-active, .format-toggle[aria-pressed="true"],
+  .mp4-quality-option.is-selected, .command-menu-button[aria-expanded="true"], .command-menu-button.has-selection,
+  .thinking-mode-menu button[aria-checked="true"]) {
+  background: var(--app-accent) !important; color: var(--app-on-accent) !important; border-color: var(--app-accent) !important;
+}
+:root:root #snap-root :is(.pseg, .ppat) button { background: var(--ui-panel); color: var(--ui-text); }
+:root:root #snap-root :is(.pseg, .ppat) button:is(.is-active, [aria-pressed="true"]),
+:root:root #snap-root :is(.pseg, .ppat) button:not(:disabled):hover {
+  background: var(--app-accent); color: var(--app-on-accent); border-color: var(--app-accent);
+}
+:root:root .select-wrap select:not(.sr-only):not(.control-compat-hidden) { appearance: none !important; -webkit-appearance: none !important; }
+:root:root :is(.page-content, .settings-page, .shell) { color: var(--ui-text); background: var(--ui-bg); }
+:root:root :is(.page-content, .modal, .modal-backdrop, .modal-card, .settings-page-layout) { animation: none; }
+/* closeModal removes the backdrop on animationend. Keep that contract even
+   when presentation disables entrance animations (including reduced motion). */
+:root:root .modal-backdrop.is-closing { animation: modal-backdrop-out .01ms linear both; }
+:root:root .setting-group-body { transition: grid-template-rows var(--ui-motion) ease, border-top-color var(--ui-motion) ease, visibility 0s linear var(--ui-motion); }
+:root:root .setting-group.open .setting-group-body { transition: grid-template-rows var(--ui-motion) ease, border-top-color var(--ui-motion) ease, visibility 0s; }
+:root:root .setting-group-chevron { transition-duration: var(--ui-motion); }
+:root:root .provider-add-card:hover .provider-add-plus { transform: none; color: inherit; background: transparent; }
+:root:root .settings-body .setting-group-copy strong { font-size: 14px; }
+:root:root .settings-body :is(.setting-group-copy span, .setting-group-state) { font-size: 12px; }
+
+:root:root .setting-group-head:hover .setting-group-state { background: transparent; color: inherit; }
+:root:root .mm-meeting-item.active :is(.mm-mi-title, .mm-mi-meta, .mm-mi-tag, .mm-mi-more, .mm-mi-person) { color: inherit; }
+:root:root .mm-meeting-item.active .mm-mi-tag { background: transparent; border-color: currentColor; }
+/* Light/neutral badges keep their own ink on an accented meeting card. */
+:root:root .mm-meeting-item:is(:hover, .active) .mm-mi-person,
+:root:root .mm-meeting-item:is(:hover, .active) .mm-mi-person span { color: var(--ui-text) !important; }
+:root:root .mm-meeting-item:is(:hover, .active) .mm-mi-status,
+:root:root .mm-meeting-item:is(:hover, .active) .mm-mi-status :is(span, svg) { color: var(--ui-text) !important; }
+:root:root .mm-meeting-item:is(:hover, .active) .mm-mi-person .mm-avatar-mini { color: #fff !important; }
+/* Hard stops paint a solid filled portion and solid neutral remainder. */
+:root:root #snap-root .pslider input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--app-accent) 0 var(--ui-range-progress, 0%), var(--ui-border) var(--ui-range-progress, 0%) 100%);
+}
+:root:root #snap-root .pslider input[type="range"]:disabled::-webkit-slider-runnable-track { background: var(--ui-border); }
+:root:root #snap-root .pslider input[type="range"]:disabled::-webkit-slider-thumb { background: var(--ui-text-muted); }
+:root:root .capture-app input[type="range"]::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--app-accent) 0 var(--range-progress, 0%), var(--ui-border) var(--range-progress, 0%) 100%);
+}
+:root:root .capture-app input[type="range"]:disabled::-webkit-slider-runnable-track { background: var(--ui-border); }
+:root:root .capture-app input[type="range"]:disabled::-webkit-slider-thumb { background: var(--ui-text-muted); box-shadow: none; }
+
+:root:root select option:checked { color: var(--app-on-accent); background: var(--app-accent); }
+:root:root select option:disabled { color: var(--ui-text-muted); background: var(--ui-panel); }
+:root:root .tool-card:is(:hover, .selected) :is(strong, small, kbd),
+:root:root .timeline-tool:is(:hover, .is-active) kbd { color: inherit; background: transparent; }
+:root:root .app-card::after { transition: none; }
+
+:root:root :is(#remove-context, [data-remove-file]):not(:disabled):hover {
+  background: var(--app-accent) !important; border-color: var(--app-accent) !important; color: var(--app-on-accent) !important;
+}
+:root:root :is(#remove-context, [data-remove-file]):hover svg { color: inherit !important; }
+
+/* Shared hub dialogs are mounted as a sibling of the settings scope.
+   Inherit the selected product's existing palette without touching modal lifecycle. */
+:root:root:has(.settings-page-layout[data-settings-app="micro-chat"]) #modal-root { --app-accent: var(--product-chat); --app-on-accent: var(--product-chat-on); }
+:root:root:has(.settings-page-layout[data-settings-app="micro-capture"]) #modal-root { --app-accent: var(--product-record); --app-on-accent: var(--product-record-on); }
+:root:root:has(.settings-page-layout[data-settings-app="frame-snap"]) #modal-root { --app-accent: var(--product-snap); --app-on-accent: var(--product-snap-on); }
+:root:root:has(.settings-page-layout[data-settings-app="micro-meet"]) #modal-root { --app-accent: var(--product-meet); --app-on-accent: var(--product-meet-on); }
+:root:root #modal-root {
+  --app-accent-soft: color-mix(in srgb, var(--app-accent) 11%, var(--ui-surface));
+  --app-accent-border: color-mix(in srgb, var(--app-accent) 34%, var(--ui-border));
+  --app-accent-hover: var(--app-accent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--app-accent) 24%, transparent);
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru" data-app="microthings">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#EFF1F5" />
+  <link rel="icon" data-theme-icons data-light="./brand/microthings_mosaic_m_latte.svg" data-dark="./brand/microthings_mosaic_m_mocha.svg" href="./brand/microthings_mosaic_m_latte.svg" type="image/svg+xml" />
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="./src/styles/design-tokens.css" />
+  <link rel="stylesheet" href="./src/styles/main.css" />
+  <link rel="stylesheet" href="./src/styles/micromeet.css" />
+  <title>microThings</title>
+  <link rel="stylesheet" href="./src/styles/ui-components.css" />
+</head>
+<body>
+  <div id="app" class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><img class="brand-logo brand-logo-latte" src="./brand/microthings_mosaic_m_latte.svg" alt="" /><img class="brand-logo brand-logo-mocha" src="./brand/microthings_mosaic_m_mocha.svg" alt="" /></div>
+        <div><div class="brand-title">microThings</div></div>
+      </div>
+      <div class="nav-caption">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+      <nav class="nav-list" aria-label="Основная навигация">
+        <button class="nav-item active" data-page="overview"><span class="nav-icon" data-icon="home" aria-hidden="true"></span><span>Главная</span></button>
+        <button class="nav-item" data-page="shortcuts"><span class="nav-icon" data-icon="keyboard" aria-hidden="true"></span><span>Горячие клавиши</span></button>
+      </nav>
+      <div class="nav-caption nav-caption-system">СИСТЕМА</div>
+      <nav class="nav-list" aria-label="Системная навигация">
+        <button class="nav-item" data-page="settings"><span class="nav-icon" data-icon="settings" aria-hidden="true"></span><span>Настройки</span></button>
+      </nav>
+    </aside>
+
+    <main class="main-area">
+      <div id="page-content" class="page-content"></div>
+    </main>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/ui-init.js"></script>
+</body>
+</html>

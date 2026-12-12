@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru" data-app="microthings">
+<head>
+  <meta charset="UTF-8" />
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="./src/styles/design-tokens.css" />
+  <link rel="stylesheet" href="./src/styles/dictate.css" />
+  <title>microDictate</title>
+  <link rel="stylesheet" href="./src/styles/ui-components.css" />
+</head>
+<body>
+  <div class="pill-wrap" id="pill-wrap">
+    <div class="widget" id="widget">
+      <div class="w-mic">
+        <span class="ic-mic" data-ui-icon="mic" aria-hidden="true"></span>
+        <span class="mic-load"></span>
+        <span class="ic-check" data-ui-icon="check" aria-hidden="true"></span>
+        <span class="ic-x" data-ui-icon="close" aria-hidden="true"></span>
+      </div>
+      <div class="w-part" data-part="rec" style="display:none">
+        <span class="rec-dot"></span>
+        <span class="wave"><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="w-time" id="w-time">0:00</span>
+      </div>
+      <div class="w-part" data-part="proc" style="display:none">
+        <span class="w-label">Расшифровка…</span>
+      </div>
+      <div class="w-part" data-part="done" style="display:none">
+        <span class="w-label ok">Скопировано</span>
+      </div>
+      <div class="w-part" data-part="err" style="display:none">
+        <span class="w-label err">Ничего не распознано</span>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./src/dictate.js"></script>
+  <script type="module" src="./src/ui-init.js"></script>
+</body>
+</html>

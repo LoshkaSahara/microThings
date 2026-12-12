@@ -1,0 +1,266 @@
+// Run only against an isolated portable test build launched with WebView2 CDP.
+// Requires Node 22+, MICROTHINGS_TEST_CDP and MICROTHINGS_TEST_ROOT. Never attach
+// this harness to a real profile: the synthetic provider marker is mandatory.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import http from 'node:http';
+
+const endpoint = process.env.MICROTHINGS_TEST_CDP;
+const root = process.env.MICROTHINGS_TEST_ROOT;
+if (!endpoint || !root || !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint)) {
+  throw new Error('Provide an isolated loopback CDP endpoint and synthetic portable root');
+}
+const settings = JSON.parse((await fs.readFile(path.join(root, 'data/settings.json'), 'utf8')).replace(/^\uFEFF/, ''));
+assert.equal(settings.providers?.[0]?.id, 'audit-synthetic-chat');
+await fs.access(path.join(root, 'portable.flag'));
+const results = [];
+const clients = [];
+async function connect(target) {
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = event => {
+    const data = JSON.parse(event.data);
+    const request = pending.get(data.id);
+    if (request) {
+      pending.delete(data.id); clearTimeout(request.timer);
+      if (data.error) request.reject(new Error(data.error.message)); else request.resolve(data.result);
+    }
+  };
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const key = ++id;
+    const timer = setTimeout(() => { pending.delete(key); reject(new Error(`CDP timeout: ${method}`)); }, 30000);
+    pending.set(key, {resolve, reject, timer});
+    ws.send(JSON.stringify({id:key, method, params}));
+  });
+  const client = {
+    send, close: () => ws.close(),
+    async eval(expression) {
+      const response = await send('Runtime.evaluate', {expression, awaitPromise:true, returnByValue:true});
+      if (response.exceptionDetails) throw new Error(response.exceptionDetails.exception?.value || response.exceptionDetails.exception?.description || response.exceptionDetails.text);
+      return response.result.value;
+    },
+    invoke(command, args = {}) {
+      return this.eval(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
+    },
+  };
+  clients.push(client);
+  return client;
+}
+const targets = () => fetch(`${endpoint}/json/list`).then(r => r.json());
+async function page(suffix) {
+  const deadline = Date.now()+15000;
+  do {
+    const match = (await targets().catch(()=>[])).find(t => new URL(t.url).pathname === suffix);
+    if (match) {
+      const client=await connect(match);
+      const ready=await client.eval(`document.readyState==='complete' && typeof window.__TAURI_INTERNALS__?.invoke==='function'`).catch(()=>false);
+      if(ready)return client;
+      client.close();
+    }
+    await new Promise(r=>setTimeout(r,200));
+  } while (Date.now()<deadline);
+  throw new Error(`Missing test page: ${suffix}`);
+}
+async function check(name, run) {
+  try { const detail = await run(); results.push({name, status:'passed', detail}); }
+  catch(error) { results.push({name,status:'failed',error:String(error)}); }
+}
+async function denied(client, command, args={}) {
+  await assert.rejects(client.invoke(command,args), /Операция недоступна/);
+}
+const requests = [];
+const server = http.createServer(async (req,res) => {
+  let body=''; for await (const chunk of req) body+=chunk;
+  requests.push({url:req.url, body});
+  if(req.url.endsWith('/models')) return res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({data:[{id:'audit-model'}]}));
+  const input = JSON.parse(body || '{}');
+  if(input.messages?.at(-1)?.content==='Synthetic oversized response') {
+    return res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({choices:[{message:{content:'x'.repeat(4*1024*1024+1)}}]}));
+  }
+  if(input.messages?.at(-1)?.content==='Synthetic unterminated SSE') {
+    return res.writeHead(200,{'content-type':'text/event-stream'}).end('data: '+'x'.repeat(1024*1024+1));
+  }
+  if(input.stream) {
+    res.writeHead(200,{'content-type':'text/event-stream'});
+    res.write(`data: ${JSON.stringify({choices:[{delta:{content:'Synthetic audit response'}}]})}\n\n`);
+    return res.end('data: [DONE]\n\n');
+  }
+  res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({choices:[{message:{content:'Synthetic audit response'}}]}));
+});
+await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(19326,'127.0.0.1',resolve);});
+try {
+  const main = await page('/');
+  if(process.argv.includes('--inspect')) {
+    console.log(JSON.stringify(await main.eval(`({label:window.__TAURI_INTERNALS__.metadata.currentWindow.label, buttons:[...document.querySelectorAll('button')].map(e=>({text:e.innerText,title:e.title})), inputs:[...document.querySelectorAll('input,textarea')].map(e=>({id:e.id,type:e.type,placeholder:e.placeholder}))})`),null,2));
+  } else {
+    await check('portable settings use the synthetic profile',async()=>assert.equal((await main.invoke('load_settings')).providers[0].id,'audit-synthetic-chat'));
+    await check('main cannot read meetings or use media export',async()=>{await denied(main,'micromeet_list_meetings');await denied(main,'create_export_session');});
+    const snap = await page('/micro-snap.html');
+    const dictate = await page('/dictate.html');
+    await check('overlays cannot access keys, meetings, settings or audio',async()=>{
+      for(const client of [snap,dictate]) for(const command of ['store_provider_api_key','micromeet_list_meetings','save_settings','microdictate_start','create_export_session']) await denied(client,command);
+    });
+    await check('raw snapshot protocol rejects other mini-apps',async()=>assert.equal(await main.eval(`fetch('http://microsnap-frame.localhost/micro-snap-overlay').then(r=>r.status).catch(()=>403)`),403));
+    await main.invoke('open_quick_chat');
+    const chat = await page('/chat.html');
+    await check('chat cannot read meeting data or export media',async()=>{await denied(chat,'micromeet_list_meetings');await denied(chat,'create_export_session');await denied(chat,'store_provider_api_key');});
+    await check('chat cannot replace provider settings',async()=>{
+      const next = structuredClone(settings);next.providers=[];next.quickChat.defaultModel='audit-model';
+      await chat.invoke('save_settings',{settings:next});
+      assert.equal((await main.invoke('load_settings')).providers[0].id,'audit-synthetic-chat');
+      assert.equal((await chat.invoke('load_settings')).microMeet,undefined);
+    });
+    await check('MicroChat response through native IPC and local mock',async()=>{
+      const answer=await chat.invoke('generate_ai_response',{providerId:'audit-synthetic-chat',modelId:'audit-model',messages:[{role:'user',content:'Synthetic question',images:[],documents:[]}]});
+      assert.equal(answer,'Synthetic audit response');
+      assert.equal(requests.length,1);
+    });
+    await check('MicroChat SSE channel and synthetic image/text attachments',async()=>{
+      const events=await chat.eval(`(async()=>{const events=[];const id=window.__TAURI_INTERNALS__.transformCallback(raw=>{if(raw.message)events.push(raw.message)},false);try{await window.__TAURI_INTERNALS__.invoke('generate_ai_response_stream',{providerId:'audit-synthetic-chat',modelId:'audit-model',thinkingMode:'off',messages:[{role:'user',content:'Synthetic attachments',images:[{name:'fixture.png',mimeType:'image/png',dataBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yYAAAAASUVORK5CYII='}],documents:[{name:'fixture.txt',mimeType:'text/plain',dataBase64:btoa('Synthetic document text')}]}],onEvent:'__CHANNEL__:'+id});await new Promise(r=>setTimeout(r,50));return events;}finally{window.__TAURI_INTERNALS__.unregisterCallback(id)}})()`);
+      assert.ok(JSON.stringify(events).includes('Synthetic audit response'));
+      assert.ok(requests.at(-1).body.includes('Synthetic document text'));
+      assert.ok(requests.at(-1).body.includes('data:image/png;base64,'));
+    });
+    await check('MicroChat UI renders a streamed synthetic answer',async()=>{
+      await chat.eval(`(()=>{const select=document.querySelector('#model-select');select.value='audit-synthetic-chat::audit-model';select.dispatchEvent(new Event('change',{bubbles:true}));const input=document.querySelector('#user-message');input.value='Synthetic UI question';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#send-message').click();})()`);
+      const deadline=Date.now()+5000;
+      let rendered=false;
+      do { rendered=await chat.eval(`document.body.innerText.includes('Synthetic audit response')`); if(rendered)break; await new Promise(r=>setTimeout(r,100)); } while(Date.now()<deadline);
+      assert.ok(rendered,'No streamed answer rendered in the actual chat DOM');
+    });
+    await check('chat refuses an unselected file attachment',async()=>{
+      await assert.rejects(chat.invoke('get_image_preview',{path:path.join(root,'unselected.png')}),/Отказано/);
+    });
+    await check('provider response exceeding four MiB is rejected',async()=>{
+      await assert.rejects(chat.invoke('generate_ai_response',{providerId:'audit-synthetic-chat',modelId:'audit-model',messages:[{role:'user',content:'Synthetic oversized response',images:[],documents:[]}]}),/превышает допустимый размер/);
+    });
+    await check('unterminated SSE frame exceeding one MiB is rejected',async()=>{
+      await assert.rejects(chat.eval(`(async()=>{const id=window.__TAURI_INTERNALS__.transformCallback(()=>{},false);try{return await window.__TAURI_INTERNALS__.invoke('generate_ai_response_stream',{providerId:'audit-synthetic-chat',modelId:'audit-model',thinkingMode:'off',messages:[{role:'user',content:'Synthetic unterminated SSE',images:[],documents:[]}],onEvent:'__CHANNEL__:'+id});}finally{window.__TAURI_INTERNALS__.unregisterCallback(id)}})()`),/превышает допустимый размер/);
+    });
+    await check('aggregate chat history limit rejects before network request',async()=>{
+      const before=requests.length;
+      await assert.rejects(chat.invoke('generate_ai_response',{providerId:'audit-synthetic-chat',modelId:'audit-model',messages:Array.from({length:5},()=>({role:'user',content:'x'.repeat(450000),images:[],documents:[]}))}),/Общий текст запроса/);
+      assert.equal(requests.length,before);
+    });
+    await check('dictation error text is displayed without interpreting HTML',async()=>{
+      const message='<img src=x onerror=alert(1)>Synthetic limit';
+      await dictate.invoke('plugin:event|emit',{event:'microdictate-event',payload:{kind:'error',message}});
+      await new Promise(resolve=>setTimeout(resolve,100));
+      assert.equal(await dictate.eval(`document.querySelector('[data-part="err"] .w-label').textContent`),message);
+      assert.equal(await dictate.eval(`document.querySelectorAll('[data-part="err"] img').length`),0);
+    });
+    await check('forged frontend drag-drop never grants file access',async()=>{
+      await chat.eval(`window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {event:'tauri://drag-drop',payload:{paths:[${JSON.stringify(path.join(root,'unselected.png'))}]}})`);
+      await assert.rejects(chat.invoke('get_image_preview',{path:path.join(root,'unselected.png')}),/Отказано/);
+    });
+    await main.invoke('open_micro_meet');
+    const meet=await page('/micromeet.html');
+    await check('MicroMeet empty synthetic database and search',async()=>{assert.deepEqual(await meet.invoke('micromeet_list_meetings'),[]);assert.deepEqual(await meet.invoke('micromeet_search',{query:"' OR 1=1 --"}),[]);});
+    await check('MicroMeet cannot change keys, storage or capture',async()=>{
+      await denied(meet,'store_provider_api_key'); await denied(meet,'start_region_recording');
+      await assert.rejects(meet.invoke('micromeet_save_config',{patch:{storageDir:root}}),/только модели/);
+    });
+    await check('MicroMeet events are confined to meeting windows',async()=>{
+      for(const client of [meet,chat]) await client.eval(`(async()=>{window.__auditMeetingEvents=[];window.addEventListener('microthings-private:micromeet-event',e=>window.__auditMeetingEvents.push(e.detail));const handler=window.__TAURI_INTERNALS__.transformCallback(e=>window.__auditMeetingEvents.push(e));await window.__TAURI_INTERNALS__.invoke('plugin:event|listen',{event:'micromeet-event',target:{kind:'Any'},handler})})()`);
+      await meet.invoke('micromeet_regenerate_summary',{id:'00000000-0000-4000-8000-000000000001'});
+      await new Promise(r=>setTimeout(r,100));
+      assert.ok((await meet.eval('window.__auditMeetingEvents.length'))>0);
+      assert.equal(await chat.eval('window.__auditMeetingEvents.length'),0);
+    });
+    await check('asset protocol does not expose meeting DB or settings',async()=>{
+      for(const file of ['data/settings.json','data/micromeet/meetings.db']) {
+        const status=await chat.eval(`fetch(window.__TAURI_INTERNALS__.convertFileSrc(${JSON.stringify(path.join(root,file))},'asset')).then(r=>r.status).catch(()=>403)`);
+        assert.ok(status===403 || status===404, `Private file returned ${status}`);
+      }
+    });
+    await check('audio device enumeration',async()=>{
+      const devices = await main.invoke('list_audio_devices');
+      assert.ok(Array.isArray(devices.capture) && Array.isArray(devices.render));return {captureCount:devices.capture.length,renderCount:devices.render.length};
+    });
+    await check('shortcuts update and restore',async()=>{
+      assert.equal(await main.invoke('set_quick_chat_shortcut',{shortcut:'ctrl+alt+shift+f11'}),'ctrl+alt+shift+f11');
+      assert.equal(await main.invoke('set_quick_chat_shortcut',{shortcut:settings.shortcuts.quickChat}),settings.shortcuts.quickChat);
+    });
+    await check('unknown command fails closed',async()=>await denied(main,'unregistered_security_probe'));
+    await check('microRecord editor starts',async()=>{await main.invoke('open_micro_capture'); await page('/microcapture.html');});
+    const record = await page('/microcapture.html');
+    await check('concurrent export sessions have unique directories',async()=>{
+      const ids=await Promise.all(Array.from({length:20},()=>record.invoke('create_export_session')));
+      assert.equal(new Set(ids).size,20);
+      for(const sessionId of ids) await record.invoke('discard_export_session',{sessionId});
+    });
+    const frames=await record.eval(`(()=>{const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;const ctx=canvas.getContext('2d');const jpg=[],png=[];for(let i=0;i<6;i++){ctx.fillStyle=['#ffffff','#dd3333','#33aa33','#3333dd','#dddd33','#33dddd'][i];ctx.fillRect(0,0,320,240);ctx.fillStyle='#111111';ctx.fillText('Synthetic frame '+i,20,40);jpg.push(canvas.toDataURL('image/jpeg',.9).split(',')[1]);png.push(canvas.toDataURL('image/png').split(',')[1]);}return{jpg,png};})()`);
+    const mp4=path.join(root,'data/recordings/native-fixture.mp4');
+    await check('MP4 export through native Media Foundation',async()=>{
+      await fs.mkdir(path.dirname(mp4),{recursive:true});
+      await fs.writeFile(mp4,'Synthetic previous recording');
+      const sessionId=await record.invoke('create_export_session');
+      await record.invoke('write_export_frame_batch',{sessionId,startIndex:0,frames:frames.jpg});
+      await record.invoke('finish_mp4_export',{sessionId,outputPath:mp4,width:320,height:240,fps:10,frameCount:6,qualityPreset:'medium'});
+      assert.ok((await fs.stat(mp4)).size>1024);
+    });
+    await check('copy replaces an existing recording with exact original bytes',async()=>{
+      const output=path.join(root,'data/recordings/copy-fixture.mp4');
+      await fs.writeFile(output,'Synthetic previous recording');
+      await record.invoke('copy_original_recording',{sourcePath:mp4,outputPath:output});
+      assert.deepEqual(await fs.readFile(output),await fs.readFile(mp4));
+    });
+    await check('MP4 chunk upload and finalization preserve exact bytes',async()=>{
+      const bytes=await fs.readFile(mp4);
+      const sessionId=await record.invoke('create_export_session');
+      await record.invoke('write_export_mp4_blob_chunk',{sessionId,chunkIndex:0,chunkBase64:bytes.toString('base64')});
+      const output=path.join(root,'data/recordings/blob-fixture.mp4');
+      await fs.writeFile(output,'Synthetic previous recording');
+      await record.invoke('finish_media_recorder_mp4_export',{sessionId,outputPath:output,chunkCount:1,expectedSize:bytes.length,frameCount:6,fps:10,duration:.6,mimeType:'video/mp4'});
+      assert.deepEqual(await fs.readFile(output),bytes);
+    });
+    await check('invalid MP4 finalization preserves an existing recording',async()=>{
+      const output=path.join(root,'data/recordings/rejected-fixture.mp4');
+      const previous=await fs.readFile(mp4);
+      await fs.writeFile(output,previous);
+      const sessionId=await record.invoke('create_export_session');
+      const invalid=Buffer.alloc(2048,0x78);
+      await record.invoke('write_export_mp4_blob_chunk',{sessionId,chunkIndex:0,chunkBase64:invalid.toString('base64')});
+      await assert.rejects(record.invoke('finish_media_recorder_mp4_export',{sessionId,outputPath:output,chunkCount:1,expectedSize:invalid.length,frameCount:6,fps:10,duration:.6,mimeType:'video/mp4'}),/ftyp/);
+      assert.deepEqual(await fs.readFile(output),previous);
+    });
+    await check('FFmpeg replaces MP4 after mixing synthetic silent WAV',async()=>{
+      const output=path.join(root,'data/recordings/mixed-fixture.mp4');
+      const audio=path.join(root,'data/recordings/synthetic-silence.wav');
+      const pcmBytes=16000*2*.6;
+      const wav=Buffer.alloc(44+pcmBytes);
+      wav.write('RIFF',0);wav.writeUInt32LE(36+pcmBytes,4);wav.write('WAVEfmt ',8);
+      wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);
+      wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);
+      wav.write('data',36);wav.writeUInt32LE(pcmBytes,40);
+      await fs.writeFile(audio,wav);await fs.copyFile(mp4,output);
+      const result=await record.invoke('optimize_mp4_h264_ffmpeg',{outputPath:output,qualityPreset:'medium',preserveVideo:true,audioMix:{duration:.6,segments:[{sourcePath:audio,sourceStart:0,outputStart:0,duration:.6,volume:1}]}});
+      assert.equal(result.available,true);assert.equal(result.audioMixed,true);
+      const bytes=await fs.readFile(output);
+      assert.ok(bytes.length>1024);assert.equal(bytes.subarray(4,8).toString(),'ftyp');
+    });
+    await check('media export cannot overwrite portable settings',async()=>{
+      await assert.rejects(record.invoke('copy_original_recording',{sourcePath:mp4,outputPath:path.join(root,'data/settings.json')}),/Отказано/);
+      await assert.rejects(record.invoke('copy_original_recording',{sourcePath:mp4,outputPath:path.join(root,'data/micromeet/meetings.db')}),/Отказано/);
+    });
+    await check('GIF encoding and clipboard publication',async()=>{
+      const sessionId=await record.invoke('create_export_session');
+      await record.invoke('write_gif_export_frame_batch',{sessionId,startIndex:0,width:320,height:240,frames:frames.png});
+      const result=await record.invoke('finish_gif_export_with_ffmpeg',{sessionId,frameCount:6,fps:10,width:320,height:240});
+      assert.equal(result.decodedFrameCount,6); assert.equal(result.gifDurationMs,600);
+      assert.ok(result.outputBytes>0); return result;
+    });
+    await check('microSnap synthetic RGBA clipboard write',async()=>{
+      await snap.eval(`(()=>{const bytes=new Uint8Array(8+16);const view=new DataView(bytes.buffer);view.setUint32(0,2,true);view.setUint32(4,2,true);bytes.set([255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255],8);return window.__TAURI_INTERNALS__.invoke('copy_micro_snap_frame',bytes.buffer);})()`);
+    });
+    await check('frontend cannot disable native content protection',async()=>{
+      await assert.rejects(chat.invoke('plugin:window|set_content_protected',{label:'micro-snap-overlay',protected:false}),/not allowed|denied|разреш/i);
+    });
+    console.log(JSON.stringify(results,null,2));
+    await fs.writeFile(path.join(root,'regression-results.json'),JSON.stringify(results,null,2));
+    if(results.some(r=>r.status==='failed')) process.exitCode=1;
+  }
+} finally { for(const client of clients)client.close();server.close(); }

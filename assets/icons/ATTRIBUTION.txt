@@ -1,0 +1,17 @@
+Solar Icon artwork by 480 Design / Damir Tuarshe.
+Original collection: https://github.com/480-Design/Solar-Icon-Set
+Project website and published licensing statement: https://solar-icons.dev/
+Artwork license: Creative Commons Attribution 4.0 International (CC BY 4.0).
+License: https://creativecommons.org/licenses/by/4.0/
+Legal code: https://creativecommons.org/licenses/by/4.0/legalcode
+
+microThings uses selected Solar artwork; exported SVGs may have been resized,
+recolored, renamed, combined or adapted for the application. These modifications
+are by the microThings project. No endorsement by 480 Design is implied.
+Retain this attribution and license reference in source and binary distributions.
+
+Project-specific brand compositions are described separately in PROVENANCE.md;
+this statement does not falsely identify every brand composition as an unchanged
+Solar icon. Their inclusion does not change the license of the original artwork.
+
+Current UI glyphs: Lucide 0.468.0 (ISC and Feather MIT), see lucide/LICENSE.txt and manifest.json. The historical Solar attribution above is retained for possible derived elements in unchanged project logos.

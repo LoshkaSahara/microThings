@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "micro-capture-window",
+  "description": "Разрешения окна редактора microRecord.",
+  "windows": [
+    "micro-capture"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close",
+    "core:window:allow-start-resize-dragging"
+  ]
+}

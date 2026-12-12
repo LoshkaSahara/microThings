@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru" data-app="micro-meet">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#EFF1F5" />
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="./src/styles/design-tokens.css" />
+  <link rel="stylesheet" href="./src/styles/micromeet-recorder.css" />
+  <title>microMeet — запись</title>
+  <link rel="stylesheet" href="./src/styles/ui-components.css" />
+</head>
+<body class="mm-rw-page">
+  <main id="micro-meet-recorder" class="mm-rw" data-state="recording">
+    <div class="mm-rw-header" id="mm-rw-header" data-tauri-drag-region title="Перетащи, чтобы переместить виджет">
+      <span class="mm-rw-grip" aria-hidden="true" data-tauri-drag-region>
+        <span data-ui-icon="grip" aria-hidden="true"></span>
+      </span>
+      <div class="mm-rw-title-line" data-tauri-drag-region>
+        <i class="mm-rw-indicator" aria-hidden="true" data-tauri-drag-region></i>
+        <strong class="mm-rw-title" id="mm-rw-state" data-tauri-drag-region>Идёт запись</strong>
+      </div>
+      <strong class="mm-rw-timer" id="mm-rw-timer" data-tauri-drag-region>00:00</strong>
+      <div class="mm-rw-sources-inline" aria-label="Источники звука">
+        <button class="mm-rw-source-mini is-active" type="button" title="Микрофон включён" aria-label="Микрофон включён" aria-pressed="true" data-track="me">
+          <span data-ui-icon="mic" aria-hidden="true"></span>
+        </button>
+        <button class="mm-rw-source-mini is-active" type="button" title="Системный звук включён" aria-label="Системный звук включён" aria-pressed="true" data-track="them">
+          <span data-ui-icon="speaker" aria-hidden="true"></span>
+        </button>
+      </div>
+      <span class="mm-rw-spacer" data-tauri-drag-region></span>
+      <button class="mm-rw-window-btn" id="mm-rw-restore" type="button" title="Открыть microMeet (запись продолжится)" aria-label="Открыть microMeet">
+        <span data-ui-icon="restore" aria-hidden="true"></span>
+      </button>
+      <button class="mm-rw-btn mm-rw-pause" id="mm-rw-pause" type="button" title="Пауза" aria-label="Пауза">
+        <span data-ui-icon="pause" aria-hidden="true"></span>
+      </button>
+      <button class="mm-rw-btn mm-rw-stop" id="mm-rw-stop" type="button" title="Остановить запись" aria-label="Остановить запись">
+        <span data-ui-icon="stop" aria-hidden="true"></span>
+      </button>
+    </div>
+  </main>
+  <script type="module" src="/src/micromeet-recorder.js"></script>
+  <script type="module" src="./src/ui-init.js"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru" data-app="micro-capture">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="transparent" />
+  <link rel="icon" data-theme-icons data-light="./brand/micro_capture_cam_recorder_play_latte.svg" data-dark="./brand/micro_capture_cam_recorder_play_mocha.svg" href="./brand/micro_capture_cam_recorder_play_latte.svg" type="image/svg+xml" />
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="./src/styles/design-tokens.css" />
+  <link rel="stylesheet" href="./src/styles/capture-overlay.css" />
+  <title>Выделение области — microRecord</title>
+  <link rel="stylesheet" href="./src/styles/ui-components.css" />
+</head>
+<body>
+  <main id="selection-layer" class="selection-layer" aria-label="Выделение области записи">
+    <div id="screen-shade" class="screen-shade"></div>
+    <section id="selection-hud" class="selection-hud" aria-live="polite" hidden>
+      <div class="hud-brand"><span class="hud-brand-icon" aria-hidden="true"><img class="brand-logo brand-logo-latte" src="./brand/micro_capture_cam_recorder_play_latte.svg" alt=""/><img class="brand-logo brand-logo-mocha" src="./brand/micro_capture_cam_recorder_play_mocha.svg" alt=""/></span><strong>microRecord</strong><span class="hud-step">НОВАЯ ЗАПИСЬ</span></div>
+      <h1>Выдели область для записи</h1>
+      <p>Зажми левую кнопку мыши и протяни курсор по нужной области экрана</p>
+      <div class="audio-options" aria-label="Источники звука записи">
+        <span class="audio-options-title">Звук в записи</span>
+        <label class="audio-switch">
+          <input id="system-audio-toggle" type="checkbox" checked />
+          <span class="audio-switch-track" aria-hidden="true"></span>
+          <span class="audio-switch-label">Системный звук</span>
+        </label>
+        <label class="audio-switch">
+          <input id="microphone-audio-toggle" type="checkbox" />
+          <span class="audio-switch-track" aria-hidden="true"></span>
+          <span class="audio-switch-label">Микрофон</span>
+        </label>
+      </div>
+      <div class="hud-bottom">
+        <span class="shortcut"><kbd>Esc</kbd> отмена</span>
+        <button id="cancel-selection" class="cancel-button" type="button">Отмена</button>
+      </div>
+    </section>
+    <div id="selection-box" class="selection-box" hidden>
+      <span id="selection-size" class="selection-size">0 × 0</span>
+      <span class="selection-corner corner-top-left" aria-hidden="true"></span>
+      <span class="selection-corner corner-top-right" aria-hidden="true"></span>
+      <span class="selection-corner corner-bottom-left" aria-hidden="true"></span>
+      <span class="selection-corner corner-bottom-right" aria-hidden="true"></span>
+    </div>
+    <div id="selection-error" class="selection-error" role="alert" hidden></div>
+  </main>
+  <script type="module" src="./src/capture-overlay.js"></script>
+</body>
+</html>

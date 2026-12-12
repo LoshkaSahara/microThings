@@ -1,0 +1,66 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "microThings",
+  "version": "1.0.0",
+  "identifier": "com.utilityhub.desktop",
+  "build": {
+    "beforeDevCommand": "npm run prepare:ffmpeg:dev && npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run prepare:ffmpeg && npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "microThings",
+        "url": "index.html",
+        "width": 1400,
+        "height": 790,
+        "minWidth": 1200,
+        "minHeight": 650,
+        "resizable": true,
+        "center": true,
+        "visible": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: asset: http://asset.localhost; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost http://asset.localhost asset: http://microsnap-frame.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
+      "devCsp": "default-src 'self'; img-src 'self' data: asset: http://asset.localhost; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost http://asset.localhost asset: http://microsnap-frame.localhost http://127.0.0.1:1420 ws://127.0.0.1:1420; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/recordings/**",
+          "$APPDATA/micromeet/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "linux": {
+      "deb": {
+        "depends": [
+          "libpulse0",
+          "pulseaudio-utils",
+          "libglib2.0-bin",
+          "libxdo3",
+          "libxkbcommon0"
+        ]
+      }
+    },
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "resources": [
+      "bin/",
+      "../LICENSE",
+      "../THIRD-PARTY-NOTICES.md",
+      "../THIRD-PARTY-LICENSES.txt",
+      "../assets/icons/ATTRIBUTION.txt",
+      "../assets/icons/PROVENANCE.md"
+    ]
+  }
+}

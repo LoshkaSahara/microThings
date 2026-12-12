@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+
+<html data-app="micro-snap" lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="transparent" name="theme-color"/>
+<link href="./brand/micro_screenshot_frame_snap_classic_latte.svg" rel="icon" type="image/svg+xml"/>
+<script src="/theme-init.js"></script>
+<link href="./src/styles/design-tokens.css" rel="stylesheet"/>
+<link href="./microcapture.css" rel="stylesheet"/>
+<link href="./src/styles/microrecord-annotation-tokens.css" rel="stylesheet"/>
+<link href="./src/styles/micro-snap.css" rel="stylesheet"/>
+<title>microSnap</title>
+  <link rel="stylesheet" href="./src/styles/ui-components.css" />
+</head>
+<body>
+<main aria-label="Захват скриншота microSnap" class="select-mode" id="snap-root" tabindex="-1">
+<header class="editor-header" hidden="" id="editor-header">
+<div class="editor-brand"><span aria-hidden="true" class="editor-mark">▣</span><strong>microSnap</strong><span class="editor-subtitle">Обработка снимка</span></div>
+<span class="editor-help"><kbd>Ctrl+Z</kbd> шаг назад <span>·</span> <kbd>Enter</kbd> скопировать <span>·</span> <kbd>Esc</kbd> отмена</span>
+</header>
+<section class="visual-layer" id="visual-layer">
+<canvas aria-label="Снимок экрана" id="source-image" role="img"></canvas>
+<div class="screen-shade" id="screen-shade"></div>
+<div id="screen-crop-preview" hidden aria-hidden="true"></div>
+<div class="selection-region" hidden="" id="selection-region">
+<canvas aria-hidden="true" id="selection-reveal"></canvas>
+<canvas aria-label="Слой аннотаций" id="annotation-canvas"></canvas>
+<canvas aria-hidden="true" id="selection-overlay"></canvas>
+<div aria-hidden="true" class="selection-outline"><span class="selection-size" id="selection-size"></span></div>
+<span aria-hidden="true" class="region-resize-handle" data-region-resize="nw"></span>
+<span aria-hidden="true" class="region-resize-handle" data-region-resize="n"></span>
+<span aria-hidden="true" class="region-resize-handle" data-region-resize="ne"></span>
+<span aria-hidden="true" class="region-resize-handle" data-region-resize="e"></span>
+<span aria-hidden="true" class="region-resize-handle" data-region-resize="se"></span>
+<span aria-hidden="true" class="region-resize-handle" data-region-resize="s"></span>
+<span aria-hidden="true" class="region-resize-handle" data-region-resize="sw"></span>
+<span aria-hidden="true" class="region-resize-handle" data-region-resize="w"></span>
+
+</div>
+</section>
+<aside aria-label="Панель инструментов" class="snap-ui snap-toolbar" hidden="" id="elements-panel">
+<div aria-label="Инструменты аннотации" class="snap-toolbar-surface" role="toolbar">
+<div class="snap-tool-grid">
+<button aria-keyshortcuts="1" aria-label="Выбор" class="snap-tool-button" data-tool="select" title="Выбор (1)" type="button"><span class="tool-icon" data-mc-icon="cursor"></span><kbd class="shortcut-badge snap-shortcut">1</kbd></button>
+<button aria-keyshortcuts="2" aria-label="Текст" class="snap-tool-button" data-tool="text" title="Текст (2)" type="button"><span class="tool-icon" data-mc-icon="text"></span><kbd class="shortcut-badge snap-shortcut">2</kbd></button>
+<button aria-keyshortcuts="3" aria-label="Стрелка" class="snap-tool-button" data-tool="arrow" title="Стрелка (3)" type="button"><span class="tool-icon" data-mc-icon="arrowUpRight"></span><kbd class="shortcut-badge snap-shortcut">3</kbd></button>
+<button aria-keyshortcuts="4" aria-label="Фигура" class="snap-tool-button" data-tool="shape" title="Фигура (4)" type="button"><span class="tool-icon" data-mc-icon="figure"></span><kbd class="shortcut-badge snap-shortcut">4</kbd></button>
+<button aria-keyshortcuts="5" aria-label="Размытие" class="snap-tool-button" data-tool="blur" title="Размытие (5)" type="button"><span class="tool-icon" data-mc-icon="blur"></span><kbd class="shortcut-badge snap-shortcut">5</kbd></button>
+<button aria-keyshortcuts="6" aria-label="Маркер" class="snap-tool-button" data-tool="highlight" title="Маркер (6)" type="button"><span class="tool-icon" data-mc-icon="marker"></span><kbd class="shortcut-badge snap-shortcut">6</kbd></button>
+<button aria-keyshortcuts="7" aria-label="Шаг" class="snap-tool-button" data-tool="step" title="Шаг (7)" type="button"><span class="tool-icon" data-mc-icon="chatRound"></span><kbd class="shortcut-badge snap-shortcut">7</kbd></button>
+<button aria-keyshortcuts="8" aria-label="Картинка из буфера обмена" class="snap-tool-button" data-tool="image" title="Картинка из буфера (8)" type="button"><span class="tool-icon" data-mc-icon="gallery"></span><kbd class="shortcut-badge snap-shortcut">8</kbd></button>
+<button aria-keyshortcuts="9" aria-label="Курсор" class="snap-tool-button" data-tool="cursor" title="Курсор (9)" type="button"><span class="tool-icon" data-mc-icon="cursorSquare"></span><kbd class="shortcut-badge snap-shortcut">9</kbd></button>
+<button aria-keyshortcuts="0" aria-label="Картинка с экрана" class="snap-tool-button" data-tool="screen-image" title="Картинка с экрана (0)" type="button"><span class="tool-icon" data-mc-icon="cropScreen"></span><kbd class="shortcut-badge snap-shortcut">0</kbd></button>
+</div>
+</div>
+</aside>
+<aside aria-label="Свойства элемента" class="snap-ui snap-property-popover" hidden="" id="property-panel">
+<div class="props-strip" id="props-strip">
+<label class="control-compat-hidden" id="annotation-text-field">Текст
+<textarea id="annotation-text" maxlength="2000" placeholder="Введите текст. Enter — новая строка." rows="3"></textarea>
+</label>
+<input aria-hidden="true" class="control-compat-hidden" id="annotation-border-enabled" tabindex="-1" type="checkbox"/>
+<input aria-hidden="true" class="control-compat-hidden" id="annotation-fill-enabled" tabindex="-1" type="checkbox"/>
+<output aria-hidden="true" class="control-compat-hidden" id="annotation-color-value">#8839EF</output>
+<output aria-hidden="true" class="control-compat-hidden" id="annotation-fill-color-value">#E9D5FF</output>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-border-style" tabindex="-1"><option value="solid">Сплошная</option><option value="dashed">Пунктирная</option><option value="dotted">Точечная</option><option value="double">Двойная</option></select>
+<div class="pgroup" hidden="" id="annotation-text-content">
+<span class="pgroup-label" id="annotation-color-label">Цвет</span>
+<div class="prow">
+<label class="pcolor" title="Цвет элемента"><input id="annotation-color" type="color" value="#8839EF"/></label>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-font-group">
+<span class="pgroup-label">Шрифт</span>
+<div class="inspector-select" data-inspector-select="">
+<button aria-controls="annotation-font-family-options" aria-expanded="false" aria-haspopup="listbox" class="inspector-select-trigger psel" id="annotation-font-family-trigger" type="button"><span class="inspector-select-value">Arial</span><span aria-hidden="true" class="inspector-select-chevron" data-mc-icon="chevronDown"></span></button>
+<div aria-label="Шрифт" class="inspector-select-menu" hidden="" id="annotation-font-family-options" role="listbox">
+<button aria-selected="true" class="inspector-select-option is-selected" data-inspector-option="" data-value="Arial, sans-serif" role="option" style="font-family: Arial, sans-serif;" type="button">Arial</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Inter, sans-serif" role="option" style="font-family: Inter, sans-serif;" type="button">Inter</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Segoe UI, sans-serif" role="option" style="font-family: 'Segoe UI', sans-serif;" type="button">Segoe UI</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Tahoma, sans-serif" role="option" style="font-family: Tahoma, sans-serif;" type="button">Tahoma</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Verdana, sans-serif" role="option" style="font-family: Verdana, sans-serif;" type="button">Verdana</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Georgia, serif" role="option" style="font-family: Georgia, serif;" type="button">Georgia</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="'Times New Roman', serif" role="option" style="font-family: 'Times New Roman', serif;" type="button">Times New Roman</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="Consolas, monospace" role="option" style="font-family: Consolas, monospace;" type="button">Consolas</button>
+</div>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-font-family" tabindex="-1">
+<option value="Arial, sans-serif">Arial</option><option value="Inter, sans-serif">Inter</option><option value="Segoe UI, sans-serif">Segoe UI</option><option value="Tahoma, sans-serif">Tahoma</option><option value="Verdana, sans-serif">Verdana</option><option value="Georgia, serif">Georgia</option><option value="'Times New Roman', serif">Times New Roman</option><option value="Consolas, monospace">Consolas</option>
+</select>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-size-group">
+<span class="pgroup-label">Размер</span>
+<div class="pnum">
+<input id="annotation-size" max="160" min="8" step="1" type="number" value="30"/>
+<span class="stepper">
+<button aria-label="Увеличить размер" data-size-step="1" title="Больше" type="button"><span aria-hidden="true" data-mc-icon="arrowUp"></span></button>
+<button aria-label="Уменьшить размер" data-size-step="-1" title="Меньше" type="button"><span aria-hidden="true" data-mc-icon="arrowDown"></span></button>
+</span>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-style-group">
+<span class="pgroup-label">Стиль</span>
+<div class="prow">
+<button aria-pressed="true" class="pc" id="annotation-bold" title="Полужирный" type="button" aria-label="Полужирный"><span aria-hidden="true" data-mc-icon="bold"></span></button>
+<button aria-pressed="false" class="pc" id="annotation-italic" title="Курсив" type="button" aria-label="Курсив"><span aria-hidden="true" data-mc-icon="italic"></span></button>
+<button aria-pressed="false" class="pc" id="annotation-underline" title="Подчёркивание" type="button" aria-label="Подчёркивание"><span aria-hidden="true" data-mc-icon="underline"></span></button>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-align-group">
+<span class="pgroup-label">Выравнивание</span>
+<div class="pseg">
+<button aria-label="По левому краю" data-text-align="left" title="По левому краю" type="button"><span data-mc-icon="arrowLeft"></span></button>
+<button aria-label="По центру" data-text-align="center" title="По центру" type="button"><span data-mc-icon="arrowHorizontalCenter"></span></button>
+<button aria-label="По правому краю" data-text-align="right" title="По правому краю" type="button"><span data-mc-icon="arrowRight"></span></button>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-border-group">
+<span class="pgroup-label" id="annotation-outline-heading">Обводка</span>
+<div class="prow">
+<button aria-pressed="false" class="pstroke" id="annotation-border-toggle" title="Без обводки (прозрачно) — клик переключает" type="button" aria-label="Без обводки (прозрачно) — клик переключает"><i aria-hidden="true"></i></button>
+<label class="pcolor" title="Цвет обводки"><input id="annotation-border-color" type="color" value="#e5484d"/></label>
+<div class="pnum">
+<input id="annotation-border-width" max="16" min="0.5" step="0.5" type="number" value="2"/>
+<span class="stepper">
+<button aria-label="Увеличить толщину" data-width-step="1" title="Толще" type="button"><span aria-hidden="true" data-mc-icon="arrowUp"></span></button>
+<button aria-label="Уменьшить толщину" data-width-step="-1" title="Тоньше" type="button"><span aria-hidden="true" data-mc-icon="arrowDown"></span></button>
+</span>
+</div>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-border-style-row">
+<span class="pgroup-label">Линия</span>
+<div class="pseg">
+<button aria-label="Сплошная" data-border-style="solid" title="Сплошная" type="button">—</button>
+<button aria-label="Пунктирная" data-border-style="dashed" title="Пунктирная" type="button">╌</button>
+<button aria-label="Точечная" data-border-style="dotted" title="Точечная" type="button">···</button>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-arrow-ends">
+<span class="pgroup-label">Концы</span>
+<div class="prow">
+<div class="inspector-select" data-inspector-select="">
+<button aria-controls="annotation-arrow-start-cap-options" aria-expanded="false" aria-haspopup="listbox" class="inspector-select-trigger psel" id="annotation-arrow-start-cap-trigger" title="Начало линии" type="button" aria-label="Начало линии"><span class="inspector-select-value"><span aria-hidden="true" data-mc-icon="capNone"></span></span><span aria-hidden="true" class="inspector-select-chevron" data-mc-icon="chevronDown"></span></button>
+<div aria-label="Начало линии" class="inspector-select-menu" hidden="" id="annotation-arrow-start-cap-options" role="listbox">
+<button aria-selected="true" class="inspector-select-option is-selected" data-inspector-option="" data-value="none" role="option" title="Без наконечника" type="button" aria-label="Без наконечника"><span aria-hidden="true" data-mc-icon="capNone"></span></button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="dot" role="option" title="Точка" type="button" aria-label="Точка"><span aria-hidden="true" data-mc-icon="capDotLeft"></span></button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="arrow" role="option" title="Стрелка" type="button" aria-label="Стрелка"><span aria-hidden="true" data-mc-icon="capArrowLeft"></span></button>
+</div>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-arrow-start-cap" tabindex="-1"><option value="none">Без наконечника</option><option value="dot">Точка</option><option value="arrow">Стрелка</option></select>
+</div>
+<div class="inspector-select" data-inspector-select="">
+<button aria-controls="annotation-arrow-end-cap-options" aria-expanded="false" aria-haspopup="listbox" class="inspector-select-trigger psel" id="annotation-arrow-end-cap-trigger" title="Конец линии" type="button" aria-label="Конец линии"><span class="inspector-select-value"><span aria-hidden="true" data-mc-icon="capArrow"></span></span><span aria-hidden="true" class="inspector-select-chevron" data-mc-icon="chevronDown"></span></button>
+<div aria-label="Конец линии" class="inspector-select-menu" hidden="" id="annotation-arrow-end-cap-options" role="listbox">
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="none" role="option" title="Без наконечника" type="button" aria-label="Без наконечника"><span aria-hidden="true" data-mc-icon="capNone"></span></button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="dot" role="option" title="Точка" type="button" aria-label="Точка"><span aria-hidden="true" data-mc-icon="capDot"></span></button>
+<button aria-selected="true" class="inspector-select-option is-selected" data-inspector-option="" data-value="arrow" role="option" title="Стрелка" type="button" aria-label="Стрелка"><span aria-hidden="true" data-mc-icon="capArrow"></span></button>
+</div>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-arrow-end-cap" tabindex="-1"><option value="none">Без наконечника</option><option value="dot">Точка</option><option selected="" value="arrow">Стрелка</option></select>
+</div>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-shape-type-control">
+<span class="pgroup-label">Тип</span>
+<div class="inspector-select" data-inspector-select="">
+<button aria-controls="annotation-shape-type-options" aria-expanded="false" aria-haspopup="listbox" class="inspector-select-trigger psel" id="annotation-shape-type-trigger" type="button"><span class="inspector-select-value">Прямоугольник</span><span aria-hidden="true" class="inspector-select-chevron" data-mc-icon="chevronDown"></span></button>
+<div aria-label="Тип фигуры" class="inspector-select-menu" hidden="" id="annotation-shape-type-options" role="listbox">
+<button aria-selected="true" class="inspector-select-option is-selected" data-inspector-option="" data-value="rectangle" role="option" type="button">Прямоугольник</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="ellipse" role="option" type="button">Эллипс</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="circle" role="option" type="button">Круг</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="triangle" role="option" type="button">Треугольник</button>
+<button aria-selected="false" class="inspector-select-option" data-inspector-option="" data-value="diamond" role="option" type="button">Ромб</button>
+</div>
+<select aria-hidden="true" class="control-compat-hidden" id="annotation-shape-type" tabindex="-1"><option value="rectangle">Прямоугольник</option><option value="ellipse">Эллипс</option><option value="circle">Круг</option><option value="triangle">Треугольник</option><option value="diamond">Ромб</option></select>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-step-number-group">
+<span class="pgroup-label">Номер</span>
+<div class="pnum">
+<input id="annotation-step-number" max="999" min="1" step="1" type="number" value="1"/>
+<span class="stepper">
+<button aria-label="Увеличить номер" data-step-number-step="1" title="Больше" type="button"><span aria-hidden="true" data-mc-icon="arrowUp"></span></button>
+<button aria-label="Уменьшить номер" data-step-number-step="-1" title="Меньше" type="button"><span aria-hidden="true" data-mc-icon="arrowDown"></span></button>
+</span>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-cursor-style-group">
+<span class="pgroup-label">Стиль</span>
+<div class="pseg">
+<button aria-label="Обычный курсор" data-cursor-style="default" title="Обычный" type="button">Обычный</button>
+<button aria-label="Курсор-рука (клик)" data-cursor-style="click" title="Клик (рука)" type="button">Клик</button>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-cursor-size-group">
+<span class="pgroup-label">Размер</span>
+<div class="pslider">
+<input id="annotation-cursor-size" max="400" min="25" step="5" type="range" value="100"/>
+<output id="annotation-cursor-size-value">100%</output>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-fill-style">
+<span class="pgroup-label" id="annotation-fill-heading">Заливка</span>
+<div class="prow">
+<div class="ppat" title="Клик по чипу — включить заливку с паттерном, повторный клик — выключить">
+<button aria-label="Сплошная" data-fill-style="solid" title="Сплошная" type="button"><i></i></button>
+<button aria-label="Штриховка" data-fill-style="hachure" title="Штриховка" type="button"><i></i></button>
+<button aria-label="Крестиком" data-fill-style="cross-hatch" title="Крестиком" type="button"><i></i></button>
+</div>
+<label class="pcolor" id="annotation-fill-picker" title="Цвет заливки"><input id="annotation-fill-color" type="color" value="#E9D5FF"/></label>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-fill-opacity-group">
+<span class="pgroup-label">Прозр. фона</span>
+<div class="pslider">
+<input aria-label="Прозрачность фона" id="annotation-fill-opacity" max="100" min="0" step="1" type="range" value="55"/>
+<output id="annotation-fill-opacity-value">55%</output>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-radius-group">
+<span class="pgroup-label">Скругление</span>
+<div class="pnum">
+<input id="annotation-radius" max="100" min="0" step="1" type="number" value="0"/>
+<span class="stepper">
+<button aria-label="Увеличить скругление" data-radius-step="1" title="Больше" type="button"><span aria-hidden="true" data-mc-icon="arrowUp"></span></button>
+<button aria-label="Уменьшить скругление" data-radius-step="-1" title="Меньше" type="button"><span aria-hidden="true" data-mc-icon="arrowDown"></span></button>
+</span>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-blur-style">
+<span class="pgroup-label">Интенсивность</span>
+<div class="pslider">
+<input aria-label="Интенсивность" id="annotation-blur-amount" max="32" min="2" step="1" type="range" value="12"/>
+<output id="annotation-blur-amount-value">12</output>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-blur-shape-group">
+<span class="pgroup-label">Форма</span>
+<div class="pseg">
+<button aria-label="Прямоугольник" data-blur-shape="rectangle" title="Прямоугольник" type="button">▭</button>
+<button aria-label="Эллипс" data-blur-shape="ellipse" title="Эллипс" type="button">◯</button>
+</div>
+</div>
+<div class="pgroup" hidden="" id="annotation-blur-type-group">
+<span class="pgroup-label">Тип</span>
+<div class="pseg">
+<button data-blur-type="blur" type="button">Размытие</button>
+<button data-blur-type="pixelate" type="button">Пиксели</button>
+</div>
+</div>
+<div class="pgroup" id="annotation-opacity-style">
+<span class="pgroup-label">Прозрачность</span>
+<div class="pslider">
+<input id="annotation-opacity" max="100" min="10" step="5" type="range" value="100"/>
+<output id="annotation-opacity-value">100%</output>
+</div>
+</div>
+<button aria-label="Удалить элемент" class="pdel" id="property-delete" title="Удалить элемент" type="button"><span aria-hidden="true" data-mc-icon="trash"></span></button>
+</div>
+</aside>
+<div class="selection-hint" id="selection-hint"><span class="hint-dot"></span>Выдели область экрана <kbd>Esc</kbd> отмена</div>
+<div class="text-entry-wrap" hidden="" id="text-entry-wrap"><input aria-label="Текст аннотации" id="text-entry" maxlength="240" placeholder="Введите текст и нажмите Enter" type="text"/></div>
+<div class="snap-error" hidden="" id="snap-error" role="alert"></div>
+</main>
+<script src="./src/micro-snap.js" type="module"></script>
+  <script type="module" src="./src/ui-init.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" role="img" aria-label="Microthings — Mosaic M (Catppuccin Latte)">
+  <title>Microthings — Mosaic M · Catppuccin Latte</title>
+  <rect x="2" y="2" width="124" height="124" rx="35" fill="#FFFFFF"/>
+  <rect x="2.75" y="2.75" width="122.5" height="122.5" rx="34.5" fill="none" stroke="#E6D8FB" stroke-width="1.5"/>
+  <defs>
+    <style>
+      .brand-fill { fill: #8839EF; }
+      .brand-stroke { fill: none; stroke: #8839EF; stroke-linecap: round; stroke-linejoin: round; }
+      .second-fill { fill: #EA76CB; }
+      .cutout { fill: #FFFFFF; }
+    </style>
+  </defs>
+  <path d="M30 92V39C30 33 37 30 42 34L64 53 86 34C91 30 98 33 98 39V92H81V62L64 77 47 62V92H30Z" class="brand-fill"/>
+  <path d="M64 52 69 63 80 68 69 73 64 84 59 73 48 68 59 63Z" class="cutout"/>
+</svg>

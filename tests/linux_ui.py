@@ -1,0 +1,396 @@
+"""Display-state journeys for native Debian WebKitGTK; never modifies app code."""
+import base64
+import html
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import time
+
+ELEMENT = 'element-6066-11e4-a52e-4f735466cecf'
+AUDIT = Path(__file__).with_name('linux-ui-audit.js').read_text(encoding='utf-8')
+INVENTORY = json.loads((Path(__file__).resolve().parent.parent / 'scripts/ci/linux-ui-coverage.json').read_text(encoding='utf-8'))
+
+
+class NativeUI:
+    def __init__(self, command, execute, select_window, results, output=None, desktop=True):
+        self.command = command
+        self.execute = execute
+        self.window = select_window
+        self.results = results
+        self.output = output or Path('test-results/linux-ui')
+        self.output.mkdir(parents=True, exist_ok=True)
+        self.desktop = desktop
+        self.current = ''
+        self.scrollshots = {}
+
+    def until(self, fn, timeout=10):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if fn():
+                return
+            time.sleep(.1)
+        raise AssertionError('UI readiness timed out')
+
+    def settle(self):
+        self.until(lambda: self.execute("return [...document.getAnimations()].every(a => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity) && [...document.images].every(i => i.complete)"))
+
+    def monitor(self):
+        self.execute("""if (!window.__ciErrors) {
+          window.__ciErrors=[];
+          addEventListener('error', e => window.__ciErrors.push(String(e.message || 'resource load error')), true);
+          addEventListener('unhandledrejection', e => window.__ciErrors.push(String(e.reason)));
+        }""")
+
+    def click(self, selector):
+        self.execute("const e=document.querySelector(arguments[0]); if(!e) throw Error('missing '+arguments[0]); e.scrollIntoView({block:'center',inline:'nearest'});", [selector])
+        element = self.command('POST', '/element', {'using': 'css selector', 'value': selector})[ELEMENT]
+        self.command('POST', f'/element/{element}/click', {})
+        self.settle()
+
+    def fill(self, selector, text):
+        self.click(selector)
+        element = self.command('POST', '/element', {'using': 'css selector', 'value': selector})[ELEMENT]
+        self.command('POST', f'/element/{element}/clear', {})
+        self.command('POST', f'/element/{element}/value', {'text': text})
+        self.settle()
+
+    def audit(self, required):
+        value = self.execute(AUDIT + '\nreturn auditUI(arguments[0]);', [required])
+        (self.output / f'{self.current}-audit.json').write_text(json.dumps(value, indent=2), encoding='utf-8')
+        assert not value['issues'], '; '.join(value['issues'])
+
+    def capture(self):
+        errors = []
+        try:
+            self.capture_webview()
+        except Exception as error:
+            errors.append(str(error))
+        if self.desktop:
+            # Desktop evidence must survive invalid/blank WebView captures too.
+            try:
+                subprocess.run(['scrot', '--overwrite', str(self.output / f'{self.current}-desktop.png')],
+                               check=True, timeout=15, capture_output=True)
+            except Exception as error:
+                errors.append(f'desktop: {error}')
+        if errors:
+            raise AssertionError('; '.join(errors))
+        if self.desktop:
+            self.capture_scroll_states()
+
+    def capture_webview(self):
+        deadline = time.monotonic() + 3
+        while True:
+            encoded = self.command('GET', '/screenshot')
+            png = base64.b64decode(encoded, validate=True)
+            assert png.startswith(b'\x89PNG\r\n\x1a\n'), 'Invalid PNG from WebDriver'
+            path = self.output / f'{self.current}.png'
+            path.write_bytes(png)
+            if not self.desktop:
+                return
+            from PIL import Image, ImageStat  # Debian test-only python3-pil.
+            with Image.open(path) as image:
+                visible = max(ImageStat.Stat(image.convert('RGB')).stddev) > 2
+            if visible:
+                return
+            # DOM readiness does not guarantee a WebKit compositor frame yet.
+            # Poll only valid flat frames, never assertions or driver failures.
+            assert time.monotonic() < deadline, 'Blank/flat WebView screenshot after 3s readiness wait'
+            time.sleep(.1)
+
+    def capture_scroll_states(self):
+        scrollers = self.execute("""return [...new Set([document.scrollingElement,...document.querySelectorAll('body *')])]
+          .filter(e=>e && e.clientHeight>120 && e.scrollHeight>e.clientHeight+8 &&
+            e.getBoundingClientRect().width>0 && (e===document.scrollingElement || /auto|scroll/.test(getComputedStyle(e).overflowY)))
+          .map((e,i)=>{e.setAttribute('data-ci-scroll',String(i));return {id:String(i),top:e.scrollTop,max:e.scrollHeight-e.clientHeight}});""")
+        # Top/middle/end are distinct display states; repeated transcript rows
+        # are not separate UI states. Keep evidence volume bounded.
+        for scroller in scrollers:
+            try:
+                for position, top in [('top', 0), ('middle', scroller['max'] / 2), ('bottom', scroller['max'])]:
+                    self.execute("document.querySelector('[data-ci-scroll=\"'+arguments[0]+'\"]').scrollTop=arguments[1]", [scroller['id'], top])
+                    self.settle()
+                    name = f'{self.current}-scroll-{scroller["id"]}-{position}'
+                    value = self.execute(AUDIT + '\nreturn auditUI([]);')
+                    (self.output / f'{name}-audit.json').write_text(json.dumps(value, indent=2), encoding='utf-8')
+                    png = base64.b64decode(self.command('GET', '/screenshot'), validate=True)
+                    assert png.startswith(b'\x89PNG\r\n\x1a\n'), 'Invalid scroll screenshot'
+                    (self.output / f'{name}.png').write_bytes(png)
+                    self.scrollshots.setdefault(self.current, []).append(name + '.png')
+                    assert not value['issues'], '; '.join(value['issues'])
+            finally:
+                self.execute("document.querySelector('[data-ci-scroll=\"'+arguments[0]+'\"]').scrollTop=arguments[1]", [scroller['id'], scroller['top']])
+
+    def case(self, name, run):
+        self.current = name
+        errors = []
+        try:
+            run()
+            self.settle()
+        except Exception as error:
+            errors.append(str(error))
+        try:
+            self.capture()
+        except Exception as error:
+            errors.append(f'screenshot: {error}')
+        result = {'name': f'UI {name}', 'status': 'failed' if errors else 'passed'}
+        if errors:
+            result['error'] = '; '.join(errors)
+        self.results.append(result)
+        print(f"{result['status'].upper()} {result['name']}: {result.get('error', '')}", flush=True)
+        self.finish()
+
+    def screen(self, name, required):
+        self.case(name, lambda: self.audit(required))
+
+    def finish(self):
+        checks = [r for r in self.results if r['name'].startswith('UI ')]
+        report = {**INVENTORY, 'checks': checks,
+                  'integrationChecks': [r for r in self.results if not r['name'].startswith('UI ')],
+                  'statusDefinition': 'Entrypoint inventory describes planned automation. Only checks with status=passed establish executed checks for this run.',
+                  'fontScale': os.environ.get('GDK_DPI_SCALE', '1')}
+        (self.output / 'coverage.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+        cards = []
+        for result in checks:
+            name = result['name'][3:]
+            escaped = html.escape(name)
+            cards.append(f'<section><h2>{html.escape(result["status"])}: {escaped}</h2>'
+                         f'<p>{html.escape(result.get("error", ""))}</p>'
+                         f'<a href="{escaped}.png"><img loading="lazy" src="{escaped}.png" alt="{escaped}"></a>'
+                         f'<p><a href="{escaped}-desktop.png">Desktop</a> · <a href="{escaped}-audit.json">Layout audit</a></p>'
+                         + ''.join(f'<a href="{html.escape(file)}">{html.escape(file)}</a><br>' for file in self.scrollshots.get(name, [])) + '</section>')
+        (self.output / 'index.html').write_text(
+            '<!doctype html><meta charset="utf-8"><title>Debian native UI evidence</title>'
+            '<style>body{font:16px system-ui;max-width:1400px;margin:32px auto;background:#eff1f5;color:#4c4f69} '
+            'section{padding:20px;margin:20px 0;background:white;border:1px solid #ccd0da}img{max-width:100%;height:auto}h2{font-size:18px}</style>'
+            '<h1>Debian native UI evidence</h1><p>Executed checks and screenshots. '
+            '<a href="coverage.json">Coverage and uncovered states</a>. '
+            'No claim of complete compositor, GPU or Wayland coverage.</p>' + ''.join(cards), encoding='utf-8')
+
+    def size(self, width, height):
+        self.command('POST', '/window/rect', {'x': 10, 'y': 10, 'width': width, 'height': height})
+        self.settle()
+
+    def theme(self, theme):
+        if self.execute('return location.pathname') not in ['/', '/index.html']:
+            value = self.command('POST', '/execute/async', {
+                'script': "const done=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke('open_main_settings',{section:'general'}).then(()=>done({ok:true}),e=>done({ok:false,error:String(e)}));",
+                'args': []})
+            assert value['ok'], value
+        self.window(['/', '/index.html'])
+        self.click('.nav-item[data-page="settings"]')
+        self.click('[data-settings-section="general"]')
+        if not self.execute("return document.querySelector('[data-group-id=general-appearance]').classList.contains('open')"):
+            self.click('[data-group-id="general-appearance"] .setting-group-head')
+        self.execute("const e=document.querySelector('[data-setting=themeMode]'); e.value=arguments[0]; e.dispatchEvent(new Event('change',{bubbles:true}));", [theme])
+        self.until(lambda: self.execute('return document.documentElement.dataset.theme') == theme)
+        self.settle()
+
+    def groups(self, prefix):
+        groups = self.execute("return [...document.querySelectorAll('.setting-group')].map(e=>e.dataset.groupId)")
+        for group in groups:
+            selector = f'[data-group-id="{group}"]'
+            if self.execute("return document.querySelector(arguments[0]).classList.contains('open')", [selector]):
+                self.click(selector + ' .setting-group-head')
+            assert self.execute("return document.querySelector(arguments[0]).getAttribute('aria-expanded')", [selector + ' .setting-group-head']) == 'false', f'{group} did not collapse'
+            self.screen(f'{prefix}-{group}-closed', [selector + ' .setting-group-head'])
+            self.click(selector + ' .setting-group-head')
+            assert self.execute("return document.querySelector(arguments[0]).getAttribute('aria-expanded')", [selector + ' .setting-group-head']) == 'true', f'{group} did not expand'
+            controls = self.execute("""document.querySelectorAll('[data-ci-control]').forEach(e=>e.removeAttribute('data-ci-control'));
+              return [...document.querySelector(arguments[0]).querySelectorAll('input:not([type=hidden]),select,textarea,button')]
+              .filter(e=>e.getClientRects().length && getComputedStyle(e).visibility!=='hidden')
+              .map((e,i)=>{e.setAttribute('data-ci-control',String(i));return '[data-ci-control="'+i+'"]'});""", [selector])
+            self.screen(f'{prefix}-{group}-open', [selector + ' .setting-group-head', *controls])
+
+    def dialogs(self, prefix):
+        for kind in ['openai', 'claude', 'openai-format']:
+            button = f'[data-action="add-provider"][data-provider-type="{kind}"]'
+            if not self.execute('return !!document.querySelector(arguments[0])', [button]):
+                continue  # Provider dialogs exist only on connection subtabs.
+            self.click(button)
+            self.until(lambda: self.execute('return !!document.querySelector("#provider-form")'))
+            self.screen(f'{prefix}-{kind}-empty', ['#provider-form', '#provider-display-name', '#provider-base-url', '#provider-test-status'])
+            self.fill('#provider-display-name', 'Synthetic provider — ' + 'Длинное имя ' * 3)
+            self.fill('#provider-model-id', 'synthetic-model-' + 'long-' * 15)
+            self.click('[data-action="add-provider-model"]')
+            self.screen(f'{prefix}-{kind}-model', ['.provider-model-row', '#provider-model-list'])
+            self.fill('#provider-model-search', 'no-such-synthetic-model')
+            self.screen(f'{prefix}-{kind}-no-match', ['.provider-model-empty'])
+            self.click('.modal-close[data-action="close-modal"]')
+            self.until(lambda: self.execute('return !document.querySelector(".modal-backdrop")'))
+            # Shared presentation must preserve closeModal's animationend contract.
+            # Unsaved drafts must also close via Cancel and Escape, then reopen.
+            self.click(button)
+            self.click('.modal-actions [data-action="close-modal"]')
+            self.until(lambda: self.execute('return !document.querySelector(".modal-backdrop")'))
+            self.click(button)
+            self.command('POST', '/actions', {'actions': [{'type': 'key', 'id': 'modal-keyboard', 'actions': [
+                {'type': 'keyDown', 'value': '\ue00c'}, {'type': 'keyUp', 'value': '\ue00c'}]}]})
+            self.until(lambda: self.execute('return !document.querySelector(".modal-backdrop")'))
+        if self.execute('return !!document.querySelector("[data-action=new-command]")'):
+            for action, suffix in [('[data-action="new-command"]', 'new'), ('[data-action="edit-command"]', 'edit')]:
+                self.click(action)
+                self.screen(f'{prefix}-command-{suffix}', ['#command-form', '#command-name', '#command-prompt', '#command-scope'])
+                self.fill('#command-name', 'Название ' * 6)
+                self.fill('#command-prompt', ('Длинная инструкция с Unicode и переносами.\n' * 60)[:2900])
+                self.screen(f'{prefix}-command-{suffix}-long', ['#command-form', '#command-prompt'])
+                self.click('.modal-close[data-action="close-modal"]')
+                self.until(lambda: self.execute('return !document.querySelector(".modal-backdrop")'))
+
+    def hub(self):
+        self.window(['/', '/index.html'])
+        self.monitor()
+        for theme in ['light', 'dark']:
+            self.theme(theme)
+            for width, height in [(1200, 650), (1400, 790), (1600, 1000)]:
+                prefix = f'hub-{theme}-{width}x{height}'
+                self.size(width, height)
+                for page in ['overview', 'shortcuts', 'settings']:
+                    self.click(f'.nav-item[data-page="{page}"]')
+                    self.screen(f'{prefix}-{page}', ['.sidebar', '#page-content h1', '.nav-item.active'])
+                sections = self.execute("return [...document.querySelectorAll('[data-settings-section]')].map(e=>e.dataset.settingsSection)")
+                assert len(sections) == 5, f'Unexpected settings sections: {sections}'
+                for section in sections:
+                    self.click(f'[data-settings-section="{section}"]')
+                    self.screen(f'{prefix}-{section}', ['.settings-menu', '.settings-body h2'])
+                    tabs = self.execute("return [...document.querySelectorAll('.chat-settings-tab')].map(e=>({attribute:[...e.attributes].find(a=>a.name.startsWith('data-')).name,value:[...e.attributes].find(a=>a.name.startsWith('data-')).value}))")
+                    assert len(tabs) >= INVENTORY['minimumSettingsTabs'][section], f'Missing settings tabs for {section}'
+                    if not tabs:
+                        self.groups(f'{prefix}-{section}')
+                    for tab in tabs:
+                        self.click(f'[{tab["attribute"]}="{tab["value"]}"]')
+                        state = f'{prefix}-{section}-{tab["value"]}'
+                        self.screen(state, [f'.chat-settings-tab.active[{tab["attribute"]}="{tab["value"]}"]', '.chat-settings-content'])
+                        self.groups(state)
+                        self.dialogs(state)
+
+    def chat(self):
+        for theme in ['light', 'dark']:
+            self.theme(theme)
+            self.window(['/chat.html'])
+            self.monitor()
+            self.until(lambda: self.execute('return document.documentElement.dataset.theme') == theme)
+            for width, height in [(620, 380), (720, 560), (900, 900)]:
+                self.size(width, height)
+                prefix = f'chat-{theme}-{width}x{height}'
+                self.screen(prefix + '-empty', ['#quick-chat', '#chat-no-model', '#add-first-model', '#user-message', '#send-message', '#chat-settings'])
+                self.fill('#user-message', ('Синтетический вопрос, Unicode, длинная строка. ' * 25) + '\nВторая строка')
+                self.screen(prefix + '-long-draft', ['#user-message', '#send-message'])
+                self.click('#command-menu-button')
+                self.screen(prefix + '-commands', ['#command-menu', '#command-menu [data-command-id]'])
+                self.click('#command-menu [data-command-id]:not([data-command-id=""])')
+                self.screen(prefix + '-command-prompt', ['#command-prompt-dialog[open]', '#command-prompt-edit'])
+                self.fill('#command-prompt-edit', 'Синтетический тестовый промпт')
+                self.click('#command-prompt-form button[type="submit"]')
+                self.screen(prefix + '-selected-command', ['#active-command-row', '#clear-command-selection', '#edit-active-command'])
+                self.click('#clear-command-selection')
+                self.fill('#user-message', '')
+
+    def record(self, invoke):
+        for theme in ['light', 'dark']:
+            self.theme(theme)
+            invoke('open_micro_capture')
+            self.window(['/microcapture.html'])
+            self.monitor()
+            self.screen(f'record-{theme}-empty', ['#capture-app', '#video-frame', '#preview-meta', '#preview-expand-toggle'])
+
+    def meetings(self):
+        for theme in ['light', 'dark']:
+            self.theme(theme)
+            self.window(['/micromeet.html'])
+            self.monitor()
+            self.until(lambda: self.execute('return document.documentElement.dataset.theme') == theme)
+            self.screen(f'meet-{theme}-empty', ['#mm-record-btn', '#mm-search', '.mm-list-empty', '#mm-view-col'])
+            self.fill('#mm-search', 'synthetic-no-results')
+            self.until(lambda: self.execute("return document.querySelector('.mm-list-empty')?.textContent.includes('Ничего')"))
+            self.screen(f'meet-{theme}-search-empty', ['#mm-search', '.mm-list-empty'])
+            self.fill('#mm-search', '')
+            self.click('#mm-model-toggle')
+            self.screen(f'meet-{theme}-models', ['#mm-model-pop'])
+            self.click('#mm-model-toggle')
+
+    def recorder(self, theme, state, phase=None):
+        self.window(['/micromeet-recorder.html'])
+        self.monitor()
+        self.until(lambda: self.execute("return document.querySelector('#micro-meet-recorder')?.dataset.state") == state)
+        name = f'recorder-{theme}-{phase or state}'
+        self.screen(name, ['#micro-meet-recorder', '#mm-rw-timer', '#mm-rw-pause', '#mm-rw-stop'])
+        if self.desktop:
+            self.case(name + '-transparent-corners', lambda: self.transparent_corners(name))
+
+    def transparent_corners(self, screenshot):
+        from PIL import Image
+        rect = self.command('GET', '/window/rect')
+        x, y = int(rect['x']), int(rect['y'])
+        width, height = int(rect['width']), int(rect['height'])
+        with Image.open(self.output / f'{screenshot}-desktop.png') as image:
+            rgb = image.convert('RGB')
+            points = [(x + dx, y + dy) for dx in [1, width - 2] for dy in [1, height - 2]]
+            center = rgb.getpixel((x + width // 2, y + height // 2))
+            assert max(abs(value - expected) for value, expected in zip(center, (137, 180, 250))) >= 35, 'Recorder is absent at its reported geometry'
+            for point in points:
+                assert 0 <= point[0] < rgb.width and 0 <= point[1] < rgb.height, f'Widget outside desktop: {rect}'
+                pixel = rgb.getpixel(point)
+                assert max(abs(value - expected) for value, expected in zip(pixel, (137, 180, 250))) < 35, f'Opaque/incorrect recorder corner at {point}: {pixel}'
+
+    def populated_meetings(self):
+        database = Path(os.environ['XDG_DATA_HOME']) / 'com.utilityhub.desktop/micromeet/meetings.db'
+        assert database.is_file(), 'Expected isolated meeting database'
+        fixtures = [
+            ('empty', 'ready', None, None, None, 0),
+            ('long', 'ready', {'sections': [{'h': 'Длинный заголовок ' * 8, 'items': ['Unicode текст ' * 80]}],
+                                'steps': [{'owner': 'Синтетический участник', 'task': 'Следующий шаг ' * 25}]}, None, None, 450),
+            ('raw', 'ready', None, 'Неструктурированная сводка\n' * 80, None, 5),
+            ('failed', 'failed', None, None, 'Синтетическая ошибка без ключей и личных данных. ' * 15, 5),
+            ('transcribing', 'transcribing', None, None, None, 5),
+            ('summarizing', 'summarizing', None, None, None, 5),
+        ]
+        with sqlite3.connect(database, timeout=10) as db:
+            for name, status, summary, raw, error, count in fixtures:
+                ident = 'ci-ui-' + name
+                db.execute('INSERT INTO meetings (id,title,status,started_at_ms,ended_at_ms,duration_sec,summary_json,summary_raw,last_error) VALUES (?,?,?,?,?,?,?,?,?)',
+                           (ident, f'Synthetic {name} — ' + 'Длинное название ' * 10, status,
+                            1700000000000, 1700000060000, 60, json.dumps(summary) if summary else None, raw, error))
+                for line in range(count):
+                    db.execute('INSERT INTO transcript_lines (meeting_id,t_start_sec,speaker,text) VALUES (?,?,?,?)',
+                               (ident, line * .1, 'Я' if line % 2 else 'Собеседник', 'Синтетическая реплика ' * (30 if name == 'long' else 2)))
+        for theme in ['light', 'dark']:
+            self.theme(theme)
+            self.window(['/micromeet.html'])
+            self.command('POST', '/refresh', {})
+            self.until(lambda: self.execute('return !!document.querySelector("[data-id=ci-ui-long]")'))
+            self.monitor()
+            for name, *_ in fixtures:
+                self.click(f'.mm-meeting-item[data-id="ci-ui-{name}"]')
+                self.until(lambda: self.execute('return !!document.querySelector("#mm-title-input")'))
+                for tab in ['transcript', 'summary']:
+                    self.click(f'.mm-tab[data-tab="{tab}"]')
+                    self.screen(f'meet-{theme}-{name}-{tab}', ['#mm-title-input', '#mm-tab-body', '.mm-tab.active'])
+                if name == 'long':
+                    self.fill('#mm-step-input', 'Синтетическая заметка ' * 15)
+                    self.click('#mm-step-form button[type="submit"]')
+                    self.screen(f'meet-{theme}-personal-note', ['#mm-step-form', '.mm-step'])
+                self.click('#mm-delete-btn')
+                self.screen(f'meet-{theme}-{name}-delete-dialog', ['#mm-confirm-title', '[data-mm-action="cancel"]'])
+                self.click('[data-mm-action="cancel"]')
+
+    def chat_error(self, invoke):
+        self.window(['/', '/index.html'])
+        settings = invoke('load_settings')
+        # Native missing-key validation fails before any network request.
+        settings['providers'][0]['models'] = [{'id': 'synthetic-no-key', 'enabled': True}]
+        settings.setdefault('quickChat', {})['defaultModel'] = 'synthetic-ci::synthetic-no-key'
+        invoke('save_settings', {'settings': settings})
+        self.command('POST', '/refresh', {})
+        self.until(lambda: self.execute('return !!document.querySelector("#page-content h1")'))
+        self.monitor()
+        for theme in ['light', 'dark']:
+            self.theme(theme)
+            invoke('open_quick_chat')
+            self.window(['/chat.html'])
+            self.until(lambda: self.execute("return document.querySelector('#model-select')?.options.length > 1"))
+            self.fill('#user-message', 'Синтетический вопрос без API-ключа')
+            self.click('#send-message')
+            self.until(lambda: self.execute("return document.querySelector('#messages')?.textContent.includes('Не удалось получить ответ')"), timeout=30)
+            self.screen(f'chat-{theme}-missing-key-error', ['#messages', '#user-message', '#send-message'])

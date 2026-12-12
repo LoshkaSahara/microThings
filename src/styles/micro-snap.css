@@ -1,0 +1,959 @@
+/* microSnap — isolated capture UI. Shared tokens and SVG icon assets come from MicroRecord. */
+:root[data-app="micro-snap"] {
+  --app-accent: #FE640B;
+  --app-accent-secondary: #E85D04;
+  --app-accent-hover: #E85D04;
+  --app-accent-active: #C94D00;
+  --app-accent-soft: #FFF0E7;
+  --app-accent-border: #F7C6A5;
+  --app-on-accent: #FFFFFF;
+  --snap-dim: rgba(21, 18, 18, .42);
+}
+:root[data-app="micro-snap"][data-theme="dark"] {
+  --app-accent: #FAB387;
+  --app-accent-secondary: #F5A97F;
+  --app-accent-hover: #F8B995;
+  --app-accent-active: #F1A477;
+  --app-accent-soft: #49352D;
+  --app-accent-border: #79513C;
+  --app-on-accent: #1E1E2E;
+  --snap-dim: rgba(8, 8, 12, .48);
+}
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; min-width: 0 !important; min-height: 0 !important; margin: 0; overflow: hidden; }
+body { background: transparent !important; color: var(--ui-text); font-family: var(--font-ui); font-synthesis: none; text-rendering: optimizeLegibility; user-select: none; -webkit-user-select: none; }
+button, input, textarea, select { font: inherit; }
+button { cursor: pointer; }
+#snap-root { position: fixed; inset: 0; overflow: hidden; }
+#snap-root.select-mode { background: transparent; cursor: crosshair; }
+#snap-root.editor-mode { display: flex; flex-direction: column; gap: 14px; padding: 18px; background: var(--ui-bg); cursor: default; }
+.visual-layer { position: absolute; inset: 0; overflow: hidden; }
+.editor-mode .visual-layer { position: relative; inset: auto; min-height: 0; flex: 1 1 auto; display: grid; place-items: center; border: 1px solid var(--ui-border); border-radius: 14px; background: color-mix(in srgb, var(--ui-panel) 75%, transparent); }
+#source-image { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; -webkit-user-drag: none; }
+.editor-mode #source-image { position: relative; inset: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 8px 24px rgba(0,0,0,.22); }
+.screen-shade { position: absolute; inset: 0; background: var(--snap-dim); pointer-events: none; }
+.editor-mode .screen-shade { display: none; }
+.selection-region { position: absolute; z-index: 3; overflow: visible; pointer-events: none; }
+.selection-region canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+#selection-reveal { z-index: 0; pointer-events: none; }
+#annotation-canvas { z-index: 1; pointer-events: auto; touch-action: none; cursor: crosshair; }
+#selection-overlay { z-index: 2; pointer-events: none; }
+.selection-outline { position: absolute; z-index: 3; inset: 0; border: 2px solid var(--app-accent); border-radius: 2px; box-shadow: 0 0 0 1px rgba(255,255,255,.8), 0 0 18px color-mix(in srgb, var(--app-accent) 30%, transparent); pointer-events: none; }
+.selection-size { position: absolute; top: -26px; left: 0; min-height: 19px; padding: 3px 7px; border-radius: 5px; background: rgba(20,20,28,.88); color: #fff; font: 10px/1.2 var(--font-mono); white-space: nowrap; }
+.editor-mode .selection-outline { border-color: transparent; box-shadow: none; }
+.editor-mode .selection-size { display: none; }
+
+/* ShareX-inspired capture toolbar: fixed at the top center of the monitor. */
+#snap-root .snap-ui {
+  position: fixed !important;
+  z-index: 40 !important;
+  pointer-events: auto;
+  color: var(--text);
+  font-family: var(--font-ui);
+  box-sizing: border-box;
+  transform: none;
+  animation: none;
+}
+#snap-root .snap-ui[hidden] { display: none !important; }
+#snap-root .snap-toolbar {
+  top: 12px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%) !important;
+}
+#snap-root .snap-toolbar-surface {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 7px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 8px 28px rgba(0,0,0,.22);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+}
+#snap-root .snap-tool-grid {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+#snap-root .snap-tool-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  transform: none;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+#snap-root .snap-tool-button:hover {
+  border-color: var(--app-accent-active);
+  background: var(--app-accent-hover);
+  color: var(--app-on-accent);
+}
+#snap-root .snap-tool-button.selected {
+  border-color: var(--app-accent-active);
+  background: var(--app-accent-active);
+  color: var(--app-on-accent);
+  box-shadow: none;
+}
+#snap-root .snap-tool-button:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+#snap-root .snap-tool-button .tool-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+}
+#snap-root .snap-tool-button .tool-icon svg { display: block; width: 18px; height: 18px; }
+#snap-root .snap-tool-button .snap-shortcut {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  display: grid;
+  place-items: center;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1;
+  box-shadow: 0 1px 2px rgba(0,0,0,.08);
+}
+/* The properties are a dropdown under the fixed toolbar, not another screen-side panel. */
+#snap-root .snap-property-popover {
+  top: 78px;
+  left: 50%;
+  width: min(360px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: var(--snap-popover-max-height, min(520px, calc(100vh - 92px)));
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
+  box-shadow: 0 12px 36px rgba(0,0,0,.25);
+  backdrop-filter: blur(20px) saturate(1.14);
+  -webkit-backdrop-filter: blur(20px) saturate(1.14);
+}
+#snap-root .snap-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+#snap-root .snap-popover-heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#snap-root .snap-popover-heading strong { color: var(--text); font-size: 12px; font-weight: 750; }
+#snap-root .snap-popover-heading span { color: var(--muted-2); font-size: 8px; font-weight: 750; letter-spacing: .06em; }
+#snap-root .snap-popover-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+#snap-root .snap-popover-close:hover { background: var(--surface-hover); color: var(--text); }
+#snap-root .snap-popover-close svg { width: 14px; height: 14px; }
+#snap-root .snap-popover-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(var(--snap-popover-max-height, 520px) - 49px);
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#snap-root .snap-selected-element {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line) !important;
+  border-radius: 9px !important;
+  background: var(--surface-soft) !important;
+}
+#snap-root .snap-selected-element[hidden] { display: none !important; }
+#snap-root .property-selected-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--element-type-color, var(--accent)) 14%, var(--surface));
+  color: var(--element-type-color, var(--accent));
+}
+#snap-root .property-selected-icon svg { width: 16px; height: 16px; }
+#snap-root .property-type-chip { min-width: 0; color: var(--text); font-size: 11px; font-weight: 750; }
+#snap-root .property-selected-dot { width: 7px; height: 7px; flex: 0 0 7px; margin-left: auto; border-radius: 50%; background: var(--element-type-color, var(--accent)); }
+#snap-root #annotation-inspector {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: none;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#snap-root #annotation-inspector[hidden] { display: none !important; }
+#snap-root .snap-inspector-scroll {
+  position: static !important;
+  inset: auto !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, .42fr);
+  align-items: end !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+#snap-root .snap-property-field {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 5px !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  color: var(--muted) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  white-space: normal;
+}
+#snap-root .snap-text-field { grid-column: 1 / -1; }
+#snap-root .snap-size-field { grid-column: 1; }
+#snap-root .snap-shape-field { grid-column: 1 / -1; }
+#snap-root .snap-width-field { grid-column: 1 / -1; }
+#snap-root .snap-blur-field { grid-column: 1 / -1; }
+#snap-root .snap-property-field input[type="text"],
+#snap-root .snap-property-field input[type="number"],
+#snap-root .snap-property-field select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  outline: none;
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#snap-root .snap-property-field input:focus,
+#snap-root .snap-property-field select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
+#snap-root .snap-property-field input[type="range"] { width: 100%; height: 22px; min-height: 22px; padding: 0; accent-color: var(--accent); background: transparent; }
+#snap-root .snap-property-field output { align-self: flex-end; color: var(--muted-2); font-size: 9px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#snap-root .snap-color-field {
+  display: flex !important;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  gap: 7px !important;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+#snap-root .snap-color-field .inspector-color-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+#snap-root .snap-color-field .inspector-field-label { color: var(--muted); font-size: 10px; font-weight: 700; }
+#snap-root .snap-color-field output { color: var(--muted-2); font-size: 9px; font-variant-numeric: tabular-nums; }
+#snap-root .snap-color-field .swatch-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 7px; min-width: 0; }
+#snap-root .snap-color-field .color-swatch {
+  display: block;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  flex: 0 0 22px;
+  padding: 0;
+  border: 2px solid var(--surface) !important;
+  border-radius: 50% !important;
+  background: var(--swatch);
+  outline: 1px solid var(--line);
+}
+#snap-root .snap-color-field .color-swatch.is-active { outline: 2px solid var(--accent); outline-offset: 1px; }
+#snap-root .snap-color-field input[type="color"] { width: 26px; height: 26px; min-width: 26px; flex: 0 0 26px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface-soft); }
+#snap-root .snap-inspector-footer { display: flex; justify-content: flex-end; padding-top: 9px; border-top: 1px solid var(--line); }
+#snap-root .snap-delete-button {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--status-error) 30%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--status-error) 8%, var(--surface));
+  color: var(--status-error);
+  font-size: 10px;
+  font-weight: 700;
+}
+#snap-root .snap-delete-button:hover { background: var(--status-error); color: #fff; }
+#snap-root .snap-delete-button [data-mc-icon] { display: inline-grid; width: 14px; height: 14px; place-items: center; }
+#snap-root .snap-delete-button svg { display: block; width: 14px; height: 14px; }
+#snap-root .snap-property-field[hidden],
+#snap-root .snap-color-field[hidden] { display: none !important; }
+
+.selection-hint { position: fixed; z-index: 10; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 8px 12px; border: 1px solid rgba(255,255,255,.22); border-radius: 9px; background: rgba(20,20,28,.84); color: rgba(255,255,255,.92); font-size: 11px; white-space: nowrap; pointer-events: none; box-shadow: 0 5px 18px rgba(0,0,0,.18); }
+.selection-hint kbd { border-color: rgba(255,255,255,.22); background: rgba(255,255,255,.12); color: #fff; box-shadow: none; }
+.hint-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--app-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 20%, transparent); }
+.editor-mode .selection-hint { display: none; }
+.editor-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 14px; min-height: 34px; color: var(--ui-text); }
+.editor-brand { display: flex; align-items: center; gap: 9px; font-size: 13px; }
+.editor-mark { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--app-accent-border); border-radius: 8px; background: var(--app-accent-soft); color: var(--app-accent); font-size: 15px; }
+.editor-subtitle { color: var(--ui-text-muted); font-size: 11px; font-weight: 400; }
+.editor-help { display: flex; align-items: center; gap: 7px; color: var(--ui-text-muted); font-size: 10px; }
+.text-entry-wrap { position: fixed; z-index: 30; width: min(280px, calc(100vw - 20px)); }
+.text-entry-wrap input { width: 100%; height: 34px; padding: 0 9px; border: 1px solid var(--app-accent); border-radius: 7px; outline: 2px solid color-mix(in srgb, var(--app-accent) 25%, transparent); background: var(--ui-surface); color: var(--ui-text); box-shadow: 0 5px 18px rgba(0,0,0,.2); font-size: 12px; user-select: text; -webkit-user-select: text; }
+.snap-error { position: fixed; z-index: 40; left: 50%; top: 18px; transform: translateX(-50%); max-width: min(560px, calc(100vw - 28px)); padding: 10px 13px; border: 1px solid var(--status-error); border-radius: 9px; background: var(--ui-surface); color: var(--ui-text); box-shadow: var(--ui-shadow); font-size: 11px; }
+[hidden] { display: none !important; }
+@media (max-width: 560px) {
+  #snap-root .snap-toolbar-surface { gap: 4px; padding: 6px; }
+  #snap-root .snap-tool-grid { gap: 2px; }
+  #snap-root .snap-tool-button { width: 36px; height: 38px; min-width: 36px; min-height: 38px; }
+  #snap-root .snap-tool-button .tool-icon { width: 28px; height: 28px; flex-basis: 28px; }
+  #snap-root .snap-property-popover { width: min(340px, calc(100vw - 20px)); }
+  #snap-root .snap-popover-content { padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { #snap-root .snap-tool-button { transition: none; } }
+
+/* Explicitly preserve the HTML hidden state against MicroRecord's flex component rules. */
+#snap-root #annotation-inspector .snap-property-field[hidden],
+#snap-root #annotation-inspector .snap-color-field[hidden] { display: none !important; }
+
+
+/* r72.8 — let the full MicroRecord inspector render inside the MicroSnap dropdown. */
+#snap-root .snap-property-popover {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, calc(100vw - 24px));
+  max-height: min(680px, calc(100vh - 92px));
+  overflow: hidden;
+}
+#snap-root .snap-popover-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  max-height: none;
+  padding: 12px 14px 10px;
+  overflow: hidden;
+}
+#snap-root .snap-selected-element { flex: 0 0 auto; }
+#snap-root #annotation-inspector.snap-inspector {
+  position: relative !important;
+  display: block !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 1px !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#snap-root #annotation-inspector .inspector-scroll-area {
+  position: absolute !important;
+  inset: 0 0 46px 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 4px 8px 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#snap-root #annotation-inspector .inspector-footer,
+#snap-root #annotation-inspector .snap-inspector-footer {
+  position: absolute !important;
+  z-index: 4;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  width: 100% !important;
+  min-height: 38px;
+  margin: 0 !important;
+  padding: 7px 0 0 !important;
+  border-top: 1px solid var(--line) !important;
+  background: var(--surface);
+}
+#snap-root #annotation-inspector .inspector-delete {
+  min-height: 30px !important;
+  padding: 5px 11px !important;
+}
+#snap-root #annotation-inspector .inspector-blur-style {
+  order: 65;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  background: var(--surface-soft) !important;
+}
+#snap-root #annotation-inspector .inspector-blur-style[hidden] { display: none !important; }
+#snap-root #annotation-inspector .inspector-blur-style .inspector-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+}
+#snap-root #annotation-inspector .inspector-blur-style output {
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
+#snap-root #annotation-inspector .inspector-blur-style input[type="range"] {
+  width: 100%;
+  min-height: 20px;
+  accent-color: var(--accent);
+}
+#snap-root #annotation-inspector .inspector-text-input textarea { min-height: 70px; }
+#snap-root #annotation-inspector [hidden] { display: none !important; }
+@media (max-width: 560px) {
+  #snap-root .snap-property-popover { width: min(520px, calc(100vw - 16px)); }
+  #snap-root .snap-popover-content { padding: 9px; }
+}
+
+/* r72.9 — restore intrinsic inspector height. The previous absolute scroll area
+   had no intrinsic height, so the dropdown collapsed and its controls vanished. */
+#snap-root .snap-property-popover:not([hidden]) {
+  display: flex !important;
+  flex-direction: column !important;
+  height: auto !important;
+  max-height: var(--snap-popover-max-height, min(680px, calc(100vh - 92px))) !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+#snap-root .snap-popover-content {
+  display: flex !important;
+  flex: 0 1 auto !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: calc(var(--snap-popover-max-height, 680px) - 58px) !important;
+  padding: 12px 14px 10px !important;
+  overflow: hidden !important;
+}
+#snap-root #annotation-inspector.snap-inspector {
+  display: flex !important;
+  flex: 0 1 auto !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 120px !important;
+  max-height: calc(var(--snap-popover-max-height, 680px) - 122px) !important;
+  margin: 0 !important;
+  padding: 0 1px !important;
+  overflow: hidden !important;
+}
+#snap-root #annotation-inspector .inspector-scroll-area {
+  position: relative !important;
+  inset: auto !important;
+  display: flex !important;
+  flex: 0 1 auto !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: calc(var(--snap-popover-max-height, 680px) - 168px) !important;
+  padding: 0 4px 8px 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  scrollbar-width: thin;
+}
+#snap-root #annotation-inspector .inspector-footer,
+#snap-root #annotation-inspector .snap-inspector-footer {
+  position: relative !important;
+  inset: auto !important;
+  flex: 0 0 auto !important;
+  display: flex !important;
+  width: 100% !important;
+  min-height: 38px !important;
+  margin: 0 !important;
+  padding: 7px 0 0 !important;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+}
+#snap-root #annotation-inspector[hidden] { display: none !important; }
+#snap-root .snap-popover-content [hidden] { display: none !important; }
+
+
+/* r73.4 — properties strip rebuilt to match the approved mockup
+   (mockups/microsnap_properties_strip_r73.html): one flat row of compact
+   groups with micro-cap headings, hairline separators, a pattern-chip fill
+   toggle with a color picker and an icon-only delete button at the right end.
+   Group visibility is toggled per annotation type from micro-snap.js. */
+
+#snap-root .control-compat-hidden { display: none !important; }
+
+#snap-root .snap-property-popover:not([hidden]) {
+  display: block !important;
+  width: max-content !important;
+  /* Только кламп по вьюпорту; ширина полосы — по содержимому, одна строка. */
+  max-width: calc(100vw - 24px);
+  height: auto !important;
+  max-height: none !important;
+  padding: 7px 10px !important;
+  /* Меню селектов позиционируется абсолютно и должно выходить за края поповера. */
+  overflow: visible !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: 13px !important;
+  background: color-mix(in srgb, var(--surface) 94%, transparent) !important;
+  box-shadow: 0 8px 28px rgba(76, 79, 105, .18) !important;
+  backdrop-filter: blur(18px) saturate(1.15) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.15) !important;
+}
+
+/* ===== Полоса: ширина по содержимому, всегда одна строка ===== */
+#snap-root .props-strip {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  min-height: 56px;
+}
+#snap-root .pgroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0;
+}
+#snap-root .pgroup.sep-after { border-right: 1px solid var(--line); padding-right: 8px; }
+/* microcapture.css keeps legacy global rules bound to the old inspector IDs
+   (display:contents on #annotation-text-content, boxed flex + order:60 on
+   #annotation-arrow-ends/#annotation-shape-type-control). Re-assert the plain
+   strip group layout with matching !important weight. */
+#snap-root .props-strip .pgroup:not([hidden]) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 3px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  order: 0 !important;
+  min-width: 0 !important;
+  background: transparent !important;
+}
+#snap-root .props-strip .pgroup:not([hidden]):not(.sep-after) {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+#snap-root .props-strip .pgroup.sep-after {
+  border: 0 !important;
+  border-right: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  /* Линия по центру промежутка: 8px после контента + 8px gap. */
+  padding-right: 8px !important;
+}
+/* Меню кастомного селекта: раскрывается вниз поверх снимка, за пределы
+   поповера (в нём overflow: visible), правый край прижат к триггеру. */
+#snap-root .snap-property-popover .inspector-select-menu {
+  left: auto;
+  right: 0;
+  width: max-content;
+  min-width: 120px;
+}
+#snap-root .pgroup-label {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  line-height: 1;
+  text-align: center;
+}
+#snap-root .prow { display: flex; align-items: center; gap: 4px; }
+
+/* ===== Компактные контролы (высота 26px) ===== */
+#snap-root .pc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ui-text-secondary, #5C5F77);
+  cursor: pointer;
+  white-space: nowrap;
+}
+#snap-root .pc:hover { border-color: var(--line-strong); background: var(--surface-soft); }
+#snap-root .pc[aria-pressed="true"],
+#snap-root .pc.is-active {
+  border-color: color-mix(in srgb, var(--app-accent) 48%, var(--line-strong));
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+#snap-root .pc [data-mc-icon] { display: grid; width: 15px; height: 15px; place-items: center; }
+#snap-root .pc svg { width: 15px; height: 15px; }
+
+/* Сжатый селект: показывает только текущее значение */
+#snap-root .snap-property-popover .inspector-select { display: inline-flex; width: auto; min-width: 0; }
+#snap-root .snap-property-popover .inspector-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: auto;
+  min-width: 0;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 4px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ui-text-secondary, #5C5F77);
+  text-align: left;
+}
+#snap-root .snap-property-popover .inspector-select-trigger:hover,
+#snap-root .snap-property-popover .inspector-select.is-open .inspector-select-trigger {
+  border-color: var(--line-strong);
+  background: var(--surface-soft);
+}
+#snap-root .snap-property-popover .inspector-select-value { max-width: 62px; }
+/* Иконка конца стрелки в триггере и в опциях списка; шрифтовые опции
+   рендерятся своим шрифтом (inline style на кнопке опции). */
+#snap-root .snap-property-popover .inspector-select-value svg { width: 14px; height: 14px; display: block; }
+#snap-root .snap-property-popover .inspector-select-option svg { width: 16px; height: 16px; display: block; }
+#snap-root .snap-property-popover .inspector-select-chevron { width: 11px; height: 11px; flex: 0 0 11px; margin: 0; }
+#snap-root .snap-property-popover .inspector-select-chevron svg { width: 11px; height: 11px; }
+
+/* Сжатый степпер */
+#snap-root .pnum {
+  display: inline-flex;
+  align-items: stretch;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  overflow: hidden;
+}
+#snap-root .pnum input[type="number"] {
+  display: block;
+  width: 26px;
+  min-width: 26px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text);
+  text-align: center;
+  box-shadow: none;
+  outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#snap-root .pnum input[type="number"]::-webkit-outer-spin-button,
+#snap-root .pnum input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#snap-root .pnum .stepper {
+  display: flex;
+  flex-direction: column;
+  width: 13px;
+  border-left: 1px solid var(--line);
+}
+#snap-root .pnum .stepper button {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  cursor: pointer;
+}
+#snap-root .pnum .stepper button:first-child { border-bottom: 1px solid var(--line); }
+#snap-root .pnum .stepper button:hover { background: var(--surface-soft); color: var(--text); }
+#snap-root .pnum .stepper [data-mc-icon] { display: grid; width: 8px; height: 8px; place-items: center; }
+#snap-root .pnum .stepper svg { width: 8px; height: 8px; }
+
+/* Мини-слайдер — фиксированная ширина 118px */
+/* Мини-слайдер — фиксированная ширина 118px; высота 26px выравнивает подписи
+   групп слайдеров по общему уровню (сам range всего 4px высотой) */
+#snap-root .pslider { display: flex; align-items: center; gap: 5px; width: 118px; height: 26px; }
+#snap-root .pslider input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  accent-color: var(--app-accent);
+}
+#snap-root .pslider input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--app-accent) 30%, var(--line, #D8DBE4)); }
+#snap-root .pslider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--app-accent, #1E66F5);
+  border: 0;
+  box-shadow: none;
+}
+#snap-root .pslider output {
+  min-width: 30px;
+  text-align: right;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--ui-text-secondary, #5C5F77);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Сегментированный контрол */
+#snap-root .pseg {
+  display: inline-flex;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  overflow: hidden;
+}
+#snap-root .pseg button {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  box-shadow: none;
+  cursor: pointer;
+}
+#snap-root .pseg button + button { border-left: 1px solid var(--line); }
+#snap-root .pseg button.is-active,
+#snap-root .pseg button[aria-pressed="true"] { background: var(--app-accent-soft); color: var(--app-accent); }
+#snap-root .pseg button [data-mc-icon] { display: grid; width: 13px; height: 13px; place-items: center; }
+#snap-root .pseg button svg { width: 13px; height: 13px; }
+
+/* Color picker: нативный input[type=color], стилизованный под контрол полосы */
+#snap-root .pcolor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  cursor: pointer;
+}
+#snap-root .pcolor:hover { border-color: var(--line-strong); background: var(--surface-soft); }
+#snap-root .pcolor input[type="color"] {
+  display: block;
+  width: 24px;
+  height: 20px;
+  min-width: 0;
+  border: none;
+  border-radius: 4px;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+#snap-root .pcolor input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+#snap-root .pcolor input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.14); }
+/* Пикер приглушён, пока заливка выключена */
+/* Приглушённые контролы остаются кликабельными: клик по цвету или толщине
+   снова включает обводку/заливку (обработчики ставят enabled: true). */
+#snap-root .pcolor.is-dim, #snap-root .pnum.is-dim { opacity: .5; }
+
+/* Выбор паттерна заливки: чипы с мини-паттернами. Сам сегмент и есть тумблер:
+   клик по неактивному чипу включает заливку с этим паттерном, повторный клик
+   по активному — выключает. */
+#snap-root .ppat {
+  display: inline-flex;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  overflow: hidden;
+}
+#snap-root .ppat button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+#snap-root .ppat button + button { border-left: 1px solid var(--line); }
+#snap-root .ppat button i {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(0,0,0,.14);
+  --pat-color: #C2C6D2; /* неактивное состояние — серые превью */
+}
+#snap-root .ppat button.is-active {
+  background: var(--app-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent) 45%, transparent);
+}
+#snap-root .ppat button.is-active i { --pat-color: var(--fill-chip-color, #C7A8F5); }
+#snap-root .ppat button:nth-child(1) i { background: var(--pat-color); }
+#snap-root .ppat button:nth-child(2) i { background: repeating-linear-gradient(45deg, var(--pat-color) 0 1px, transparent 1px 4px); }
+#snap-root .ppat button:nth-child(3) i {
+  background:
+    repeating-linear-gradient(45deg, var(--pat-color) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, var(--pat-color) 0 1px, transparent 1px 4px);
+}
+
+/* Тумблер обводки: чип «прозрачной обводки» — бесцветный квадратик с сеткой.
+   Активен (подсвечен), когда обводка выключена. */
+#snap-root .pstroke {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  flex: 0 0 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  cursor: pointer;
+}
+#snap-root .pstroke i {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(0,0,0,.14);
+  background-color: #FFFFFF;
+  background-image:
+    linear-gradient(45deg, #C9CDD8 25%, transparent 25%, transparent 75%, #C9CDD8 75%),
+    linear-gradient(45deg, #C9CDD8 25%, transparent 25%, transparent 75%, #C9CDD8 75%);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+}
+#snap-root .pstroke.on {
+  background: var(--app-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent) 45%, transparent);
+}
+
+/* Удалить — прижат вправо */
+#snap-root .pdel {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  margin-left: 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+#snap-root .pdel:hover {
+  border-color: color-mix(in srgb, var(--status-error, #D20F39) 40%, var(--line));
+  background: color-mix(in srgb, var(--status-error, #D20F39) 9%, var(--surface));
+  color: var(--status-error, #D20F39);
+}
+#snap-root .pdel [data-mc-icon] { display: grid; width: 15px; height: 15px; place-items: center; }
+#snap-root .pdel svg { width: 15px; height: 15px; }
+
+
+#snap-root:focus { outline: none; }
+.region-resize-handle { display: none; position: absolute; z-index: 4; width: 10px; height: 10px; box-sizing: border-box; border: 1px solid white; background: var(--app-accent); border-radius: 2px; pointer-events: auto; touch-action: none; transform: translate(-50%, -50%); }
+.select-mode .selection-region.region-resizable .region-resize-handle { display: block; }
+.region-resize-handle[data-region-resize="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+.region-resize-handle[data-region-resize="n"] { left: 50%; top: 0; cursor: ns-resize; }
+.region-resize-handle[data-region-resize="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+.region-resize-handle[data-region-resize="e"] { left: 100%; top: 50%; cursor: ew-resize; }
+.region-resize-handle[data-region-resize="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+.region-resize-handle[data-region-resize="s"] { left: 50%; top: 100%; cursor: ns-resize; }
+.region-resize-handle[data-region-resize="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+.region-resize-handle[data-region-resize="w"] { left: 0; top: 50%; cursor: ew-resize; }
+#screen-crop-preview { position: absolute; z-index: 5; border: 2px dashed #1E66F5; background: rgba(30,102,245,.13); pointer-events: none; box-sizing: border-box; }
+#screen-crop-preview[hidden] { display: none; }

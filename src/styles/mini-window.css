@@ -1,0 +1,30 @@
+/* Shared surface for frameless Tauri mini-app windows.
+   Use this stylesheet and .mini-window-surface on every future mini-app root. */
+:root {
+  --mini-window-radius: 14px;
+  --mini-window-border: var(--ui-border);
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent !important;
+}
+body {
+  min-width: 0;
+  min-height: 0;
+}
+.mini-window-surface {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--mini-window-border);
+  border-radius: var(--mini-window-radius);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  overflow: hidden;
+}

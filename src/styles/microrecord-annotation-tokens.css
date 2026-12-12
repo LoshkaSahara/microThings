@@ -1,0 +1,55 @@
+/* MicroRecord annotation palette: tool colors are independent from the red product UI. */
+:root:not([data-theme="dark"]) {
+  --mr-tool-text: #8839EF;       /* Mauve */
+  --mr-tool-arrow: #1E66F5;      /* Blue */
+  --mr-tool-rectangle: #40A02B;  /* Green */
+  --mr-tool-ellipse: #FE640B;    /* Peach */
+  --mr-tool-pen: #EA76CB;        /* Pink; reserved for a future dedicated Pen tool */
+  --mr-tool-highlight: #DF8E1D;  /* Yellow */
+  --mr-tool-blur: #209FB5;       /* Sapphire; UI boundary only */
+  --mr-tool-step-marker: #179299;/* Teal; reserved, step marker remains removed */
+  --mr-tool-highlight-alpha: 0.30;
+}
+
+:root[data-theme="dark"] {
+  --mr-tool-text: #CBA6F7;
+  --mr-tool-arrow: #89B4FA;
+  --mr-tool-rectangle: #A6E3A1;
+  --mr-tool-ellipse: #FAB387;
+  --mr-tool-pen: #F5C2E7;
+  --mr-tool-highlight: #F9E2AF;
+  --mr-tool-blur: #74C7EC;
+  --mr-tool-step-marker: #94E2D5;
+  --mr-tool-highlight-alpha: 0.30;
+}
+
+/* Current editor tools only. Pen and Step Marker are intentionally not exposed. */
+.tool-card[data-tool="text"],
+.preview-focus-tools button[data-tool="text"] { --annotation-tool-color: var(--mr-tool-text); }
+.tool-card[data-tool="arrow"],
+.preview-focus-tools button[data-tool="arrow"] { --annotation-tool-color: var(--mr-tool-arrow); }
+.tool-card[data-tool="shape"],
+.preview-focus-tools button[data-tool="shape"] { --annotation-tool-color: var(--mr-tool-rectangle); }
+.tool-card[data-tool="shape"][data-shape-type="ellipse"],
+.preview-focus-tools button[data-tool="shape"][data-shape-type="ellipse"] { --annotation-tool-color: var(--mr-tool-ellipse); }
+.tool-card[data-tool="blur"],
+.preview-focus-tools button[data-tool="blur"] { --annotation-tool-color: var(--mr-tool-blur); }
+.tool-card[data-tool="highlight"],
+.preview-focus-tools button[data-tool="highlight"] { --annotation-tool-color: var(--mr-tool-highlight); }
+
+.tool-card[data-tool] .tool-icon {
+  color: var(--annotation-tool-color);
+  background: color-mix(in srgb, var(--annotation-tool-color) 13%, var(--ui-surface));
+}
+.preview-focus-tools button[data-tool] { color: var(--annotation-tool-color); }
+.tool-card[data-tool].selected {
+  border-color: color-mix(in srgb, var(--annotation-tool-color) 52%, var(--ui-border));
+  background: color-mix(in srgb, var(--annotation-tool-color) 9%, var(--ui-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--annotation-tool-color) 14%, transparent);
+}
+.preview-focus-tools button[data-tool]:hover,
+.preview-focus-tools button[data-tool].selected {
+  border-color: color-mix(in srgb, var(--annotation-tool-color) 52%, var(--ui-border));
+  background: color-mix(in srgb, var(--annotation-tool-color) 12%, var(--ui-surface));
+  color: var(--annotation-tool-color);
+}

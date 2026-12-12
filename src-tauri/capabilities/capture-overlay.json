@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "capture-overlay-windows",
+  "description": "Минимальные разрешения окон выбора области записи.",
+  "windows": ["capture-overlay", "capture-overlay-*"],
+  "permissions": ["core:default"]
+}

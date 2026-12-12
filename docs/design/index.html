@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru" data-app="micro-chat" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MicroThings — UI Design System</title>
+  <link rel="stylesheet" href="../../src/styles/design-tokens.css">
+  <link rel="stylesheet" href="../../src/styles/chat.css">
+  <link rel="stylesheet" href="../../src/styles/ui-components.css">
+  <link rel="stylesheet" href="./preview.css">
+</head>
+<body>
+  <header class="preview-controls">
+    <label>Тема <select id="preview-theme"><option value="light">Latte</option><option value="dark">Mocha</option></select></label>
+    <label>Приложение <select id="preview-app"><option value="micro-chat">MicroChat — эталон</option><option value="microthings">MicroThings</option><option value="micro-capture">MicroRecord</option><option value="micro-snap">MicroSnap</option><option value="micro-meet">MicroMeet</option></select></label>
+    <a href="../DESIGN_SYSTEM.md">Утверждённые правила</a>
+    <p>Интерактивный образец реальных классов MicroChat. Это не проверка нативного приложения. Выберите тему, наведите курсор и используйте Tab.</p>
+  </header>
+  <main class="preview-grid">
+    <section class="quick-chat-window" aria-label="Эталон компактного окна">
+      <header class="chat-titlebar">
+        <div class="chat-brand"><span class="chat-brand-icon"><img id="preview-brand" src="../../public/brand/micro_chat_chat_spark_latte.svg" alt=""></span><span id="preview-title">microChat</span></div>
+        <div class="chat-drag-spacer"></div>
+        <div class="chat-window-actions"><button class="window-action" title="Настройки" aria-label="Настройки"><span data-icon="settings"></span></button><button class="window-action close" title="Закрыть пример" aria-label="Закрыть пример"><span data-icon="close"></span></button></div>
+      </header>
+      <div class="chat-scroll-area">
+        <div class="chat-empty"><div class="chat-empty-icon" data-icon="message"></div><h1>Единый компактный интерфейс</h1><p>Нейтральные поверхности, фактические размеры MicroChat, один акцент приложения.</p></div>
+        <div class="message assistant">Размер текста и отступы взяты из действующего compact v8.</div>
+        <div class="message user">Latte и Mocha сохраняют геометрию.</div>
+      </div>
+      <div class="chat-composer-area"><label class="composer-prompt-label" for="preview-prompt">Серая граница → акцент в фокусе</label><div class="composer-box"><textarea id="preview-prompt" placeholder="Введите синтетический текст…"></textarea><div class="composer-bottom"><div class="composer-left"><button class="command-menu-button" aria-label="Команды" title="Команды" type="button"><span data-icon="plus"></span></button></div><div class="composer-right"><div class="select-wrap model-wrap"><select aria-label="Модель"><option>Пример модели</option><option>Длинное название модели</option><option disabled>Недоступная модель</option></select><span class="select-chevron" data-icon="chevron"></span></div><button class="send-button" type="button" title="Отправить (Enter)"><span data-icon="send"></span><span>Отправить</span></button></div></div></div><output id="preview-result" class="chat-footnote">Данные примера не сохраняются.</output></div>
+    </section>
+    <section class="preview-panel">
+      <h2>Состояния и компоненты</h2>
+      <p>Hover, pressed и focus-visible проверяются мышью и клавиатурой.</p>
+      <div class="preview-row"><button class="thinking-mode-button" type="button">Обычная</button><button class="send-button" type="button">Primary</button><button class="thinking-mode-button" type="button" disabled title="Недоступно">Disabled</button></div>
+      <div class="preview-row preview-toolbar" role="toolbar" aria-label="Монохромные инструменты"><button class="window-action" data-preview-tool="text" type="button" aria-pressed="false" title="Текст (2)" aria-label="Текст"><span data-icon="text"></span></button><button class="window-action" data-preview-tool="arrow" type="button" aria-pressed="false" title="Стрелка (3)" aria-label="Стрелка"><span data-icon="arrowUpRight"></span></button><button class="window-action" data-preview-tool="blur" type="button" aria-pressed="false" title="Размытие (5)" aria-label="Размытие"><span data-icon="blur"></span></button></div>
+      <p>Повторный выбор инструмента отменяет режим только в этом демонстрационном тулбаре.</p>
+      <div class="thinking-mode-menu preview-menu" role="group" aria-label="Насыщенный выбранный пункт"><button type="button" class="selected" aria-pressed="true">Выбранный пункт</button><button type="button" aria-pressed="false">Другой пункт</button><button type="button" disabled>Недоступный пункт</button></div>
+      <details class="preview-card"><summary><span data-icon="settings"></span><strong>Карточка настроек</strong><span>Краткое значение</span></summary><div class="preview-card-body"><label>Поле <input placeholder="Значение"></label><label><input type="checkbox" checked> Переключатель</label><label>Ползунок <input id="preview-range" type="range" min="0" max="100" value="50"><output id="preview-range-value">50</output></label></div></details>
+      <label class="preview-field">Поле disabled <input disabled value="Недоступно"></label>
+      <p>Собственные логотипы и функциональные цвета объектов/дорожек сохраняются. Новые уведомления и поведение редакторов здесь не проектируются.</p>
+      <nav class="preview-links" aria-label="Текущие интерфейсы"><a href="../../index.html">Главное окно</a><a href="../../chat.html">Chat</a><a href="../../microcapture.html">Record</a><a href="../../micro-snap.html">Snap</a><a href="../../micromeet.html">Meet</a><a href="../../micromeet-recorder.html">Meet recorder</a><a href="../../capture-controls.html">Record controls</a><a href="../../capture-overlay.html">Capture overlay</a><a href="../../dictate.html">Dictate</a></nav>
+    </section>
+  </main>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>
