@@ -3,14 +3,61 @@ import base64
 import json
 from pathlib import Path
 import tempfile
+import io
+import urllib.error
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from linux_ui import NativeUI
+from linux_webdriver import request_value, invocation_value
 
 
 class HarnessTests(unittest.TestCase):
+    def test_application_refusal_is_a_value_not_a_driver_error(self):
+        value = {'ok': False, 'error': 'Операция недоступна из этого окна'}
+        response = io.BytesIO(json.dumps({'value': value}).encode())
+        with patch('linux_webdriver.urllib.request.urlopen', return_value=response):
+            returned = request_value('http://127.0.0.1:4444', 'POST', '/session/test/execute/async', {})
+        self.assertEqual(returned, value)
+        self.assertIsNone(invocation_value(returned, denied=True))
+        with self.assertRaises(AssertionError):
+            invocation_value(returned)
+        with self.assertRaises(AssertionError):
+            invocation_value({'ok': True, 'value': []}, denied=True)
+
+    def test_driver_http_error_retains_route_and_protocol_details(self):
+        for status in [400, 500]:
+            with self.subTest(status=status):
+                error = urllib.error.HTTPError('http://127.0.0.1:4444', status, 'Driver failure', {},
+                                              io.BytesIO(json.dumps({'value': {'error': 'invalid argument', 'message': 'text must not be empty'}}).encode()))
+                with patch('linux_webdriver.urllib.request.urlopen', side_effect=error):
+                    with self.assertRaisesRegex(RuntimeError, rf'POST /session/test/element/id/value.*{status}.*invalid argument.*text must not be empty'):
+                        request_value('http://127.0.0.1:4444', 'POST', '/session/test/element/id/value', {'text': ''})
+
+    def test_synthetic_profile_enables_editor_without_real_provider_credentials(self):
+        shell = (Path(__file__).resolve().parent.parent / 'scripts/ci/linux-integration.sh').read_text(encoding='utf-8')
+        profile = json.loads(shell.split("<<'JSON'\n", 1)[1].split('\nJSON', 1)[0])
+        self.assertIs(profile['apps']['microRecord'], True)
+        self.assertEqual(profile['providers'][0]['baseUrl'], 'https://example.invalid')
+        self.assertNotIn('apiKey', profile['providers'][0])
+        self.assertEqual(profile['microMeet']['providers'], [])
+
+    def test_fill_empty_only_clears_and_nonempty_uses_native_typing(self):
+        calls = []
+        def command(method, route, body=None):
+            calls.append((method, route, body))
+            return {'element-6066-11e4-a52e-4f735466cecf': 'synthetic-field'}
+        ui, _ = self.harness(command=command)
+        ui.click = lambda selector: None
+        ui.settle = lambda: None
+        ui.fill('#field', '')
+        self.assertTrue(any(route.endswith('/clear') for _, route, _ in calls))
+        self.assertFalse(any(route.endswith('/value') for _, route, _ in calls))
+        calls.clear()
+        ui.fill('#field', 'Synthetic text')
+        self.assertIn(('POST', '/element/synthetic-field/value', {'text': 'Synthetic text'}), calls)
+
     def harness(self, command=None, execute=None):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

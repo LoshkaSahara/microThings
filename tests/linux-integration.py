@@ -10,6 +10,7 @@ import urllib.request
 import wave
 
 from linux_ui import NativeUI
+from linux_webdriver import request_value, invocation_value
 
 BASE = "http://127.0.0.1:4444"
 results = []
@@ -18,14 +19,7 @@ ui = None
 
 
 def request(method, route, body=None):
-    data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(BASE + route, data=data, method=method,
-                                 headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as response:
-        value = json.load(response)["value"]
-    if isinstance(value, dict) and value.get("error"):
-        raise RuntimeError(value)
-    return value
+    return request_value(BASE, method, route, body)
 
 
 def wait_for(fn, timeout=30):
@@ -57,11 +51,7 @@ def invoke(name, args=None, denied=False):
           value=>done({ok:true,value}),error=>done({ok:false,error:String(error)}));""",
         "args": [name, args or {}],
     })
-    if denied:
-        assert not value["ok"] and "недоступна" in value["error"], value
-    else:
-        assert value["ok"], value
-    return value.get("value")
+    return invocation_value(value, denied)
 
 
 def window(page):

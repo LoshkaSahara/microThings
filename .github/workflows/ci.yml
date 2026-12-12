@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      debian-only:
+        description: 'Check Debian build, all installed UI scales, and security; skip other native platforms'
+        type: boolean
+        default: false
       failed-only:
         description: 'Check only Windows and installed Debian scale 2'
         type: boolean
@@ -172,6 +176,7 @@ jobs:
           if-no-files-found: warn
 
   native:
+    if: ${{ !inputs.debian-only }}
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false

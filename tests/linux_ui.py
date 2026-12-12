@@ -53,7 +53,8 @@ class NativeUI:
         self.click(selector)
         element = self.command('POST', '/element', {'using': 'css selector', 'value': selector})[ELEMENT]
         self.command('POST', f'/element/{element}/clear', {})
-        self.command('POST', f'/element/{element}/value', {'text': text})
+        if text:
+            self.command('POST', f'/element/{element}/value', {'text': text})
         self.settle()
 
     def audit(self, required):

@@ -20,7 +20,7 @@ export XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" XDG_CACHE
 mkdir -p "$XDG_CONFIG_HOME/com.utilityhub.desktop" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 cat > "$XDG_CONFIG_HOME/com.utilityhub.desktop/settings.json" <<'JSON'
-{"providers":[{"id":"synthetic-ci","name":"Synthetic CI","type":"openai","baseUrl":"https://example.invalid","models":[]}],"quickChat":{"captureSelection":false,"enterToSend":false},"microMeet":{"providers":[],"keepRecordings":true},"showTray":false}
+{"providers":[{"id":"synthetic-ci","name":"Synthetic CI","type":"openai","baseUrl":"https://example.invalid","models":[]}],"apps":{"microRecord":true},"quickChat":{"captureSelection":false,"enterToSend":false},"microMeet":{"providers":[],"keepRecordings":true},"showTray":false}
 JSON
 export TAURI_WEBVIEW_AUTOMATION=true
 driver_pid=''
@@ -44,20 +44,37 @@ trap cleanup EXIT
 } > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-environment.log" 2>&1
 openbox > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-window-manager.log" 2>&1 &
 wm_pid=$!
-xcompmgr -a > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-compositor.log" 2>&1 &
+# Normal client-side composition preserves alpha; automatic server-side (-a)
+# leaves redirected WebKit surfaces black on this synthetic X11 desktop.
+xcompmgr -n > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-compositor.log" 2>&1 &
 compositor_pid=$!
 # Wait for the window manager/compositor to claim their X selections.
 python3 - <<'PY'
 import subprocess
 import time
+import ctypes
+import ctypes.util
+display_api = ctypes.CDLL(ctypes.util.find_library('X11'))
+display_api.XOpenDisplay.argtypes = [ctypes.c_char_p]
+display_api.XOpenDisplay.restype = ctypes.c_void_p
+display_api.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+display_api.XInternAtom.restype = ctypes.c_ulong
+display_api.XGetSelectionOwner.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+display_api.XGetSelectionOwner.restype = ctypes.c_ulong
+display_api.XCloseDisplay.argtypes = [ctypes.c_void_p]
+display = display_api.XOpenDisplay(None)
+if not display:
+    raise SystemExit('Cannot open synthetic X11 display')
+selection = display_api.XInternAtom(display, b'_NET_WM_CM_S0', False)
 deadline = time.monotonic() + 10
 while time.monotonic() < deadline:
     value = subprocess.check_output(['xprop', '-root', '_NET_SUPPORTING_WM_CHECK'], text=True)
-    if 'window id #' in value:
+    if 'window id #' in value and display_api.XGetSelectionOwner(display, selection):
         break
     time.sleep(.1)
 else:
-    raise SystemExit('Openbox did not start')
+    raise SystemExit('Openbox or X11 compositor did not claim ownership')
+display_api.XCloseDisplay(display)
 PY
 kill -0 "$wm_pid" "$compositor_pid"
 # A known desktop color makes opaque black corners observable in screenshots.

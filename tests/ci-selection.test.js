@@ -11,18 +11,20 @@ function expression(line, context) {
   const code = line.match(/\$\{\{ (.*?) \}\}/)?.[1];
   assert.ok(code, `Missing expression: ${line}`);
   return vm.runInNewContext(code.replaceAll('inputs.failed-only', 'inputs.failedOnly')
+    .replaceAll('inputs.debian-only', 'inputs.debianOnly')
     .replaceAll('inputs.source-run-id', 'inputs.sourceRunId')
     .replaceAll('needs.debian.outputs.package-id', 'needs.debian.outputs.packageId'),
   { fromJSON: JSON.parse, ...context });
 }
-function selected(failedOnly, { cancelled = false, packageId = 'built', sourceRunId = '48124275164' } = {}) {
-  const context = { inputs: { failedOnly, sourceRunId }, needs: { debian: { outputs: { packageId } } },
+function selected(failedOnly, { cancelled = false, packageId = 'built', sourceRunId = '48124275164', debianOnly = false } = {}) {
+  const context = { inputs: { failedOnly, sourceRunId, debianOnly }, needs: { debian: { outputs: { packageId } } },
     github: { run_id: 123 }, cancelled: () => cancelled };
   const field = (name, pattern) => expression(job(name).match(pattern)[0], context);
   return {
     debian: field('debian', /^    if: .+$/m),
     security: field('security', /^    if: .+$/m),
     install: field('debian-install', /^    if: .+$/m),
+    native: field('native', /^    if: .+$/m),
     platforms: field('native', /^        include: .+$/m).map(item => item.name),
     scales: field('debian-install', /^        (?:font|ui)-scale: .+$/m),
     source: field('debian-install', /^          run-id: .+$/m),
@@ -35,10 +37,21 @@ test('ordinary push and full dispatch preserve all platform and font-scale jobs'
     assert.equal(result.debian, true);
     assert.equal(result.security, true);
     assert.equal(result.install, true);
+    assert.equal(result.native, true);
     assert.deepEqual(Array.from(result.platforms), ['Ubuntu', 'Windows', 'macOS']);
     assert.deepEqual(Array.from(result.scales), ['1', '1.5', '2']);
     assert.equal(result.source, 123);
   }
+});
+
+test('Debian-only dispatch retains all UI scales and security without other native platforms', () => {
+  const result = selected(false, { debianOnly: true });
+  assert.equal(result.debian, true);
+  assert.equal(result.install, true);
+  assert.equal(result.security, true);
+  assert.equal(result.native, false);
+  assert.deepEqual(Array.from(result.scales), ['1', '1.5', '2']);
+  assert.equal(result.source, 123);
 });
 
 test('failed-only dispatch runs just Windows and installed scale 2 using the original artifact', () => {
