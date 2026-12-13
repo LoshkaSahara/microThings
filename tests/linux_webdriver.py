@@ -24,16 +24,21 @@ def renderer_sandboxed(status, baseline):
             and int(status['Seccomp_filters']) > int(baseline['Seccomp_filters']))
 
 
-def check_renderer_sandbox():
+def check_renderer_sandbox(proc=Path('/proc')):
     def status(process):
         return {key: value.strip() for key, value in
                 (line.split(':', 1) for line in (process / 'status').read_text().splitlines())}
 
-    baseline = status(Path('/proc/self'))
+    baseline = status(proc / 'self')
     checked = 0
-    for process in Path('/proc').glob('[0-9]*'):
+    for process in proc.glob('[0-9]*'):
         try:
-            if b'--type=renderer' not in (process / 'cmdline').read_bytes().split(b'\0'):
+            # Chromium can rewrite argv as one space-separated process title.
+            # Keep ordinary NUL-delimited arguments intact, including spaces in values.
+            args = (process / 'cmdline').read_bytes().rstrip(b'\0').split(b'\0')
+            if len(args) == 1:
+                args = args[0].split()
+            if b'--type=renderer' not in args:
                 continue
             if not renderer_sandboxed(status(process), baseline):
                 raise AssertionError('Chromium renderer lacks PID isolation or a sandbox filter')

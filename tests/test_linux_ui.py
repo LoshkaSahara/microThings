@@ -11,10 +11,43 @@ import unittest
 from unittest.mock import patch
 
 from linux_ui import NativeUI
-from linux_webdriver import request_value, invocation_value, renderer_sandboxed, electron_options
+from linux_webdriver import (check_renderer_sandbox, electron_options, invocation_value,
+                             renderer_sandboxed, request_value)
 
 
 class HarnessTests(unittest.TestCase):
+    def test_renderer_discovery_requires_a_live_sandboxed_process(self):
+        with tempfile.TemporaryDirectory() as directory:
+            proc = Path(directory)
+            (proc / 'self').mkdir()
+            (proc / 'self/status').write_text('NSpid: 23\nSeccomp_filters: 1\n')
+            child = proc / '45'
+            child.mkdir()
+            cmdline = child / 'cmdline'
+            status = child / 'status'
+            isolated = 'NSpid: 45 2\nNoNewPrivs: 1\nSeccomp: 2\nSeccomp_filters: 2\n'
+            status.write_text(isolated)
+            for args in (b'microthings\0--type=renderer\0--lang=en\0',
+                         b'microthings --type=renderer --lang=en\0\0'):
+                with self.subTest(args=args):
+                    cmdline.write_bytes(args)
+                    check_renderer_sandbox(proc)
+
+            for args in (b'', b'microthings --type=renderer-helper\0',
+                         b'microthings\0--note=see --type=renderer here\0'):
+                with self.subTest(args=args):
+                    cmdline.write_bytes(args)
+                    with self.assertRaisesRegex(AssertionError, 'No running'):
+                        check_renderer_sandbox(proc)
+
+            cmdline.write_bytes(b'microthings --type=renderer\0')
+            status.unlink()
+            with self.assertRaisesRegex(AssertionError, 'No running'):
+                check_renderer_sandbox(proc)
+            status.write_text(isolated.replace('NoNewPrivs: 1', 'NoNewPrivs: 0'))
+            with self.assertRaisesRegex(AssertionError, 'lacks PID isolation'):
+                check_renderer_sandbox(proc)
+
     def test_sandbox_needs_a_nested_pid_namespace_and_a_renderer_filter(self):
         baseline = {'NSpid': '23', 'Seccomp_filters': '1'}
         renderer = {'NSpid': '45 2', 'NoNewPrivs': '1', 'Seccomp': '2', 'Seccomp_filters': '2'}
