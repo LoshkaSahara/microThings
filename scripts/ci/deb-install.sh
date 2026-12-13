@@ -24,9 +24,18 @@ test -x /opt/microThings/resources/microthings
 test -r /opt/microThings/resources/app/electron/main.cjs
 test -x /usr/bin/microthings
 test -f /usr/share/applications/microThings.desktop
-ldd /usr/bin/microthings > test-results/linux-ldd.log
+# ldd invokes the loader directly. Give it the real executable so $ORIGIN
+# points at Electron's libraries, even when the launcher is a /usr/bin link.
+binary=$(realpath -e /usr/bin/microthings)
+test "$binary" = /opt/microThings/microthings
+ldd "$binary" > test-results/linux-ldd.log
 ldd /opt/microThings/resources/microthings >> test-results/linux-ldd.log
 if grep -q 'not found' test-results/linux-ldd.log; then cat test-results/linux-ldd.log; exit 1; fi
+if ! grep -F 'libffmpeg.so => /opt/microThings/libffmpeg.so ' test-results/linux-ldd.log; then
+  cat test-results/linux-ldd.log
+  echo 'Electron did not resolve its bundled libffmpeg.so' >&2
+  exit 1
+fi
 # The clean installation must resolve runtime dependencies through the package,
 # before any GUI test infrastructure or development libraries are installed.
 dpkg-query -W > test-results/linux-installed-packages.log

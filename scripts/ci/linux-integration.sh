@@ -41,6 +41,16 @@ cleanup() {
   rm -rf "$profile"
 }
 trap cleanup EXIT
+run_integration() {
+  local port=$1 log=$2 status
+  chromedriver --port="$port" --enable-chrome-logs > "$log" 2>&1 &
+  driver_pid=$!
+  python3 tests/linux-integration.py "$MICROTHINGS_CI_BINARY" || {
+    status=$?
+    tail -n 50 "$log" >&2
+    return "$status"
+  }
+}
 if [ "$XDG_SESSION_TYPE" = wayland ]; then
   unset DISPLAY
   export WAYLAND_DISPLAY=wayland-ci GDK_BACKEND=wayland
@@ -53,9 +63,7 @@ if [ "$XDG_SESSION_TYPE" = wayland ]; then
     sleep 0.1
   done
   test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
-  chromedriver --port=4445 > test-results/linux-wayland-driver.log 2>&1 &
-  driver_pid=$!
-  python3 tests/linux-integration.py "$MICROTHINGS_CI_BINARY"
+  run_integration 4445 test-results/linux-wayland-driver.log
   exit
 fi
 export GDK_BACKEND=x11
@@ -112,6 +120,4 @@ pactl set-default-source ci-synthetic.monitor
 # Deterministic silence from a virtual sink: no host microphone or API access.
 pacat --playback --raw --rate=16000 --channels=1 --format=s16le < /dev/zero &
 audio_pid=$!
-chromedriver --port=4444 > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-driver.log" 2>&1 &
-driver_pid=$!
-python3 tests/linux-integration.py "$MICROTHINGS_CI_BINARY"
+run_integration 4444 "$MICROTHINGS_CI_WORKSPACE/test-results/linux-driver.log"

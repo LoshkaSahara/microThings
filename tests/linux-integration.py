@@ -85,7 +85,8 @@ try:
     value = request("POST", "/session", {"capabilities": {"alwaysMatch": {
         "goog:chromeOptions": {
             "binary": str(Path(sys.argv[1]).resolve()),
-            "args": ["--ozone-platform=" + platform, "--force-device-scale-factor=" + os.environ.get("MICRO_DEVICE_SCALE", "1")],
+            "args": ["--enable-logging=stderr", "--ozone-platform=" + platform,
+                     "--force-device-scale-factor=" + os.environ.get("MICRO_DEVICE_SCALE", "1")],
             "excludeSwitches": ["disable-popup-blocking"],
         }}}})
     session = value["sessionId"]
