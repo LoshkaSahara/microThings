@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from linux_ui import NativeUI
-from linux_webdriver import request_value, invocation_value, renderer_sandboxed
+from linux_webdriver import request_value, invocation_value, renderer_sandboxed, electron_options
 
 
 class HarnessTests(unittest.TestCase):
@@ -24,21 +24,43 @@ class HarnessTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertFalse(renderer_sandboxed({**renderer, field: value}, baseline))
 
-    def test_chromedriver_sizes_are_logical_and_desktop_samples_are_physical(self):
+    def test_electron_uses_a_pipe_in_both_display_sessions(self):
+        for platform in ['x11', 'wayland']:
+            args = electron_options('/usr/bin/microthings', platform, '1.5')['args']
+            self.assertEqual(args.count('--remote-debugging-pipe'), 1)
+            self.assertFalse(any('remote-debugging-port' in arg or 'user-data-dir' in arg for arg in args))
+            self.assertIn('--ozone-platform=' + platform, args)
+            self.assertIn('--force-device-scale-factor=1.5', args)
+
+    def test_x11_converts_viewport_to_physical_pixels_once(self):
         for ratio in [1, 1.5, 2]:
-            calls = []
             def execute(script, args=None):
                 if script == 'return window.devicePixelRatio || 1':
                     return ratio
+                if script == 'return location.pathname':
+                    return '/chat.html'
                 return {'width': 620, 'height': 380}
             bounds = {'x': 10, 'y': 10, 'width': 620, 'height': 380}
+            physical = {k: round(v * ratio) for k, v in bounds.items()}
+            geometry = '\n'.join(f'{k.upper()}={v}' for k, v in physical.items())
             with patch.dict(os.environ, {'MICRO_DEVICE_SCALE': str(ratio)}):
-                ui, _ = self.harness(command=lambda *args: bounds if args[0] == 'GET' else calls.append(args), execute=execute)
+                ui, _ = self.harness(command=lambda *args: self.fail('Electron has no WebDriver window rect'), execute=execute)
             ui.settle = lambda: None
-            ui.size(620, 380)
-            self.assertIn(('POST', '/window/rect', bounds), calls)
-            self.assertEqual(ui.desktop_rect(), {key: round(value * ratio) for key, value in bounds.items()})
+            with patch('linux_ui.subprocess.check_output', side_effect=['42\n', geometry, geometry]), \
+                    patch('linux_ui.subprocess.run') as run:
+                ui.size(620, 380)
+                self.assertEqual(ui.desktop_rect(), physical)
+            run.assert_called_once_with(['xdotool', 'windowsize', '42', str(physical['width']), str(physical['height']),
+                                         'windowmove', '42', str(physical['x']), str(physical['y']), 'windowraise', '42'],
+                                        check=True, timeout=10)
             self.assertEqual(ui.geometries[-1]['viewport'], {'width': 620, 'height': 380})
+
+    def test_ambiguous_x11_window_is_never_resized(self):
+        ui, _ = self.harness(execute=lambda script: 1 if 'devicePixelRatio' in script else '/index.html')
+        with patch('linux_ui.subprocess.check_output', return_value='123\n456\n'), \
+                patch('linux_ui.subprocess.run') as run, self.assertRaisesRegex(AssertionError, 'visible window'):
+            ui.size(1200, 650)
+        run.assert_not_called()
 
     def test_audio_metadata_requires_both_tracks_and_rejects_media_errors(self):
         ui, _ = self.harness(execute=lambda *args: [{'metadata': True, 'error': 0}] * 2)
@@ -49,8 +71,8 @@ class HarnessTests(unittest.TestCase):
 
     def test_recorder_desktop_waits_for_first_paint_but_persistent_absence_fails(self):
         from PIL import Image
-        ui, _ = self.harness(command=lambda *args: {'x': 10, 'y': 10, 'width': 370, 'height': 76},
-                             execute=lambda *args: '/micromeet-recorder.html')
+        ui, _ = self.harness(execute=lambda *args: '/micromeet-recorder.html')
+        ui.desktop_rect = lambda: {'x': 10, 'y': 10, 'width': 370, 'height': 76}
         ui.current = 'recorder-first-paint'
         frames = [False, True]
         def capture(*args, **kwargs):
@@ -250,7 +272,8 @@ class HarnessTests(unittest.TestCase):
         self.assertTrue(evidence['limitations'])
 
     def test_transparency_checks_pixels_and_rejects_black_corners(self):
-        ui, _ = self.harness(command=lambda *args: {'x': 10, 'y': 10, 'width': 370, 'height': 76})
+        ui, _ = self.harness()
+        ui.desktop_rect = lambda: {'x': 10, 'y': 10, 'width': 370, 'height': 76}
         class FakeImage:
             width, height = 1000, 1000
             corner = (137, 180, 250)

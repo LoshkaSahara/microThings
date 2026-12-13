@@ -10,7 +10,7 @@ import urllib.request
 import wave
 
 from linux_ui import NativeUI
-from linux_webdriver import request_value, invocation_value, check_renderer_sandbox
+from linux_webdriver import request_value, invocation_value, check_renderer_sandbox, electron_options
 
 platform = os.environ.get("XDG_SESSION_TYPE", "x11")
 wayland = platform == "wayland"
@@ -83,12 +83,8 @@ def expect(condition, message):
 try:
     wait_for(lambda: request("GET", "/status"))
     value = request("POST", "/session", {"capabilities": {"alwaysMatch": {
-        "goog:chromeOptions": {
-            "binary": str(Path(sys.argv[1]).resolve()),
-            "args": ["--enable-logging=stderr", "--ozone-platform=" + platform,
-                     "--force-device-scale-factor=" + os.environ.get("MICRO_DEVICE_SCALE", "1")],
-            "excludeSwitches": ["disable-popup-blocking"],
-        }}}})
+        "goog:chromeOptions": electron_options(sys.argv[1], platform, os.environ.get("MICRO_DEVICE_SCALE", "1")),
+    }}})
     session = value["sessionId"]
     command("POST", "/timeouts", {"script": 30000, "implicit": 0, "pageLoad": 30000})
     window(["/", "/index.html"])

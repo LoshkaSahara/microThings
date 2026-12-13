@@ -21,7 +21,9 @@ Only the desktop jobs use [a dedicated Docker seccomp profile](scripts/ci/start-
 
 Both sessions run the installed application as an unprivileged user with Chromium sandboxing, a fresh XDG profile, DBus and release-matched ChromeDriver. The download is verified against the locked Electron package’s SHA-256. A driver or sandbox failure fails the check.
 
-X11 uses Xvfb at 3600×2400, Openbox and Xcompmgr. A blue root pixmap makes opaque widget corners detectable. ChromeDriver sizes are logical pixels. Desktop sampling converts them to physical pixels using the verified device scale. The matrix uses pointer activation at scale 1 and Enter for buttons at scales 1.5 and 2, leaving scaled pointer behavior open. It exercises a global shortcut, clipboard isolation, IPC denials, settings and the expected Linux recording refusal. Synthetic PulseAudio silence tests meeting pause, resume, stop, both WAV tracks and browser media metadata.
+ChromeDriver connects to Electron over a private debugging pipe. The test does not depend on a DevTools port file in a shared browser profile.
+
+X11 uses Xvfb at 3600×2400, Openbox and Xcompmgr. A blue root pixmap makes opaque widget corners detectable. The harness converts requested CSS sizes to physical pixels for xdotool, verifies the viewport inside Electron and samples the actual X11 bounds. The matrix uses pointer activation at scale 1 and Enter for buttons at scales 1.5 and 2, leaving scaled pointer behavior open. It exercises a global shortcut, clipboard isolation, IPC denials, settings and the expected Linux recording refusal. Synthetic PulseAudio silence tests meeting pause, resume, stop, both WAV tracks and browser media metadata.
 
 Weston runs headless without DISPLAY. The smoke forces native Wayland, verifies both hub themes, nonblank screenshots, settings access and an IPC denial. It does not cover portals, physical GPU behavior or Wayland global shortcuts.
 

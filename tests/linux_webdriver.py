@@ -5,6 +5,17 @@ import urllib.error
 import urllib.request
 
 
+def electron_options(binary, platform, scale):
+    # Electron chooses its own profile. A pipe avoids ChromeDriver waiting
+    # for DevToolsActivePort in the driver's temporary Chrome profile.
+    return {
+        'binary': str(Path(binary).resolve()),
+        'args': ['--remote-debugging-pipe', '--enable-logging=stderr',
+                 '--ozone-platform=' + platform, '--force-device-scale-factor=' + scale],
+        'excludeSwitches': ['disable-popup-blocking'],
+    }
+
+
 def renderer_sandboxed(status, baseline):
     # Docker itself applies a seccomp filter. Its presence alone proves nothing
     # about the Chromium sandbox inside the container.

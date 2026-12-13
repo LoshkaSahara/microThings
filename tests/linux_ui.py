@@ -11,6 +11,11 @@ import time
 ELEMENT = 'element-6066-11e4-a52e-4f735466cecf'
 AUDIT = Path(__file__).with_name('linux-ui-audit.js').read_text(encoding='utf-8')
 INVENTORY = json.loads((Path(__file__).resolve().parent.parent / 'scripts/ci/linux-ui-coverage.json').read_text(encoding='utf-8'))
+X11_TITLES = {
+    '/index.html': '^microThings$', '/chat.html': '^microChat$',
+    '/microcapture.html': '^microRecord$', '/micromeet.html': '^microMeet$',
+    '/micromeet-recorder.html': '^microMeet .+$',
+}
 
 
 class NativeUI:
@@ -91,9 +96,11 @@ class NativeUI:
             self.capture_scroll_states()
 
     def desktop_rect(self):
-        # ChromeDriver window geometry is in DIPs, scrot reads physical pixels.
-        rect = self.command('GET', '/window/rect')
-        return {key: round(rect[key] * self.device_scale) for key in ['x', 'y', 'width', 'height']}
+        # Both xdotool and scrot report physical pixels. Never evaluate shell output.
+        output = subprocess.check_output(['xdotool', 'getwindowgeometry', '--shell', self.xid],
+                                         text=True, timeout=5)
+        fields = dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
+        return {key.lower(): int(fields[key]) for key in ('X', 'Y', 'WIDTH', 'HEIGHT')}
 
     def capture_desktop(self):
         recorder = self.current.startswith('recorder-')
@@ -212,15 +219,27 @@ class NativeUI:
     def size(self, width, height, right_aligned=False):
         ratio = self.execute('return window.devicePixelRatio || 1')
         assert isinstance(ratio, (int, float)) and 0 < ratio <= 4, f'Invalid devicePixelRatio: {ratio}'
-        logical_width = round(int(os.environ.get('MICROTHINGS_CI_DESKTOP_WIDTH', '3600')) / ratio)
-        x = max(10, logical_width - width - 16) if right_aligned else 10
-        native = {'x': x, 'y': 16 if right_aligned else 10, 'width': width, 'height': height}
-        self.command('POST', '/window/rect', native)
+        # Electron lacks Browser.getWindowForTarget, required by /window/rect.
+        # Resolve the selected page to one visible client on this synthetic X11 desktop.
+        page = self.execute('return location.pathname')
+        ids = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--name', X11_TITLES[page]],
+                                      text=True, timeout=5).splitlines()
+        assert len(ids) == 1 and ids[0].isdigit(), f'Expected one visible window for {page}, got {ids}'
+        self.xid = ids[0]
+        desktop_width = int(os.environ.get('MICROTHINGS_CI_DESKTOP_WIDTH', '3600'))
+        x = max(10, desktop_width - round((width + 16) * ratio)) if right_aligned else round(10 * ratio)
+        y = round((16 if right_aligned else 10) * ratio)
+        args = ['xdotool']
+        if page != '/micromeet-recorder.html':  # Fixed-size widget, only move it.
+            args.extend(['windowsize', self.xid, str(round(width * ratio)), str(round(height * ratio))])
+        subprocess.run([*args, 'windowmove', self.xid, str(x), str(y), 'windowraise', self.xid],
+                       check=True, timeout=10)
+
         def ready():
             viewport = self.execute('return {width: innerWidth, height: innerHeight}')
-            return viewport['width'] >= width - 1 and viewport['height'] >= height - 1
+            return abs(viewport['width'] - width) <= 1 and abs(viewport['height'] - height) <= 1
         self.until(ready)
-        self.geometries.append({'requestedCss': {'width': width, 'height': height}, 'native': native,
+        self.geometries.append({'requestedCss': {'width': width, 'height': height}, 'native': self.desktop_rect(),
                                'devicePixelRatio': ratio, 'viewport': self.execute('return {width: innerWidth, height: innerHeight}')})
         self.settle()
 
