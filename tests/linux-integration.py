@@ -1,4 +1,4 @@
-"""Linux WebKitGTK/IPC integration using only the W3C protocol and synthetic data."""
+"""Linux Electron/IPC integration using only the W3C protocol and synthetic data."""
 import json
 import os
 from pathlib import Path
@@ -12,7 +12,9 @@ import wave
 from linux_ui import NativeUI
 from linux_webdriver import request_value, invocation_value
 
-BASE = "http://127.0.0.1:4444"
+platform = os.environ.get("XDG_SESSION_TYPE", "x11")
+wayland = platform == "wayland"
+BASE = "http://127.0.0.1:4445" if wayland else "http://127.0.0.1:4444"
 results = []
 session = None
 ui = None
@@ -47,7 +49,7 @@ def execute(script, args=None):
 def invoke(name, args=None, denied=False):
     value = command("POST", "/execute/async", {
         "script": """const done=arguments[arguments.length-1];
-        window.__TAURI_INTERNALS__.invoke(arguments[0],arguments[1]).then(
+        window.microThings.invoke(arguments[0],arguments[1]).then(
           value=>done({ok:true,value}),error=>done({ok:false,error:String(error)}));""",
         "args": [name, args or {}],
     })
@@ -59,7 +61,7 @@ def window(page):
         for handle in command("GET", "/window/handles"):
             command("POST", "/window", {"handle": handle})
             if execute("return location.pathname") in page:
-                return execute("return document.readyState==='complete' && !!window.__TAURI_INTERNALS__?.invoke")
+                return execute("return document.readyState==='complete' && !!window.microThings?.invoke")
         return False
     wait_for(find)
 
@@ -81,17 +83,39 @@ def expect(condition, message):
 try:
     wait_for(lambda: request("GET", "/status"))
     value = request("POST", "/session", {"capabilities": {"alwaysMatch": {
-        "tauri:options": {"application": str(Path(sys.argv[1]).resolve())}}}})
+        "goog:chromeOptions": {
+            "binary": str(Path(sys.argv[1]).resolve()),
+            "args": ["--ozone-platform=" + platform, "--force-device-scale-factor=" + os.environ.get("MICRO_DEVICE_SCALE", "1")],
+            "excludeSwitches": ["disable-popup-blocking"],
+        }}}})
     session = value["sessionId"]
     command("POST", "/timeouts", {"script": 30000, "implicit": 0, "pageLoad": 30000})
     window(["/", "/index.html"])
     main = command("GET", "/window")
+    assert execute("return window.devicePixelRatio") == float(os.environ.get("MICRO_DEVICE_SCALE", "1")), "device scale ignored"
+    assert execute("return typeof require === 'undefined' && typeof process === 'undefined'"), "Node leaked to renderer"
+    if wayland:
+        # No X11 server in this session. A complete application window,
+        # non-flat screenshot and backend read all require a working stack.
+        smoke = NativeUI(command, execute, window, results, Path("test-results/linux-wayland"), desktop=False)
+        for theme in ["light", "dark"]:
+            smoke.theme(theme)
+            smoke.current = "hub-" + theme
+            smoke.audit([".settings-menu", ".setting-group-head"])
+            smoke.capture()
+            from PIL import Image, ImageStat
+            with Image.open(smoke.output / (smoke.current + ".png")) as frame:
+                assert max(ImageStat.Stat(frame.convert("RGB")).stddev) > 2, "Blank Wayland renderer"
+        assert invoke("load_settings")["providers"][0]["id"] == "synthetic-ci"
+        invoke("micromeet_list_meetings", denied=True)
+        results.append({"name": "Native Wayland Electron hub, themes and IPC", "status": "passed"})
+        sys.exit(0)
     ui = NativeUI(command, execute, window, results)
 
     check("native hub display-state matrix", ui.hub)
     command("POST", "/window", {"handle": main})
 
-    check("WebKitGTK renders main UI", lambda: expect(
+    check("Electron renders main UI", lambda: expect(
         execute("return document.body.innerText.length > 100 && document.querySelectorAll('button').length > 0"), "UI is empty"))
     check("settings use isolated synthetic profile", lambda: expect(
         invoke("load_settings")["providers"][0]["id"] == "synthetic-ci", "wrong profile"))
@@ -99,7 +123,7 @@ try:
 
     def disabled_capture():
         value = command("POST", "/execute/async", {
-            "script": "const done=arguments[0]; window.__TAURI_INTERNALS__.invoke('open_capture_selection').then(()=>done('unexpected success'),e=>done(String(e)))", "args": []})
+            "script": "const done=arguments[0]; window.microThings.invoke('open_capture_selection').then(()=>done('unexpected success'),e=>done(String(e)))", "args": []})
         assert "отключён" in value, value
     check("Linux recording remains explicitly unavailable", disabled_capture)
     check("Linux device enumeration preserves default-only contract", lambda: expect(
@@ -123,7 +147,7 @@ try:
     def clipboard_boundary():
         window(["/chat.html"])
         value = command("POST", "/execute/async", {
-            "script": "const done=arguments[0]; window.__TAURI_INTERNALS__.invoke('plugin:clipboard-manager|write_text',{text:'synthetic'}).then(()=>done(false),()=>done(true))", "args": []})
+            "script": "const done=arguments[0]; window.microThings.invoke('clipboard_write',{text:'synthetic'}).then(()=>done(false),()=>done(true))", "args": []})
         assert value is True, "frontend unexpectedly has clipboard write permission"
         subprocess.run(["xclip", "-selection", "clipboard"], input=b"synthetic-ci-clipboard", check=True)
         assert subprocess.check_output(["xclip", "-selection", "clipboard", "-o"]) == b"synthetic-ci-clipboard"
@@ -179,7 +203,7 @@ finally:
             command("DELETE", "")
         except Exception as error:
             results.append({"name": "session shutdown", "status": "failed", "error": str(error)})
-    Path("test-results/linux-integration.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    Path("test-results/linux-wayland.json" if wayland else "test-results/linux-integration.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     passed = sum(r["status"] == "passed" for r in results)
     failed = sum(r["status"] == "failed" for r in results)
     print(f"Linux integration: {passed} passed, {failed} failed", flush=True)

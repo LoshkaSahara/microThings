@@ -14,12 +14,8 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::host::{AppHandle, PhysicalPosition, State, Window, WindowBuilder};
 use serde_json::json;
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, Position, State, WebviewUrl,
-    WebviewWindowBuilder,
-};
-use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::micro_meet_audio::{self, AudioCaptureWorker, TrackKind};
 
@@ -184,58 +180,25 @@ fn pill_width(app: &AppHandle) -> f64 {
 
 // ===== Окно-виджет =====
 
-pub fn ensure_widget_window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
-    if let Some(window) = app.get_webview_window(WIDGET_LABEL) {
+pub fn ensure_widget_window(app: &AppHandle) -> Result<Window, String> {
+    if let Some(window) = app.get_window(WIDGET_LABEL) {
         return Ok(window);
     }
-    let window =
-        WebviewWindowBuilder::new(app, WIDGET_LABEL, WebviewUrl::App("dictate.html".into()))
-            .title("microDictate")
-            .inner_size(WIDGET_WIDTH, WIDGET_HEIGHT)
-            .resizable(false)
-            .decorations(false)
-            .transparent(true)
-            .no_redirection_bitmap(true)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .shadow(false)
-            .focusable(false)
-            .visible(false)
-            .build()
-            .map_err(|error| format!("Не удалось создать окно диктовки: {error}"))?;
-    // Виджет не интерактивен: клики проходят сквозь него в чужие окна.
-    // На Linux это применяется после показа окна (apply_clickthrough):
-    // tao паникует, пока GTK-окно скрыто и не реализовано.
-    #[cfg(target_os = "windows")]
-    let _ = window.set_ignore_cursor_events(true);
+    let window = WindowBuilder::new(WIDGET_LABEL)
+        .title("microDictate")
+        .inner_size(WIDGET_WIDTH, WIDGET_HEIGHT)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .shadow(false)
+        .focusable(false)
+        .visible(false)
+        .build()
+        .map_err(|error| format!("Не удалось создать окно диктовки: {error}"))?;
+    window.set_ignore_cursor_events(true)?;
     Ok(window)
-}
-
-/// Включить «клики сквозь виджет». На Windows — сразу при создании окна;
-/// на Linux — после показа: GTK должен успеть реализовать окно, иначе
-/// обработчик CursorIgnoreEvents в tao падает на `window().unwrap()`.
-fn apply_clickthrough(_window: &tauri::WebviewWindow) {
-    #[cfg(not(target_os = "windows"))]
-    {
-        let window = _window.clone();
-        std::thread::spawn(move || {
-            for attempt in 0..10u32 {
-                std::thread::sleep(std::time::Duration::from_millis(150));
-                match window.set_ignore_cursor_events(true) {
-                    Ok(()) => {
-                        if attempt > 0 {
-                            eprintln!("[microDictate] click-through включён (попытка {attempt})");
-                        }
-                        return;
-                    }
-                    Err(error) => {
-                        eprintln!("[microDictate] click-through не применён: {error}");
-                    }
-                }
-            }
-            eprintln!("[microDictate] click-through так и не применился после 10 попыток");
-        });
-    }
 }
 
 /// Позиция курсора в физических пикселях экрана.
@@ -254,16 +217,8 @@ fn cursor_position() -> Option<(i32, i32)> {
 
 /// Целевая позиция ОКНА (физические px) для данного положения курсора:
 /// пилюля справа-снизу от курсора, у правого/нижнего края — зеркалим, кламп к монитору.
-fn compute_window_target(window: &tauri::WebviewWindow, cursor: (i32, i32)) -> (i32, i32) {
+fn compute_window_target(window: &Window, cursor: (i32, i32)) -> (i32, i32) {
     let (cx, cy) = cursor;
-    let scale = window.scale_factor().unwrap_or(1.0);
-    let pill_w = (pill_width(window.app_handle()) * scale).round() as i32;
-    let pill_h = (PILL_HEIGHT * scale).round() as i32;
-    let off_x = (CURSOR_OFFSET_X * scale).round() as i32;
-    let off_y = (CURSOR_OFFSET_Y * scale).round() as i32;
-
-    let mut px = cx + off_x;
-    let mut py = cy + off_y;
     let monitor = window
         .available_monitors()
         .ok()
@@ -278,6 +233,14 @@ fn compute_window_target(window: &tauri::WebviewWindow, cursor: (i32, i32)) -> (
             })
         })
         .or_else(|| window.current_monitor().ok().flatten());
+    let scale = monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
+    let pill_w = (pill_width(window.app_handle()) * scale).round() as i32;
+    let pill_h = (PILL_HEIGHT * scale).round() as i32;
+    let off_x = (CURSOR_OFFSET_X * scale).round() as i32;
+    let off_y = (CURSOR_OFFSET_Y * scale).round() as i32;
+
+    let mut px = cx + off_x;
+    let mut py = cy + off_y;
     if let Some(monitor) = monitor {
         let pos = monitor.position();
         let size = monitor.size();
@@ -306,16 +269,10 @@ fn spawn_follow_thread(app: AppHandle, stop: Arc<AtomicBool>, generation: u64) {
             let mut current: Option<(i32, i32)> = None;
             while !stop.load(Ordering::Acquire) {
                 std::thread::sleep(Duration::from_millis(16));
-                let Some(window) = app.get_webview_window(WIDGET_LABEL) else {
-                    continue;
-                };
-                if !window.is_visible().unwrap_or(false) {
-                    current = None;
-                    continue;
-                }
                 let Some(cursor) = cursor_position() else {
                     continue;
                 };
+                let window = Window::new(WIDGET_LABEL);
                 let target = compute_window_target(&window, cursor);
                 let next = match current {
                     None => target,
@@ -325,12 +282,13 @@ fn spawn_follow_thread(app: AppHandle, stop: Arc<AtomicBool>, generation: u64) {
                         (nx, ny)
                     }
                 };
+                if current == Some(next) {
+                    continue;
+                }
                 current = Some(next);
                 if let Some(state) = app.try_state::<DictationState>() {
                     state.generation.run(generation, || {
-                        let _ = window.set_position(Position::Physical(PhysicalPosition::new(
-                            next.0, next.1,
-                        )));
+                        let _ = window.set_position(PhysicalPosition::new(next.0, next.1));
                     });
                 }
             }
@@ -367,7 +325,7 @@ fn spawn_current(
         .try_state::<DictationState>()
         .and_then(|state| state.generation.register(generation));
     if let Some(registration) = registration {
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             let _ = futures_util::future::Abortable::new(task, registration).await;
         });
     }
@@ -381,7 +339,7 @@ fn schedule_hide(app: &AppHandle, generation: u64, delay_ms: u64) {
         tokio::time::sleep(Duration::from_millis(560)).await;
         if let Some(state) = app2.try_state::<DictationState>() {
             state.generation.run(generation, || {
-                if let Some(window) = app2.get_webview_window(WIDGET_LABEL) {
+                if let Some(window) = app2.get_window(WIDGET_LABEL) {
                     let _ = window.hide();
                 }
                 stop_follow_thread(&app2);
@@ -403,10 +361,9 @@ fn show_error_transiently(app: &AppHandle, generation: u64, message: &str) {
     if let Ok(window) = ensure_widget_window(app) {
         if let Some(cursor) = cursor_position() {
             let (x, y) = compute_window_target(&window, cursor);
-            let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+            let _ = window.set_position(PhysicalPosition::new(x, y));
         }
         let _ = window.show();
-        apply_clickthrough(&window);
     }
     emit_error_and_hide(app, generation, message);
 }
@@ -538,10 +495,9 @@ fn begin_locked(app: AppHandle) -> Result<(), String> {
     *state.session.lock().map_err(|_| "Недоступна диктовка")? = Some(session.clone());
     if let Some(cursor) = cursor_position() {
         let (x, y) = compute_window_target(&window, cursor);
-        let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+        let _ = window.set_position(PhysicalPosition::new(x, y));
     }
     let _ = window.show();
-    apply_clickthrough(&window);
     let follow_stop = Arc::new(AtomicBool::new(false));
     *state
         .follow_stop
@@ -723,10 +679,27 @@ pub fn shutdown(app: &AppHandle) {
             stop_session(&session);
         }
     }
-    if let Some(window) = app.get_webview_window(WIDGET_LABEL) {
+    if let Some(window) = app.get_window(WIDGET_LABEL) {
         let _ = window.hide();
     }
     stop_follow_thread(app);
+}
+
+// ===== Команды =====
+
+pub fn microdictate_start(app: AppHandle) -> Result<(), String> {
+    microdictate_begin(app)
+}
+
+pub fn microdictate_stop(app: AppHandle) -> Result<(), String> {
+    microdictate_finish(app)
+}
+
+/// Виджет сообщает фактическую ширину пилюли — для корректного зеркалирования у края экрана.
+pub fn microdictate_report_layout(state: State<'_, DictationState>, width: f64) {
+    state
+        .pill_width
+        .store(width.max(60.0) as usize, Ordering::Release);
 }
 
 #[cfg(test)]
@@ -746,24 +719,4 @@ mod buffer_tests {
         assert_eq!(buffer.samples.capacity(), 0);
         assert!(!buffer.append(&[10]));
     }
-}
-
-// ===== Команды =====
-
-#[tauri::command]
-pub fn microdictate_start(app: AppHandle) -> Result<(), String> {
-    microdictate_begin(app)
-}
-
-#[tauri::command]
-pub fn microdictate_stop(app: AppHandle) -> Result<(), String> {
-    microdictate_finish(app)
-}
-
-/// Виджет сообщает фактическую ширину пилюли — для корректного зеркалирования у края экрана.
-#[tauri::command]
-pub fn microdictate_report_layout(state: State<'_, DictationState>, width: f64) {
-    state
-        .pill_width
-        .store(width.max(60.0) as usize, Ordering::Release);
 }

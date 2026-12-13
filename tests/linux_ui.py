@@ -1,4 +1,4 @@
-"""Display-state journeys for native Debian WebKitGTK; never modifies app code."""
+"""Display-state journeys for native Debian Electron; never modifies app code."""
 import base64
 import html
 import json
@@ -24,7 +24,7 @@ class NativeUI:
         self.desktop = desktop
         self.current = ''
         self.scrollshots = {}
-        self.font_scale = float(os.environ.get('GDK_DPI_SCALE', '1'))
+        self.device_scale = float(os.environ.get('MICRO_DEVICE_SCALE', '1'))
         self.geometries = []
 
     def until(self, fn, timeout=10):
@@ -53,8 +53,8 @@ class NativeUI:
     def click(self, selector):
         element = self.element(selector)
         tag = self.execute('return document.querySelector(arguments[0])?.tagName', [selector])
-        if self.font_scale != 1 and tag == 'BUTTON':
-            # Native keyboard activation avoids WebKitGTK's scale-sensitive
+        if self.device_scale != 1 and tag == 'BUTTON':
+            # Native keyboard activation avoids Electron's scale-sensitive
             # pointer coordinates. Scale 1 retains the real pointer journey.
             self.command('POST', f'/element/{element}/value', {'text': '\ue007'})
         else:
@@ -80,7 +80,7 @@ class NativeUI:
         except Exception as error:
             errors.append(str(error))
         if self.desktop:
-            # Desktop evidence must survive invalid/blank WebView captures too.
+            # Desktop evidence must survive invalid/blank renderer captures too.
             try:
                 self.capture_desktop()
             except Exception as error:
@@ -89,6 +89,11 @@ class NativeUI:
             raise AssertionError('; '.join(errors))
         if self.desktop:
             self.capture_scroll_states()
+
+    def desktop_rect(self):
+        # ChromeDriver window geometry is in DIPs, scrot reads physical pixels.
+        rect = self.command('GET', '/window/rect')
+        return {key: round(rect[key] * self.device_scale) for key in ['x', 'y', 'width', 'height']}
 
     def capture_desktop(self):
         recorder = self.current.startswith('recorder-')
@@ -100,7 +105,7 @@ class NativeUI:
             if not recorder:
                 return
             if rect is None:
-                rect = self.command('GET', '/window/rect')
+                rect = self.desktop_rect()
             from PIL import Image
             with Image.open(path) as frame:
                 point = (int(rect['x'] + rect['width'] / 2), int(rect['y'] + rect['height'] / 2))
@@ -128,9 +133,9 @@ class NativeUI:
                 visible = max(ImageStat.Stat(image.convert('RGB')).stddev) > 2
             if visible:
                 return
-            # DOM readiness does not guarantee a WebKit compositor frame yet.
+            # DOM readiness does not guarantee a Chromium compositor frame yet.
             # Poll only valid flat frames, never assertions or driver failures.
-            assert time.monotonic() < deadline, 'Blank/flat WebView screenshot after 3s readiness wait'
+            assert time.monotonic() < deadline, 'Blank/flat renderer screenshot after 3s readiness wait'
             time.sleep(.1)
 
     def capture_scroll_states(self):
@@ -183,8 +188,8 @@ class NativeUI:
         report = {**INVENTORY, 'checks': checks,
                   'integrationChecks': [r for r in self.results if not r['name'].startswith('UI ')],
                   'statusDefinition': 'Entrypoint inventory describes planned automation. Only checks with status=passed establish executed checks for this run.',
-                  'fontScale': os.environ.get('GDK_DPI_SCALE', '1')}
-        report['buttonInteraction'] = 'native pointer' if self.font_scale == 1 else 'native Enter; scaled-pointer interoperability is uncovered'
+                  'deviceScale': os.environ.get('MICRO_DEVICE_SCALE', '1')}
+        report['buttonInteraction'] = 'native pointer' if self.device_scale == 1 else 'native Enter; scaled-pointer interoperability is uncovered'
         report['windowGeometries'] = self.geometries
         (self.output / 'coverage.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
         cards = []
@@ -207,9 +212,9 @@ class NativeUI:
     def size(self, width, height, right_aligned=False):
         ratio = self.execute('return window.devicePixelRatio || 1')
         assert isinstance(ratio, (int, float)) and 0 < ratio <= 4, f'Invalid devicePixelRatio: {ratio}'
-        physical_width, physical_height = round(width * ratio), round(height * ratio)
-        x = max(10, int(os.environ.get('MICROTHINGS_CI_DESKTOP_WIDTH', '3600')) - physical_width - 16) if right_aligned else 10
-        native = {'x': x, 'y': 16 if right_aligned else 10, 'width': physical_width, 'height': physical_height}
+        logical_width = round(int(os.environ.get('MICROTHINGS_CI_DESKTOP_WIDTH', '3600')) / ratio)
+        x = max(10, logical_width - width - 16) if right_aligned else 10
+        native = {'x': x, 'y': 16 if right_aligned else 10, 'width': width, 'height': height}
         self.command('POST', '/window/rect', native)
         def ready():
             viewport = self.execute('return {width: innerWidth, height: innerHeight}')
@@ -222,7 +227,7 @@ class NativeUI:
     def theme(self, theme):
         if self.execute('return location.pathname') not in ['/', '/index.html']:
             value = self.command('POST', '/execute/async', {
-                'script': "const done=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke('open_main_settings',{section:'general'}).then(()=>done({ok:true}),e=>done({ok:false,error:String(e)}));",
+                'script': "const done=arguments[arguments.length-1];window.microThings.invoke('open_main_settings',{section:'general'}).then(()=>done({ok:true}),e=>done({ok:false,error:String(e)}));",
                 'args': []})
             assert value['ok'], value
         self.window(['/', '/index.html'])
@@ -390,7 +395,7 @@ class NativeUI:
 
     def transparent_corners(self, screenshot):
         from PIL import Image
-        rect = self.command('GET', '/window/rect')
+        rect = self.desktop_rect()
         x, y = int(rect['x']), int(rect['y'])
         width, height = int(rect['width']), int(rect['height'])
         with Image.open(self.output / f'{screenshot}-desktop.png') as image:

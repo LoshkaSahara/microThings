@@ -164,7 +164,3 @@ desktop.ini
 !.specify/workflows/speckit/workflow.yml
 __pycache__/
 *.pyc
-
-# Native resources generated only by the manual packaging workflow.
-src-tauri/webview2-runtime/
-src-tauri/ci-icons/

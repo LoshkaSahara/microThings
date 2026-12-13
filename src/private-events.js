@@ -1,8 +1,6 @@
-// Sensitive native events are dispatched only inside their destination webview.
-// Tauri's global event bus is reserved for non-sensitive notifications.
+import { listen } from './desktop.js';
+
+// Only the main process can deliver private events to the designated window.
 export function listenPrivateEvent(event, handler) {
-  const name = `microthings-private:${event}`;
-  const listener = ({ detail }) => handler({ payload: detail });
-  window.addEventListener(name, listener);
-  return Promise.resolve(() => window.removeEventListener(name, listener));
+  return listen('microthings-private:' + event, handler);
 }

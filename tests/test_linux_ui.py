@@ -15,17 +15,20 @@ from linux_webdriver import request_value, invocation_value
 
 
 class HarnessTests(unittest.TestCase):
-    def test_sizes_convert_requested_css_pixels_to_native_screen_pixels(self):
+    def test_chromedriver_sizes_are_logical_and_desktop_samples_are_physical(self):
         for ratio in [1, 1.5, 2]:
             calls = []
             def execute(script, args=None):
                 if script == 'return window.devicePixelRatio || 1':
                     return ratio
                 return {'width': 620, 'height': 380}
-            ui, _ = self.harness(command=lambda *args: calls.append(args), execute=execute)
+            bounds = {'x': 10, 'y': 10, 'width': 620, 'height': 380}
+            with patch.dict(os.environ, {'MICRO_DEVICE_SCALE': str(ratio)}):
+                ui, _ = self.harness(command=lambda *args: bounds if args[0] == 'GET' else calls.append(args), execute=execute)
             ui.settle = lambda: None
             ui.size(620, 380)
-            self.assertIn(('POST', '/window/rect', {'x': 10, 'y': 10, 'width': round(620 * ratio), 'height': round(380 * ratio)}), calls)
+            self.assertIn(('POST', '/window/rect', bounds), calls)
+            self.assertEqual(ui.desktop_rect(), {key: round(value * ratio) for key, value in bounds.items()})
             self.assertEqual(ui.geometries[-1]['viewport'], {'width': 620, 'height': 380})
 
     def test_audio_metadata_requires_both_tracks_and_rejects_media_errors(self):
@@ -61,7 +64,7 @@ class HarnessTests(unittest.TestCase):
             def command(method, route, body=None):
                 calls.append((method, route, body))
                 return {'element-6066-11e4-a52e-4f735466cecf': 'synthetic-button'}
-            with self.subTest(scale=scale), patch.dict(os.environ, {'GDK_DPI_SCALE': scale}):
+            with self.subTest(scale=scale), patch.dict(os.environ, {'MICRO_DEVICE_SCALE': scale}):
                 ui, _ = self.harness(command=command, execute=lambda *args: 'BUTTON')
                 ui.settle = lambda: None
                 ui.click('#button')

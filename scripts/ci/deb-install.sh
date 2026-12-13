@@ -16,10 +16,16 @@ dpkg-deb --contents "$package"
 apt-get update
 apt-get install -y --no-install-recommends "./$package"
 test "$(dpkg-query -W -f='${db:Status-Status}' micro-things)" = installed
-test "$(dpkg-query -W -f='${db:Status-Status}' gstreamer1.0-plugins-bad)" = installed
+for dependency in libpulse0 pulseaudio-utils libglib2.0-bin libgtk-3-0t64 libnss3 libxkbcommon0; do
+  dpkg-deb --field "$package" Depends | grep -F "$dependency"
+done
+test -u /opt/microThings/chrome-sandbox
+test -x /opt/microThings/resources/microthings
+test -r /opt/microThings/resources/app/electron/main.cjs
 test -x /usr/bin/microthings
 test -f /usr/share/applications/microThings.desktop
 ldd /usr/bin/microthings > test-results/linux-ldd.log
+ldd /opt/microThings/resources/microthings >> test-results/linux-ldd.log
 if grep -q 'not found' test-results/linux-ldd.log; then cat test-results/linux-ldd.log; exit 1; fi
 # The clean installation must resolve runtime dependencies through the package,
 # before any GUI test infrastructure or development libraries are installed.

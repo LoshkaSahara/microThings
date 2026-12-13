@@ -1,4 +1,4 @@
-// Executed inside the actual WebKitGTK WebView and by isolated harness tests.
+// Executed inside the actual Electron renderer and by isolated harness tests.
 function auditUI(required) {
   const issues = [];
   const styleOf = element => getComputedStyle(element);

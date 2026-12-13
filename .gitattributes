@@ -11,3 +11,5 @@ specs/** text eol=lf
 # CI shell scripts must execute in Linux after a Windows checkout.
 scripts/ci/*.sh text eol=lf
 tests/*.py text eol=lf
+# The UI provenance manifest hashes the original SVG bytes.
+assets/icons/lucide/*.svg text eol=lf

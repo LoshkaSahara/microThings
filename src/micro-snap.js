@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, listen } from './desktop.js';
 import { applyMicroCaptureIcons } from './microcapture-icons.js';
 import { resizeRegion, translateAnnotation, boundedScreenRect } from './snap-geometry.js';
 
@@ -1765,8 +1765,7 @@ function loadRawFrame(nextInit) {
   const fetchStarted = performance.now();
   const width = Number(nextInit.frameWidth) || 0;
   const height = Number(nextInit.frameHeight) || 0;
-  fetch(`http://microsnap-frame.localhost/frame/${encodeURIComponent(nextInit.windowLabel)}`, { cache: 'no-store' })
-    .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.arrayBuffer(); })
+  invoke('micro_snap_frame')
     .then(buffer => {
       if (sequence !== sessionSequence) return;
       if (!width || !height || buffer.byteLength !== width * height * 4) throw new Error('Некорректный размер кадра');
@@ -1819,6 +1818,7 @@ function startSession(nextInit = {}) {
   else if (nextInit.screenshot) loadLegacyScreenshot(nextInit.screenshot);
   else { sourceImage.width = 0; sourceImage.height = 0; root.style.visibility = 'visible'; if (mode === 'select') showError('Не удалось подготовить снимок экрана.'); acknowledgeCurrentSession(); }
 }
-window.__MICROSNAP_START__ = startSession;
+listen('utility-hub-theme-changed', ({ payload }) => window.__MICROTHINGS_SET_THEME_MODE__?.(payload.themeMode));
+listen('snap-start', ({ payload }) => startSession(payload));
 if (init.mode === 'prewarm') root.style.visibility = 'hidden'; else startSession(init);
 invoke('micro_snap_overlay_ready').catch(error => console.warn('[microSnap] frontend-ready handshake failed:', error));

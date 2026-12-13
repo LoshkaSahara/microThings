@@ -2268,7 +2268,7 @@ html, body { min-width: 0; min-height: 0; }
 }
 
 
-/* r48: consistent custom dropdowns for inspector selects across Windows/WebView2. */
+/* r48: consistent custom dropdowns for inspector selects across Windows/Chromium. */
 .inspector-select {
   position: relative;
   display: block;
@@ -2761,7 +2761,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .properties-empty-icon { border: 0; }
 .preview-seek { height: 14px; }
 
-/* r70.1: inspector dropdowns use one explicit SVG chevron, never a native WebView arrow. */
+/* r70.1: inspector dropdowns use one explicit SVG chevron, never a native Chromium arrow. */
 .inspector-select-trigger {
   -webkit-appearance: none;
   appearance: none;
@@ -3644,7 +3644,7 @@ html[data-theme="dark"] .inspector-outline-style select {
   border-top: 1px solid var(--line) !important;
 }
 
-/* Rounded native window surface; keep the WebView canvas clear outside the app shell. */
+/* Rounded native window surface; keep the Chromium canvas clear outside the app shell. */
 :root, html, body { background: transparent !important; }
 html, body { overflow: hidden !important; }
 .capture-app {

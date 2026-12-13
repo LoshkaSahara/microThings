@@ -56,7 +56,7 @@ def generate():
         name = relative.removeprefix("node_modules/")
         version = package["version"]
         texts = license_texts(directory) if directory.is_dir() else []
-        if name in ("mediabunny", "@tauri-apps/api") and not texts:
+        if name in ("mediabunny", "electron") and not texts:
             raise ValueError(f"Install runtime dependency notices first: {name}")
         rows.append((f"npm: {name} {version}", package.get("license", "See upstream package"),
                      f"https://www.npmjs.com/package/{name}/v/{version}", texts))
@@ -73,7 +73,7 @@ def generate():
     sections = ["Third-party dependency licenses for the locked microThings source\n"
                 "Exact source releases: the package URLs below. Unmodified dependency source\n"
                 "is available from those releases. Own source is covered by LICENSE; artwork\n"
-                "and separately downloaded FFmpeg/WebView2 have their own notices.\n"
+                "and separately downloaded FFmpeg and Chromium have their own notices.\n"
                 "Optional/build-only packages may have metadata only when not installed on\n"
                 "this platform. Reproduce with python scripts/third-party-licenses.py after\n"
                 "cargo fetch --locked and npm ci.\n"]

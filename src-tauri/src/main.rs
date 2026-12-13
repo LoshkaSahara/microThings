@@ -1,5 +1,3 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 mod ai_providers;
 mod audio_devices;
 mod file_publish;
@@ -20,30 +18,26 @@ mod task_generation;
 // Shared by meeting/dictation start and stop to reserve audio sessions atomically.
 pub(crate) static AUDIO_LIFECYCLE: Mutex<()> = Mutex::new(());
 
-#[cfg(target_os = "windows")]
-use std::time::Duration;
+#[cfg(windows)]
 use std::time::Instant;
 use std::{
     fs,
     path::PathBuf,
-    str::FromStr,
     sync::{
         atomic::{AtomicBool, Ordering},
         Mutex,
     },
-    thread,
 };
+#[cfg(target_os = "windows")]
+use std::{thread, time::Duration};
 
 use serde_json::{json, Value};
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-};
-use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
-#[cfg(target_os = "windows")]
-use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+mod bridge;
+mod commands;
+mod host;
+mod runtime;
+mod shortcuts;
+use crate::host::{AppHandle, PhysicalPosition, Window, WindowBuilder};
 
 const MAX_IMAGE_PREVIEW_BYTES: u64 = 5 * 1024 * 1024;
 
@@ -94,10 +88,9 @@ fn image_mime_and_signature(extension: &str, bytes: &[u8]) -> Option<&'static st
     }
 }
 
-#[tauri::command]
 fn get_image_preview(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     path: String,
 ) -> Result<Option<String>, String> {
     ipc_scope::require_window(&window, &["quick-chat"])?;
@@ -133,15 +126,14 @@ fn get_image_preview(
 
 // Public frontend command wrapper. Keep the IPC name explicit so it exactly
 // matches invoke("generate_ai_response_stream") in src/chat.js.
-#[tauri::command(rename = "generate_ai_response_stream")]
 async fn invoke_generate_ai_response_stream(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     provider_id: String,
     model_id: String,
     messages: Vec<ai_providers::ChatApiMessage>,
     thinking_mode: Option<String>,
-    on_event: tauri::ipc::Channel<ai_providers::AiStreamChunk>,
+    on_event: bridge::Channel<ai_providers::AiStreamChunk>,
 ) -> Result<(), String> {
     ipc_scope::require_window(&window, &["quick-chat"])?;
     eprintln!(
@@ -163,10 +155,9 @@ async fn invoke_generate_ai_response_stream(
     .await
 }
 
-#[tauri::command(rename = "generate_ai_response")]
 async fn invoke_generate_ai_response(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     provider_id: String,
     model_id: String,
     messages: Vec<ai_providers::ChatApiMessage>,
@@ -183,9 +174,6 @@ async fn invoke_generate_ai_response(
 }
 
 /// Stream one append-only MP4 muxer chunk to the native export session.
-/// Keep the Tauri command at crate root so WebView2 resolves the command name
-/// consistently from every microCapture child window.
-#[tauri::command]
 fn write_export_mp4_blob_chunk(
     app: AppHandle,
     session_id: String,
@@ -202,7 +190,6 @@ fn write_export_mp4_blob_chunk(
 }
 
 /// Finalize and atomically publish the streamed MP4 assembled from chunks.
-#[tauri::command]
 async fn finish_media_recorder_mp4_export(
     app: AppHandle,
     options: crate::ipc_scope::FlatArgs<micro_capture::MediaRecorderExport>,
@@ -239,12 +226,10 @@ async fn finish_media_recorder_mp4_export(
 
 /// Optional x264 CRF refinement for all H.264 quality presets. If FFmpeg is
 /// unavailable or the result is larger, the already-saved input MP4 is kept.
-#[tauri::command]
 fn check_ffmpeg_h264_support(app: AppHandle) -> Value {
     micro_capture::check_ffmpeg_h264_support_impl(app)
 }
 
-#[tauri::command]
 async fn optimize_mp4_h264_ffmpeg(
     app: AppHandle,
     output_path: String,
@@ -286,8 +271,7 @@ fn load_settings(app: AppHandle) -> Result<Value, String> {
     serde_json::from_str(&content).map_err(|e| format!("Файл настроек повреждён: {e}"))
 }
 
-#[tauri::command(rename = "load_settings")]
-fn invoke_load_settings(app: AppHandle, window: WebviewWindow) -> Result<Value, String> {
+fn invoke_load_settings(app: AppHandle, window: Window) -> Result<Value, String> {
     ipc_scope::settings_for_reader(window.label(), &load_settings(app)?)
 }
 
@@ -676,8 +660,7 @@ fn validate_settings(settings: &Value) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-fn save_settings(app: AppHandle, window: WebviewWindow, settings: Value) -> Result<(), String> {
+fn save_settings(app: AppHandle, window: Window, settings: Value) -> Result<(), String> {
     let _settings_transaction = settings_store::LOCK
         .lock()
         .map_err(|_| "Не удалось заблокировать настройки")?;
@@ -708,14 +691,13 @@ fn save_settings(app: AppHandle, window: WebviewWindow, settings: Value) -> Resu
         .and_then(Value::as_bool)
         == Some(false)
     {
-        if let Some(window) = app.get_webview_window("quick-chat") {
+        if let Some(window) = app.get_window("quick-chat") {
             let _ = window.destroy();
         }
     }
     Ok(())
 }
 
-const TRAY_ID: &str = "microthings-tray";
 const DEFAULT_QUICK_CHAT_SHORTCUT: &str = "ctrl+space";
 const DEFAULT_MICRO_RECORD_SHORTCUT: &str = "ctrl+shift+f12";
 const DEFAULT_MICRO_SNAP_SHORTCUT: &str = "ctrl+alt+1";
@@ -724,142 +706,17 @@ const DEFAULT_MICRO_DICTATE_SHORTCUT: &str = "alt+q";
 static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 pub(crate) static MICRO_RECORD_LIFECYCLE_LOCK: Mutex<()> = Mutex::new(());
 
-/// Runtime source of truth for the main-window close behavior.
-/// It is synchronized with settings.json by set_tray_visible and initialized
-/// from settings before the main window starts receiving close requests.
-struct TrayBehaviorState(AtomicBool);
-
-/// Performs one coordinated shutdown for the tray's explicit Exit command
-/// and for closing the main window when "Свернуть в трей" is disabled. When
-/// that preference is enabled, CloseRequested hides the main window instead.
-fn request_application_shutdown(app: AppHandle) {
+async fn shutdown(app: AppHandle) {
     if SHUTDOWN_REQUESTED.swap(true, Ordering::SeqCst) {
-        eprintln!("[microThings][Shutdown] shutdown is already in progress");
         return;
     }
-
-    tauri::async_runtime::spawn(async move {
-        eprintln!("[microThings][Shutdown] application shutdown requested");
-
-        // Hide every app window immediately so nothing remains visible while
-        // the recording encoder is being finalized. Do not destroy WebViews
-        // during an in-flight IPC call; app.exit() tears them down together.
-        for (label, window) in app.webview_windows() {
-            if [
-                "main",
-                "quick-chat",
-                "micro-capture",
-                "capture-controls",
-                "micro-snap-editor",
-                "micro-snap-overlay",
-            ]
-            .contains(&label.as_str())
-                || label.starts_with("capture-overlay-")
-                || label.starts_with("micro-snap-overlay-")
-            {
-                let _ = window.hide();
-            }
-        }
-
-        // Unregister shortcuts first so no new child window or capture session
-        // can be started while shutdown is in progress.
-        let quick_chat_shortcut = stored_quick_chat_shortcut(&app);
-        if app
-            .global_shortcut()
-            .is_registered(quick_chat_shortcut.as_str())
-        {
-            if let Err(error) = app
-                .global_shortcut()
-                .unregister(quick_chat_shortcut.as_str())
-            {
-                eprintln!(
-                    "[microThings][Shutdown] could not unregister microChat shortcut: {error}"
-                );
-            }
-        }
-        let micro_snap_shortcut = stored_micro_snap_shortcut(&app);
-        if micro_snap_shortcut != quick_chat_shortcut
-            && micro_snap_shortcut != stored_micro_record_shortcut(&app)
-            && app
-                .global_shortcut()
-                .is_registered(micro_snap_shortcut.as_str())
-        {
-            if let Err(error) = app
-                .global_shortcut()
-                .unregister(micro_snap_shortcut.as_str())
-            {
-                eprintln!(
-                    "[microThings][Shutdown] could not unregister microSnap shortcut: {error}"
-                );
-            }
-        }
-        let micro_meet_shortcut = stored_micro_meet_shortcut(&app);
-        if micro_meet_shortcut != quick_chat_shortcut
-            && micro_meet_shortcut != stored_micro_record_shortcut(&app)
-            && micro_meet_shortcut != micro_snap_shortcut
-            && app
-                .global_shortcut()
-                .is_registered(micro_meet_shortcut.as_str())
-        {
-            if let Err(error) = app
-                .global_shortcut()
-                .unregister(micro_meet_shortcut.as_str())
-            {
-                eprintln!(
-                    "[microThings][Shutdown] could not unregister microMeet shortcut: {error}"
-                );
-            }
-        }
-        let micro_dictate_shortcut = stored_micro_dictate_shortcut(&app);
-        if micro_dictate_shortcut != quick_chat_shortcut
-            && micro_dictate_shortcut != stored_micro_record_shortcut(&app)
-            && micro_dictate_shortcut != micro_snap_shortcut
-            && micro_dictate_shortcut != micro_meet_shortcut
-            && app
-                .global_shortcut()
-                .is_registered(micro_dictate_shortcut.as_str())
-        {
-            if let Err(error) = app
-                .global_shortcut()
-                .unregister(micro_dictate_shortcut.as_str())
-            {
-                eprintln!(
-                    "[microThings][Shutdown] could not unregister microDictate shortcut: {error}"
-                );
-            }
-        }
-        #[cfg(target_os = "windows")]
-        {
-            let micro_record_shortcut = stored_micro_record_shortcut(&app);
-            if app
-                .global_shortcut()
-                .is_registered(micro_record_shortcut.as_str())
-            {
-                if let Err(error) = app
-                    .global_shortcut()
-                    .unregister(micro_record_shortcut.as_str())
-                {
-                    eprintln!("[microThings][Shutdown] could not unregister microRecord shortcut: {error}");
-                }
-            }
-        }
-
-        if let Err(error) = micro_capture::shutdown_capture(app.clone()).await {
-            eprintln!("[microThings][Shutdown] microCapture cleanup failed: {error}");
-        }
-        micro_snap::shutdown_micro_snap(app.clone());
-        micro_meet::shutdown_micro_meet(&app);
-        micro_dictate::shutdown(&app);
-
-        if let Some(tray) = app.tray_by_id(TRAY_ID) {
-            let _ = tray.set_visible(false);
-        }
-
-        eprintln!("[microThings][Shutdown] exiting Tauri event loop");
-        app.exit(0);
-    });
+    if let Err(error) = micro_capture::shutdown_capture(app.clone()).await {
+        eprintln!("[Shutdown] capture: {error}");
+    }
+    micro_snap::shutdown_micro_snap(app.clone());
+    micro_meet::shutdown_micro_meet(&app);
+    micro_dictate::shutdown(&app);
 }
-
 fn normalize_shortcut_spec(raw: &str) -> Result<String, String> {
     let parts: Vec<String> = raw
         .split('+')
@@ -1281,12 +1138,10 @@ fn set_global_shortcut_for_target(
     Ok(normalized)
 }
 
-#[tauri::command]
 fn set_quick_chat_shortcut(app: AppHandle, shortcut: String) -> Result<String, String> {
     set_global_shortcut_for_target(app, shortcut, ShortcutTarget::QuickChat)
 }
 
-#[tauri::command]
 fn set_micro_record_shortcut(app: AppHandle, shortcut: String) -> Result<String, String> {
     let _lifecycle = MICRO_RECORD_LIFECYCLE_LOCK
         .lock()
@@ -1294,7 +1149,6 @@ fn set_micro_record_shortcut(app: AppHandle, shortcut: String) -> Result<String,
     set_global_shortcut_for_target(app, shortcut, ShortcutTarget::MicroRecord)
 }
 
-#[tauri::command(rename = "set_micro_record_enabled")]
 fn set_micro_record_enabled_command(app: AppHandle, enabled: bool) -> Result<(), String> {
     eprintln!("[microRecord][IPC] set_micro_record_enabled received enabled={enabled}");
     let _lifecycle = MICRO_RECORD_LIFECYCLE_LOCK
@@ -1369,7 +1223,7 @@ fn set_micro_record_enabled_command(app: AppHandle, enabled: bool) -> Result<(),
         }
 
         // Disabled means no MicroRecord WebView remains allocated in the background.
-        for (label, window) in app.webview_windows() {
+        for (label, window) in app.windows() {
             if label == "micro-capture"
                 || label == "capture-controls"
                 || label == "capture-overlay"
@@ -1412,7 +1266,6 @@ fn resume_global_shortcut(app: &AppHandle, target: ShortcutTarget) -> Result<(),
     Ok(())
 }
 
-#[tauri::command]
 fn pause_micro_record_shortcut(app: AppHandle) -> Result<(), String> {
     let _lifecycle = MICRO_RECORD_LIFECYCLE_LOCK
         .lock()
@@ -1420,7 +1273,6 @@ fn pause_micro_record_shortcut(app: AppHandle) -> Result<(), String> {
     pause_global_shortcut(&app, ShortcutTarget::MicroRecord)
 }
 
-#[tauri::command]
 fn resume_micro_record_shortcut(app: AppHandle) -> Result<(), String> {
     let _lifecycle = MICRO_RECORD_LIFECYCLE_LOCK
         .lock()
@@ -1428,96 +1280,62 @@ fn resume_micro_record_shortcut(app: AppHandle) -> Result<(), String> {
     resume_global_shortcut(&app, ShortcutTarget::MicroRecord)
 }
 
-#[tauri::command]
 fn pause_quick_chat_shortcut(app: AppHandle) -> Result<(), String> {
     pause_global_shortcut(&app, ShortcutTarget::QuickChat)
 }
 
-#[tauri::command]
 fn resume_quick_chat_shortcut(app: AppHandle) -> Result<(), String> {
     resume_global_shortcut(&app, ShortcutTarget::QuickChat)
 }
 
-#[tauri::command]
 fn set_micro_meet_shortcut(app: AppHandle, shortcut: String) -> Result<String, String> {
     set_global_shortcut_for_target(app, shortcut, ShortcutTarget::MicroMeet)
 }
 
-#[tauri::command]
 fn pause_micro_meet_shortcut(app: AppHandle) -> Result<(), String> {
     pause_global_shortcut(&app, ShortcutTarget::MicroMeet)
 }
 
-#[tauri::command]
 fn resume_micro_meet_shortcut(app: AppHandle) -> Result<(), String> {
     resume_global_shortcut(&app, ShortcutTarget::MicroMeet)
 }
 
-#[tauri::command]
 fn set_micro_dictate_shortcut(app: AppHandle, shortcut: String) -> Result<String, String> {
     set_global_shortcut_for_target(app, shortcut, ShortcutTarget::MicroDictate)
 }
 
-#[tauri::command]
 fn pause_micro_dictate_shortcut(app: AppHandle) -> Result<(), String> {
     pause_global_shortcut(&app, ShortcutTarget::MicroDictate)
 }
 
-#[tauri::command]
 fn resume_micro_dictate_shortcut(app: AppHandle) -> Result<(), String> {
     resume_global_shortcut(&app, ShortcutTarget::MicroDictate)
 }
 
-#[tauri::command]
 fn set_micro_snap_shortcut(app: AppHandle, shortcut: String) -> Result<String, String> {
     set_global_shortcut_for_target(app, shortcut, ShortcutTarget::MicroSnap)
 }
 
-#[tauri::command]
 fn pause_micro_snap_shortcut(app: AppHandle) -> Result<(), String> {
     pause_global_shortcut(&app, ShortcutTarget::MicroSnap)
 }
 
-#[tauri::command]
 fn resume_micro_snap_shortcut(app: AppHandle) -> Result<(), String> {
     resume_global_shortcut(&app, ShortcutTarget::MicroSnap)
 }
 
-#[tauri::command]
-fn set_autostart_enabled(app: AppHandle, enabled: bool) -> Result<bool, String> {
-    if enabled {
-        app.autolaunch()
-            .enable()
-            .map_err(|error| format!("Не удалось зарегистрировать автозапуск: {error}"))?;
-    } else {
-        app.autolaunch()
-            .disable()
-            .map_err(|error| format!("Не удалось удалить автозапуск: {error}"))?;
+fn set_autostart_enabled(_app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let actual = bridge::call("autostart", json!({"enabled":enabled}))?;
+    if actual != enabled {
+        return Err("Не удалось изменить автозапуск".into());
     }
-
-    // Do not report success based only on the requested operation: read back
-    // the Run-key state so the frontend switch mirrors the actual OS state.
-    let actual_state = app
-        .autolaunch()
-        .is_enabled()
-        .map_err(|error| format!("Не удалось проверить автозапуск: {error}"))?;
-    if actual_state != enabled {
-        return Err(format!(
-            "Система вернула состояние автозапуска {actual_state}, ожидалось {enabled}"
-        ));
-    }
-    eprintln!("[microThings][Autostart] enabled={actual_state}");
-    Ok(actual_state)
+    Ok(enabled)
 }
-
-#[tauri::command]
-fn is_autostart_enabled(app: AppHandle) -> Result<bool, String> {
-    app.autolaunch()
-        .is_enabled()
-        .map_err(|error| format!("Не удалось прочитать состояние автозапуска: {error}"))
+fn is_autostart_enabled(_app: AppHandle) -> Result<bool, String> {
+    bridge::call("autostart", json!({}))?
+        .as_bool()
+        .ok_or("Не удалось проверить автозапуск".into())
 }
-
-#[tauri::command]
 fn set_tray_visible(app: AppHandle, visible: bool) -> Result<(), String> {
     let _settings_transaction = settings_store::LOCK
         .lock()
@@ -1526,9 +1344,6 @@ fn set_tray_visible(app: AppHandle, visible: bool) -> Result<(), String> {
     // Update the persisted preference and the native runtime flag together.
     // CloseRequested reads the runtime flag, not the JSON file, so a close
     // immediately after toggling cannot observe a stale preference.
-    let tray = app
-        .tray_by_id(TRAY_ID)
-        .ok_or("Значок области уведомлений не создан")?;
     let path = settings_path(&app)?;
     let previous_settings = if path.exists() {
         let content = fs::read_to_string(&path)
@@ -1548,7 +1363,7 @@ fn set_tray_visible(app: AppHandle, visible: bool) -> Result<(), String> {
     settings_store::write(&path, serialized)
         .map_err(|error| format!("Не удалось сохранить настройку «Свернуть в трей»: {error}"))?;
 
-    if let Err(error) = tray.set_visible(visible) {
+    if let Err(error) = bridge::call("tray", json!({"visible":visible})) {
         // Keep the previous persisted value if Windows could not change the icon.
         if path.exists() {
             if let Ok(previous_content) = serde_json::to_string_pretty(&previous_settings) {
@@ -1560,85 +1375,26 @@ fn set_tray_visible(app: AppHandle, visible: bool) -> Result<(), String> {
         ));
     }
 
-    app.state::<TrayBehaviorState>()
-        .0
-        .store(visible, Ordering::Release);
     eprintln!("[microThings][Tray] minimize_to_tray={visible}; preference_saved=true; icon_visible={visible}");
     Ok(())
 }
 
-fn show_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-}
-
-fn create_system_tray(app: &mut tauri::App) -> tauri::Result<()> {
-    let icon = app
-        .default_window_icon()
-        .cloned()
-        .expect("В tauri.conf.json должен быть указан icons/icon.ico для системного трея");
-    let open_item = MenuItem::with_id(app, "open-main", "Открыть microThings", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit-app", "Выход", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
-
-    TrayIconBuilder::with_id(TRAY_ID)
-        .icon(icon)
-        .tooltip("microThings")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "open-main" => show_main_window(app),
-            "quit-app" => request_application_shutdown(app.clone()),
-            _ => {}
-        })
-        .build(app)?;
-
-    if !setting_bool(app.handle(), "/showTray", true) {
-        if let Some(tray) = app.tray_by_id(TRAY_ID) {
-            tray.set_visible(false)?;
-        }
-    }
-    Ok(())
-}
-
-/// Пути файлов, которые пользователь перетащил в окно, регистрируются здесь:
-/// для path_scope это единственный доверенный источник путей помимо системных
-/// диалогов (pick_save_path / pick_open_paths). Навешивается на каждое окно,
-/// включая созданные после запуска (quick-chat и другие).
-fn register_drag_drop_paths(window: &WebviewWindow) {
-    // Native webview events cannot be forged via core:event:emit.
-    window.on_webview_event(move |event| {
-        if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-            path_scope::register_user_paths(
-                paths.iter().map(|path| path.to_string_lossy().into_owned()),
-            );
-        }
-    });
-}
-
-#[tauri::command]
 async fn open_quick_chat(app: AppHandle) -> Result<(), String> {
-    // Window creation uses WebView2 on Windows; run it on a blocking worker to avoid
-    // blocking the command/UI thread during native WebView initialization.
-    tauri::async_runtime::spawn_blocking(move || show_quick_chat(&app, None))
+    crate::runtime::spawn_blocking(move || show_quick_chat(&app, None))
         .await
         .map_err(|e| format!("Не удалось создать окно microChat: {e}"))?
 }
 
-#[tauri::command]
 async fn open_micro_capture(app: AppHandle) -> Result<(), String> {
     if !micro_record_enabled(&app) {
         return Err("microRecord отключён в настройках мини-приложений".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::spawn_blocking(move || {
         let _lifecycle = MICRO_RECORD_LIFECYCLE_LOCK.lock().map_err(|_| "Не удалось получить блокировку состояния microRecord")?;
         if !micro_record_enabled(&app) {
             return Err("microRecord отключён в настройках мини-приложений".into());
         }
-        let window = if let Some(existing) = app.get_webview_window("micro-capture") {
+        let window = if let Some(existing) = app.get_window("micro-capture") {
             existing
         } else {
             let settings = load_settings(app.clone()).unwrap_or_else(|_| json!({}));
@@ -1651,11 +1407,7 @@ async fn open_micro_capture(app: AppHandle) -> Result<(), String> {
                     None => "system".into(),
                 });
             let theme = if theme_mode == "dark" || (theme_mode == "system" && settings.pointer("/darkTheme").and_then(Value::as_bool) == Some(true)) { "dark" } else { "light" };
-            let initialization_script = format!(
-                "window.__MICROCAPTURE_THEME_MODE__ = {}; window.__MICROCAPTURE_INITIAL_THEME__ = {};",
-                serde_json::to_string(&theme_mode).unwrap_or_else(|_| "\"system\"".into()),
-                serde_json::to_string(theme).unwrap_or_else(|_| "\"light\"".into()),
-            );
+            let init=json!({"__MICROCAPTURE_THEME_MODE__":theme_mode,"__MICROCAPTURE_INITIAL_THEME__":theme});
 
             // Size the editor relative to the primary monitor's work area so it fits
             // both compact laptop displays and larger desktop monitors.
@@ -1665,9 +1417,9 @@ async fn open_micro_capture(app: AppHandle) -> Result<(), String> {
                 .flatten()
                 .map(|monitor| {
                     let scale_factor = monitor.scale_factor().max(1.0);
-                    let work_area = monitor.work_area();
-                    let available_width = f64::from(work_area.size.width) / scale_factor;
-                    let available_height = f64::from(work_area.size.height) / scale_factor;
+                    let work_area = monitor.size();
+                    let available_width = f64::from(work_area.width) / scale_factor;
+                    let available_height = f64::from(work_area.height) / scale_factor;
                     let minimum_width = 700.0_f64.min(available_width);
                     let minimum_height = 500.0_f64.min(available_height);
                     (
@@ -1677,18 +1429,16 @@ async fn open_micro_capture(app: AppHandle) -> Result<(), String> {
                 })
                 .unwrap_or((1180.0, 760.0));
 
-            WebviewWindowBuilder::new(&app, "micro-capture", WebviewUrl::App("microcapture.html".into()))
-                .initialization_script(initialization_script)
+            WindowBuilder::new("micro-capture")
+                .init(init)
                 .title("microRecord")
                 .inner_size(initial_width, initial_height)
                 .min_inner_size(680.0, 480.0)
                 .resizable(true)
-                .closable(true)
                 .decorations(false)
                 .transparent(true)
                 .shadow(false)
                 .center()
-                .prevent_overflow()
                 .visible(false)
                 .build()
                 .map_err(|error| format!("Не удалось создать окно microRecord: {error}"))?
@@ -1702,15 +1452,12 @@ async fn open_micro_capture(app: AppHandle) -> Result<(), String> {
     .map_err(|error| format!("Не удалось открыть microRecord: {error}"))?
 }
 
-#[tauri::command]
 async fn open_micro_meet(app: AppHandle) -> Result<(), String> {
     if !setting_bool(&app, "/apps/microMeet", true) {
         return Err("microMeet отключён в настройках мини-приложений".into());
     }
-    // Window creation uses WebView2 on Windows; run it on a blocking worker to avoid
-    // blocking the command/UI thread during native WebView initialization.
-    tauri::async_runtime::spawn_blocking(move || {
-        let window = if let Some(existing) = app.get_webview_window("micro-meet") {
+    crate::runtime::spawn_blocking(move || {
+        let window = if let Some(existing) = app.get_window("micro-meet") {
             existing
         } else {
             let settings = load_settings(app.clone()).unwrap_or_else(|_| json!({}));
@@ -1734,24 +1481,18 @@ async fn open_micro_meet(app: AppHandle) -> Result<(), String> {
             } else {
                 "light"
             };
-            let initialization_script = format!(
-                "window.__MICROMEET_THEME_MODE__ = {}; window.__MICROMEET_INITIAL_THEME__ = {};",
-                serde_json::to_string(&theme_mode).unwrap_or_else(|_| "\"system\"".into()),
-                serde_json::to_string(theme).unwrap_or_else(|_| "\"light\"".into()),
-            );
-            WebviewWindowBuilder::new(&app, "micro-meet", WebviewUrl::App("micromeet.html".into()))
-                .initialization_script(initialization_script)
+            let init =
+                json!({"__MICROMEET_THEME_MODE__":theme_mode,"__MICROMEET_INITIAL_THEME__":theme});
+            WindowBuilder::new("micro-meet")
+                .init(init)
                 .title("microMeet")
                 .inner_size(1400.0, 920.0)
                 .min_inner_size(1050.0, 680.0)
                 .resizable(true)
-                .closable(true)
                 .decorations(false)
                 .transparent(true)
-                .no_redirection_bitmap(true)
                 .shadow(false)
                 .center()
-                .prevent_overflow()
                 .visible(false)
                 .build()
                 .map_err(|error| format!("Не удалось создать окно microMeet: {error}"))?
@@ -1805,7 +1546,7 @@ pub(crate) fn capture_recordings_dir_opt(app: &AppHandle) -> Option<PathBuf> {
 
 /// Компактный виджет записи microMeet: ~370×76 (контент 52px + запасы под тень), поверх всех окон, без панели задач.
 pub(crate) fn show_recorder_widget(app: &AppHandle) {
-    if let Some(existing) = app.get_webview_window("micro-meet-recorder") {
+    if let Some(existing) = app.get_window("micro-meet-recorder") {
         let _ = existing.show();
         return;
     }
@@ -1830,11 +1571,7 @@ pub(crate) fn show_recorder_widget(app: &AppHandle) {
     } else {
         "light"
     };
-    let initialization_script = format!(
-        "window.__MICROMEET_THEME_MODE__ = {}; window.__MICROMEET_INITIAL_THEME__ = {};",
-        serde_json::to_string(&theme_mode).unwrap_or_else(|_| "\"system\"".into()),
-        serde_json::to_string(theme).unwrap_or_else(|_| "\"light\"".into()),
-    );
+    let init = json!({"__MICROMEET_THEME_MODE__":theme_mode,"__MICROMEET_INITIAL_THEME__":theme});
     // Стартовая позиция: правый верхний угол рабочего стола с отступом 16 px.
     let (x, y) = app
         .primary_monitor()
@@ -1846,27 +1583,19 @@ pub(crate) fn show_recorder_widget(app: &AppHandle) {
             (width - 370.0 - 16.0, 16.0)
         })
         .unwrap_or((400.0, 16.0));
-    let result = WebviewWindowBuilder::new(
-        app,
-        "micro-meet-recorder",
-        WebviewUrl::App("micromeet-recorder.html".into()),
-    )
-    .initialization_script(initialization_script)
-    .title("microMeet — запись")
-    .inner_size(370.0, 76.0)
-    .resizable(false)
-    .maximizable(false)
-    .minimizable(false)
-    .closable(true)
-    .decorations(false)
-    .transparent(true)
-    .no_redirection_bitmap(true)
-    .shadow(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .focused(false)
-    .position(x, y)
-    .build();
+    let result = WindowBuilder::new("micro-meet-recorder")
+        .init(init)
+        .title("microMeet — запись")
+        .inner_size(370.0, 76.0)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .position(x, y)
+        .build();
     if let Err(error) = result {
         eprintln!("[microThings][microMeet] не удалось создать виджет записи: {error}");
     }
@@ -1875,7 +1604,7 @@ pub(crate) fn show_recorder_widget(app: &AppHandle) {
 /// Скрыть главные окна на время записи (окна не уничтожаются).
 pub(crate) fn hide_main_windows(app: &AppHandle) {
     for label in ["main", "micro-meet"] {
-        if let Some(window) = app.get_webview_window(label) {
+        if let Some(window) = app.get_window(label) {
             let _ = window.hide();
         }
     }
@@ -1884,7 +1613,7 @@ pub(crate) fn hide_main_windows(app: &AppHandle) {
 /// Вернуть основное окно (виджет остаётся, запись продолжается).
 pub(crate) fn restore_main_window(app: &AppHandle) {
     for label in ["micro-meet", "main"] {
-        if let Some(window) = app.get_webview_window(label) {
+        if let Some(window) = app.get_window(label) {
             let _ = window.show();
             let _ = window.set_focus();
             return;
@@ -1893,7 +1622,6 @@ pub(crate) fn restore_main_window(app: &AppHandle) {
 }
 
 /// Кнопка «вернуться в microMeet» на виджете: показать главное окно, не останавливая запись.
-#[tauri::command]
 fn micromeet_show_main_window(app: AppHandle) -> Result<(), String> {
     restore_main_window(&app);
     Ok(())
@@ -1912,7 +1640,7 @@ pub(crate) fn micro_record_enabled(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
-fn quick_chat_initialization_script(app: &AppHandle) -> String {
+fn quick_chat_init(app: &AppHandle) -> Value {
     let settings = load_settings(app.clone()).unwrap_or_else(|_| json!({}));
     let theme_mode = settings
         .pointer("/themeMode")
@@ -1952,42 +1680,32 @@ fn quick_chat_initialization_script(app: &AppHandle) -> String {
         .and_then(|raw| normalize_shortcut_spec(raw).ok())
         .unwrap_or_else(|| DEFAULT_QUICK_CHAT_SHORTCUT.to_string());
 
-    format!(
-        "window.__UTILITY_HUB_THEME_MODE__ = {}; window.__UTILITY_HUB_CHAT_THEME__ = {}; window.__UTILITY_HUB_INITIAL_THEME__ = {}; window.__MICROCHAT_SHORTCUT__ = {};",
-        serde_json::to_string(theme_mode).unwrap_or_else(|_| "\"system\"".into()),
-        serde_json::to_string(quick_chat_mode).unwrap_or_else(|_| "\"system\"".into()),
-        serde_json::to_string(theme).unwrap_or_else(|_| "\"light\"".into()),
-        serde_json::to_string(&shortcut).unwrap_or_else(|_| "\"ctrl+space\"".into()),
-    )
+    json!({"__UTILITY_HUB_THEME_MODE__":theme_mode,"__UTILITY_HUB_CHAT_THEME__":quick_chat_mode,"__UTILITY_HUB_INITIAL_THEME__":theme,"__MICROCHAT_SHORTCUT__":shortcut})
 }
 
-#[tauri::command]
 fn close_quick_chat(app: AppHandle) -> Result<(), String> {
     eprintln!("[microChat][Rust] close_quick_chat command received");
 
-    let Some(window) = app.get_webview_window("quick-chat") else {
+    let Some(window) = app.get_window("quick-chat") else {
         eprintln!("[microChat][Rust] ERROR: window label 'quick-chat' was not found");
         return Err("Окно microChat не найдено (label: quick-chat)".to_string());
     };
 
-    eprintln!("[microChat][Rust] calling WebviewWindow::close() for label 'quick-chat'");
+    eprintln!("[microChat][Rust] calling Window::close() for label 'quick-chat'");
     match window.close() {
         Ok(()) => {
-            eprintln!("[microChat][Rust] WebviewWindow::close() returned Ok");
+            eprintln!("[microChat][Rust] Window::close() returned Ok");
             Ok(())
         }
         Err(error) => {
-            eprintln!("[microChat][Rust] ERROR: WebviewWindow::close() failed: {error}");
+            eprintln!("[microChat][Rust] ERROR: Window::close() failed: {error}");
             Err(format!("Не удалось закрыть окно microChat: {error}"))
         }
     }
 }
 
-#[tauri::command]
 fn open_main_settings(app: AppHandle, section: Option<String>) -> Result<(), String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or("Главное окно не найдено")?;
+    let window = app.get_window("main").ok_or("Главное окно не найдено")?;
     window.show().map_err(|e| e.to_string())?;
     window.set_focus().map_err(|e| e.to_string())?;
     let _ = private_events::send(
@@ -2037,30 +1755,25 @@ fn show_quick_chat(app: &AppHandle, selected_text: Option<String>) -> Result<(),
         payload
     };
 
-    let window = if let Some(existing) = app.get_webview_window("quick-chat") {
+    let window = if let Some(existing) = app.get_window("quick-chat") {
         existing
     } else {
-        let initialization_script = quick_chat_initialization_script(app);
-        let built =
-            WebviewWindowBuilder::new(app, "quick-chat", WebviewUrl::App("chat.html".into()))
-                .initialization_script(initialization_script)
-                .title("microChat")
-                .inner_size(720.0, 560.0)
-                .min_inner_size(620.0, 380.0)
-                .resizable(true)
-                .closable(true)
-                .decorations(false)
-                // Transparent native window lets the shared rounded HTML surface define its corners.
-                .transparent(true)
-                .no_redirection_bitmap(true)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .shadow(false)
-                .visible(false)
-                .build()
-                .map_err(|e| format!("Не удалось создать окно microChat: {e}"))?;
-        register_drag_drop_paths(&built);
-        built
+        let init = quick_chat_init(app);
+        WindowBuilder::new("quick-chat")
+            .init(init)
+            .title("microChat")
+            .inner_size(720.0, 560.0)
+            .min_inner_size(620.0, 380.0)
+            .resizable(true)
+            .decorations(false)
+            // Transparent native window lets the shared rounded HTML surface define its corners.
+            .transparent(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(false)
+            .visible(false)
+            .build()
+            .map_err(|e| format!("Не удалось создать окно microChat: {e}"))?
     };
     if setting_bool(app, "/quickChat/openAtCursor", true) {
         place_chat_near_cursor(&window);
@@ -2075,16 +1788,14 @@ fn show_quick_chat(app: &AppHandle, selected_text: Option<String>) -> Result<(),
     Ok(())
 }
 
-#[tauri::command]
 fn take_pending_quick_chat_context(
-    state: tauri::State<'_, QuickChatState>,
+    state: host::State<'_, QuickChatState>,
 ) -> Option<QuickChatOpened> {
     let mut pending = state.inner.lock().ok()?;
     pending.pending.take()
 }
 
-#[tauri::command]
-fn acknowledge_quick_chat_context(id: u64, state: tauri::State<'_, QuickChatState>) {
+fn acknowledge_quick_chat_context(id: u64, state: host::State<'_, QuickChatState>) {
     if let Ok(mut pending) = state.inner.lock() {
         if pending
             .pending
@@ -2097,7 +1808,7 @@ fn acknowledge_quick_chat_context(id: u64, state: tauri::State<'_, QuickChatStat
 }
 
 fn toggle_quick_chat(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("quick-chat") {
+    if let Some(window) = app.get_window("quick-chat") {
         if window.is_visible().unwrap_or(false) {
             let _ = window.hide();
             return;
@@ -2239,7 +1950,7 @@ fn capture_selected_text(app: &AppHandle) -> Option<String> {
     }
 }
 
-fn place_chat_near_cursor(window: &WebviewWindow) {
+fn place_chat_near_cursor(window: &Window) {
     #[cfg(target_os = "windows")]
     let cursor = {
         use windows_sys::Win32::Foundation::POINT;
@@ -2281,7 +1992,7 @@ fn place_chat_near_cursor(window: &WebviewWindow) {
     let size = monitor.size();
     let window_size = window
         .outer_size()
-        .unwrap_or(tauri::PhysicalSize::new(540, 430));
+        .unwrap_or(host::PhysicalSize::new(540, 430));
     let margin = 10;
     let x = (cx + 16)
         .min(position.x + size.width as i32 - window_size.width as i32 - margin)
@@ -2292,35 +2003,24 @@ fn place_chat_near_cursor(window: &WebviewWindow) {
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
-#[tauri::command]
-async fn copy_micro_snap_frame(
-    window: WebviewWindow,
-    request: tauri::ipc::Request<'_>,
-) -> Result<(), String> {
+async fn copy_micro_snap_frame(window: Window, body: Vec<u8>) -> Result<(), String> {
     micro_snap::require_micro_snap_window(&window)?;
-    let body = match request.body() {
-        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
-        tauri::ipc::InvokeBody::Json(_) => {
-            return Err("Некорректный формат снимка: ожидались сырые байты RGBA".into());
-        }
-    };
+
     let app = window.app_handle().clone();
     let overlay_window = window.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::spawn_blocking(move || {
         micro_snap::copy_micro_snap_frame_from_ipc(app, Some(overlay_window), &body)
     })
     .await
     .map_err(|error| format!("Не удалось выполнить копирование: {error}"))?
 }
 
-#[tauri::command]
-fn close_micro_snap(window: WebviewWindow) -> Result<(), String> {
+fn close_micro_snap(window: Window) -> Result<(), String> {
     micro_snap::require_micro_snap_window(&window)?;
     micro_snap::close_micro_snap(window.app_handle().clone())
 }
 
-#[tauri::command]
-fn micro_snap_overlay_ready(window: WebviewWindow) -> Result<(), String> {
+fn micro_snap_overlay_ready(window: Window) -> Result<(), String> {
     if window.label() != "micro-snap-editor"
         && window.label() != "micro-snap-overlay"
         && !window.label().starts_with("micro-snap-overlay-")
@@ -2330,395 +2030,121 @@ fn micro_snap_overlay_ready(window: WebviewWindow) -> Result<(), String> {
     micro_snap::mark_window_ready(&window)
 }
 
-#[tauri::command]
-fn micro_snap_session_ready(window: WebviewWindow) -> Result<(), String> {
+fn micro_snap_session_ready(window: Window) -> Result<(), String> {
     micro_snap::mark_session_ready(&window)
 }
 
-fn main() {
-    // WebKitGTK (Linux): DMABUF-рендерер мигает контентом при переключении вкладок
-    // (двойная перерисовка), особенно в виртуалках и на проблемных драйверах.
-    // Отключаем его до создания окна — рендер идёт через обычный путь, мигание уходит.
-    // Проверено на Debian 13 / VirtualBox: с этой переменной «двойная перестройка» пропадает.
-    // Переменные выставляются только если их ещё нет в окружении — пользователь может
-    // переопределить поведение (например, включить композитинг для диагностики).
-    #[cfg(target_os = "linux")]
-    if std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").is_err() {
-        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-    }
-    eprintln!("[microThings][BUILD] app_shell=r69; micro_record_ipc=r69; hotkey_flow=shared_microchat_backend; overlay_ready=nonblocking; mp4_pipeline=2026-11-04-r21; capture_pipeline=2026-11-04-r21; overlay_mode=all_monitors_shaded_simultaneously; overlay_reset_events=targeted_per_webview_every_open; overlay_session_id=monotonic; overlay_windows=one_per_monitor; selection_source=monitor_under_drag; controls_position=below_selection; controls_follow_cursor=false; viewport_sync=visible_webview_listener_handshake; monitor_diagnostics=rust_and_webview; capture_fps=60; source_update_interval=1ms-if-supported; capture_buffers=triple-buffered; encoder_clock=decoupled-from-wgc-callback; frame_source=mediabunny_webcodecs_video_sample_sink; compositor=canvas2d_annotations; encoder=webcodecs_avc_prefer_hardware_hint; cpu_fallback=enabled; micro_snap_frame_ipc=raw_rgba_protocol_r73; micro_snap_clipboard=raw_rgba_async_r73");
-    tauri::Builder::default()
-        .manage(QuickChatState::default())
-        .manage(micro_capture::CaptureState::default())
-        .manage(micro_meet::MeetState::default())
-        .manage(micro_dictate::DictationState::default())
-        .manage(TrayBehaviorState(AtomicBool::new(true)))
-        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, shortcut, event| {
-            if SHUTDOWN_REQUESTED.load(Ordering::Acquire) {
-                return;
-            }
-
-            let hotkey_callback_started = Instant::now();
-            let app_handle = app.clone();
-            let micro_snap_shortcut = stored_micro_snap_shortcut(&app_handle);
-            let is_micro_snap = Shortcut::from_str(&micro_snap_shortcut)
-                .map(|expected| shortcut == &expected)
-                .unwrap_or(false);
-
-            // Open the screenshot selector on key-down, without waiting for
-            // the user to release Ctrl/Alt/1. Other modules keep their
-            // existing release-triggered behavior.
-            if is_micro_snap && event.state() == ShortcutState::Pressed {
-                eprintln!("[microSnap][HOTKEY] shortcut matched on key-down after {:?}", hotkey_callback_started.elapsed());
-                thread::spawn(move || {
-                    if let Err(error) = micro_snap::open_micro_snap(&app_handle) {
-                        eprintln!("[microSnap] Не удалось начать захват: {error}");
-                    }
-                });
-                return;
-            }
-
-            // Диктовка: push-to-talk реагирует на нажатие/отпускание,
-            // обычный режим (переключение) — на отпускание.
-            let micro_dictate_shortcut = stored_micro_dictate_shortcut(&app_handle);
-            let is_micro_dictate = Shortcut::from_str(&micro_dictate_shortcut)
-                .map(|expected| shortcut == &expected)
-                .unwrap_or(false);
-            if is_micro_dictate {
-                let push_to_talk = stored_micro_dictate_push_to_talk(&app_handle);
-                let pressed = event.state() == ShortcutState::Pressed;
-                thread::spawn(move || {
-                    let result = if push_to_talk {
-                        if pressed {
-                            micro_dictate::microdictate_begin(app_handle)
-                        } else {
-                            micro_dictate::microdictate_finish(app_handle)
-                        }
-                    } else if !pressed {
-                        micro_dictate::microdictate_toggle(app_handle)
-                    } else {
-                        return;
-                    };
-                    if let Err(error) = result {
-                        eprintln!("[microDictate][HOTKEY] {error}");
-                    }
-                });
-                return;
-            }
-
-            if event.state() != ShortcutState::Released {
-                return;
-            }
-
-            let micro_record_shortcut = stored_micro_record_shortcut(&app_handle);
-            let is_micro_record = Shortcut::from_str(&micro_record_shortcut)
-                .map(|expected| shortcut == &expected)
-                .unwrap_or(false);
-            if is_micro_record {
-                #[cfg(target_os = "windows")]
-                thread::spawn(move || {
-                    if let Err(error) = micro_capture::open_capture_overlay(&app_handle) {
-                        eprintln!("[microRecord] Не удалось открыть выбор области: {error}");
-                    }
-                });
-                #[cfg(not(target_os = "windows"))]
-                eprintln!("[microRecord] Захват выделенной области пока доступен только в Windows.");
-            } else {
-                let micro_meet_shortcut = stored_micro_meet_shortcut(&app_handle);
-                let is_micro_meet = Shortcut::from_str(&micro_meet_shortcut)
-                    .map(|expected| shortcut == &expected)
-                    .unwrap_or(false);
-                if is_micro_meet {
-                    // Хоткей microMeet открывает (или выводит на передний план) окно;
-                    // запись стартуется кнопкой внутри приложения.
-                    thread::spawn(move || {
-                        let app = app_handle.clone();
-                        tauri::async_runtime::block_on(async move {
-                            if let Err(error) = open_micro_meet(app).await {
-                                eprintln!("[microMeet][HOTKEY] Не удалось открыть окно: {error}");
-                            }
-                        });
-                    });
-                } else {
-                    let quick_chat_shortcut = stored_quick_chat_shortcut(&app_handle);
-                    let is_quick_chat = Shortcut::from_str(&quick_chat_shortcut)
-                        .map(|expected| shortcut == &expected)
-                        .unwrap_or(false);
-                    if is_quick_chat {
-                        thread::spawn(move || toggle_quick_chat(&app_handle));
-                    }
-                }
-            }
-        }).build())
-        .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_autostart::Builder::new().app_name("microThings").build())
-        .register_uri_scheme_protocol("microsnap-frame", |context, request| {
-            micro_snap::frame_protocol_response(context.webview_label(), request)
-        })
-        .setup(|app| {
-            let minimize_to_tray = setting_bool(app.handle(), "/showTray", true);
-            app.state::<TrayBehaviorState>().0.store(minimize_to_tray, Ordering::Release);
-            create_system_tray(app)?;
-            portable::extend_asset_scope(app.handle());
-            eprintln!("[microThings][Tray] startup minimize_to_tray={minimize_to_tray}; portable_mode={}", portable::is_portable());
-            micro_snap::warm_up_micro_snap();
-            micro_snap::prewarm_micro_snap_windows(app.handle());
-
-            match migrate_micro_record_settings(app.handle()) {
+fn init(app: &AppHandle) -> Result<(), String> {
+    let visible = setting_bool(app, "/showTray", true);
+    bridge::call("tray", json!({"visible":visible}))?;
+    micro_snap::warm_up_micro_snap();
+    micro_snap::prewarm_micro_snap_windows(app);
+    match migrate_micro_record_settings(app) {
                 Ok(true) => eprintln!("[microRecord][Migration] legacy settings migrated; reserved Win + Shift + R replaced with Ctrl + Shift + F12 when needed."),
                 Ok(false) => {}
                 Err(error) => eprintln!("[microRecord][Migration][ERROR] {error}"),
             }
-            eprintln!("[microRecord][IPC] set_micro_record_enabled command is registered.");
+    eprintln!("[microRecord][IPC] set_micro_record_enabled command is registered.");
 
-            let mut quick_chat_shortcut = stored_quick_chat_shortcut(app.handle());
-            let mut micro_record_shortcut = stored_micro_record_shortcut(app.handle());
-            let mut quick_chat_registered = false;
-            #[cfg(target_os = "windows")]
-            let mut micro_record_registered = false;
-            if quick_chat_shortcut == micro_record_shortcut {
-                if micro_record_shortcut == DEFAULT_MICRO_RECORD_SHORTCUT {
-                    eprintln!("Сочетания microChat и microRecord совпали. Для microChat восстановлено Ctrl + Space.");
-                    match set_quick_chat_shortcut(app.handle().clone(), DEFAULT_QUICK_CHAT_SHORTCUT.to_string()) {
-                        Ok(updated) => { quick_chat_shortcut = updated; quick_chat_registered = true; }
-                        Err(error) => eprintln!("Не удалось восстановить сочетание microChat: {error}"),
-                    }
-                } else {
-                    eprintln!("Сочетания microChat и microRecord совпали. Для microRecord восстановлено Ctrl + Shift + F12.");
-                    match set_micro_record_shortcut(app.handle().clone(), DEFAULT_MICRO_RECORD_SHORTCUT.to_string()) {
-                        Ok(updated) => {
-                            micro_record_shortcut = updated;
-                            #[cfg(target_os = "windows")]
-                            { micro_record_registered = true; }
-                        }
-                        Err(error) => eprintln!("Не удалось восстановить сочетание microRecord: {error}"),
-                    }
+    let mut quick_chat_shortcut = stored_quick_chat_shortcut(app);
+    let mut micro_record_shortcut = stored_micro_record_shortcut(app);
+    let mut quick_chat_registered = false;
+    #[cfg(target_os = "windows")]
+    let mut micro_record_registered = false;
+    if quick_chat_shortcut == micro_record_shortcut {
+        if micro_record_shortcut == DEFAULT_MICRO_RECORD_SHORTCUT {
+            eprintln!("Сочетания microChat и microRecord совпали. Для microChat восстановлено Ctrl + Space.");
+            match set_quick_chat_shortcut(app.clone(), DEFAULT_QUICK_CHAT_SHORTCUT.to_string()) {
+                Ok(updated) => {
+                    quick_chat_shortcut = updated;
+                    quick_chat_registered = true;
                 }
+                Err(error) => eprintln!("Не удалось восстановить сочетание microChat: {error}"),
             }
-            if !quick_chat_registered {
-                if let Err(error) = app.global_shortcut().register(quick_chat_shortcut.as_str()) {
-                    eprintln!("Не удалось зарегистрировать сочетание microChat ({quick_chat_shortcut}): {error}. Измени его в разделе «Горячие клавиши».");
-                }
-            }
-            #[cfg(target_os = "windows")]
-            if !micro_record_registered && micro_record_enabled(app.handle()) {
-                if let Err(error) = app.global_shortcut().register(micro_record_shortcut.as_str()) {
-                    eprintln!("Не удалось зарегистрировать сочетание microRecord ({micro_record_shortcut}): {error}. Проверь, не занято ли оно другим приложением.");
-                }
-            } else if !micro_record_enabled(app.handle()) {
-                eprintln!("[microRecord][Module] disabled at startup; shortcut is not registered and no child window is created.");
-            }
-
-            let micro_meet_shortcut = stored_micro_meet_shortcut(app.handle());
-            let micro_snap_shortcut = stored_micro_snap_shortcut(app.handle());
-            if micro_snap_shortcut == quick_chat_shortcut
-                || micro_snap_shortcut == micro_record_shortcut
-                || micro_snap_shortcut == micro_meet_shortcut
+        } else {
+            eprintln!("Сочетания microChat и microRecord совпали. Для microRecord восстановлено Ctrl + Shift + F12.");
+            match set_micro_record_shortcut(app.clone(), DEFAULT_MICRO_RECORD_SHORTCUT.to_string())
             {
-                eprintln!("[microSnap][Shortcut] {micro_snap_shortcut} conflicts with another module; default Ctrl + Alt + 1 was not registered.");
-            } else if let Err(error) = app.global_shortcut().register(micro_snap_shortcut.as_str()) {
-                eprintln!("[microSnap][Shortcut] Не удалось зарегистрировать {micro_snap_shortcut}: {error}. Проверь, не занято ли сочетание другим приложением.");
-            } else {
-                eprintln!("[microSnap][Shortcut] registered {micro_snap_shortcut}");
-            }
-
-            if micro_meet_shortcut == quick_chat_shortcut
-                || micro_meet_shortcut == micro_record_shortcut
-                || micro_meet_shortcut == micro_snap_shortcut
-            {
-                eprintln!("[microMeet][Shortcut] {micro_meet_shortcut} conflicts with another module; hotkey was not registered.");
-            } else if let Err(error) = app.global_shortcut().register(micro_meet_shortcut.as_str()) {
-                eprintln!("[microMeet][Shortcut] Не удалось зарегистрировать {micro_meet_shortcut}: {error}. Проверь, не занято ли сочетание другим приложением.");
-            } else {
-                eprintln!("[microMeet][Shortcut] registered {micro_meet_shortcut}");
-            }
-
-            let micro_dictate_shortcut = stored_micro_dictate_shortcut(app.handle());
-            if micro_dictate_shortcut == quick_chat_shortcut
-                || micro_dictate_shortcut == micro_record_shortcut
-                || micro_dictate_shortcut == micro_snap_shortcut
-                || micro_dictate_shortcut == micro_meet_shortcut
-            {
-                eprintln!("[microDictate][Shortcut] {micro_dictate_shortcut} conflicts with another module; hotkey was not registered.");
-            } else if let Err(error) = app.global_shortcut().register(micro_dictate_shortcut.as_str()) {
-                eprintln!("[microDictate][Shortcut] Не удалось зарегистрировать {micro_dictate_shortcut}: {error}. Проверь, не занято ли сочетание другим приложением.");
-            } else {
-                eprintln!("[microDictate][Shortcut] registered {micro_dictate_shortcut}");
-            }
-
-            // Окно-виджет диктовки создаём скрытым заранее: хоткей должен срабатывать мгновенно.
-            if let Err(error) = micro_dictate::ensure_widget_window(app.handle()) {
-                eprintln!("[microDictate][Window] {error}");
-            }
-
-            // Пути файлов, которые пользователь перетащил в окна, регистрируются
-            // здесь: для path_scope это единственный доверенный источник путей
-            // помимо системных диалогов (pick_save_path / pick_open_paths).
-            for (_, window) in app.webview_windows() {
-                register_drag_drop_paths(&window);
-            }
-            Ok(())
-        })
-        .on_tray_icon_event(|app, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event {
-                show_main_window(app);
-            }
-        })
-        .on_window_event(|window, event| {
-            if window.label() == "quick-chat" {
-                match event {
-                    tauri::WindowEvent::CloseRequested { .. } => {
-                        eprintln!("[microChat][Rust] native event: CloseRequested");
-                    }
-                    tauri::WindowEvent::Destroyed => {
-                        eprintln!("[microChat][Rust] native event: Destroyed");
-                    }
-                    _ => {}
-                }
-            }
-
-            if matches!(window.label(), "micro-snap-editor" | "micro-snap-overlay")
-                || window.label().starts_with("micro-snap-overlay-")
-            {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = micro_snap::close_micro_snap(window.app_handle().clone());
-                }
-            }
-
-            if window.label() == "main" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    let app = window.app_handle();
-                    let minimize_to_tray = app.state::<TrayBehaviorState>().0.load(Ordering::Acquire);
-                    eprintln!("[microThings][Tray] CloseRequested; minimize_to_tray={minimize_to_tray}");
-                    api.prevent_close();
-                    if minimize_to_tray {
-                        // The tray icon remains alive; its left-click and
-                        // "Открыть microThings" menu item restore this window.
-                        if let Err(error) = window.hide() {
-                            eprintln!("[microThings][Tray][ERROR] Не удалось скрыть главное окно: {error}");
-                            // Do not silently exit on a failed hide: leave the
-                            // window alive and let the user retry or choose Exit.
-                        } else {
-                            eprintln!("[microThings][Tray] Main window hidden instead of exiting");
-                        }
-                    } else {
-                        request_application_shutdown(app.clone());
+                Ok(updated) => {
+                    micro_record_shortcut = updated;
+                    #[cfg(target_os = "windows")]
+                    {
+                        micro_record_registered = true;
                     }
                 }
+                Err(error) => eprintln!("Не удалось восстановить сочетание microRecord: {error}"),
             }
-        })
-        .invoke_handler(|invoke| {
-            if !ipc_scope::command_allowed(invoke.message.command(), invoke.message.webview_ref().label()) {
-                invoke.resolver.reject("Операция недоступна из этого окна");
-                return true;
-            }
-            let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
-            invoke_load_settings,
-            save_settings,
-            audio_devices::list_audio_devices,
-            copy_micro_snap_frame,
-            close_micro_snap,
-            micro_snap_overlay_ready,
-            micro_snap_session_ready,
-            set_autostart_enabled,
-            is_autostart_enabled,
-            open_quick_chat,
-            open_micro_capture,
-            micro_capture::open_capture_selection,
-            micro_capture::cancel_capture_selection,
-            micro_capture::list_capture_monitors,
-            micro_capture::capture_overlay_webview_ready,
-            micro_capture::log_capture_overlay_diagnostic,
-            micro_capture::start_region_recording,
-            micro_capture::set_capture_paused,
-            micro_capture::stop_region_recording,
-            micro_capture::take_pending_capture_recording,
-            micro_capture::create_export_session,
-            micro_capture::log_export_diagnostic,
-            micro_capture::write_export_frame_batch,
-            write_export_mp4_blob_chunk,
-            finish_media_recorder_mp4_export,
-            check_ffmpeg_h264_support,
-            optimize_mp4_h264_ffmpeg,
-            micro_capture::finish_mp4_export,
-            micro_capture::copy_original_recording,
-            micro_capture::discard_export_session,
-            micro_capture::write_gif_export_frame_batch,
-            micro_capture::check_ffmpeg_gif_support,
-            micro_capture::finish_gif_export_with_ffmpeg,
-            close_quick_chat,
-            open_main_settings,
-            take_pending_quick_chat_context,
-            acknowledge_quick_chat_context,
-            set_quick_chat_shortcut,
-            pause_quick_chat_shortcut,
-            resume_quick_chat_shortcut,
-            set_micro_record_shortcut,
-            set_micro_record_enabled_command,
-            pause_micro_record_shortcut,
-            resume_micro_record_shortcut,
-            set_micro_meet_shortcut,
-            pause_micro_meet_shortcut,
-            resume_micro_meet_shortcut,
-            open_micro_meet,
-            set_micro_dictate_shortcut,
-            pause_micro_dictate_shortcut,
-            resume_micro_dictate_shortcut,
-            micro_dictate::microdictate_start,
-            micro_dictate::microdictate_stop,
-            micro_dictate::microdictate_report_layout,
-            micro_meet::micromeet_start_recording,
-            micro_meet::micromeet_pause_recording,
-            micro_meet::micromeet_set_track_muted,
-            micro_meet::micromeet_stop_recording,
-            micro_meet::micromeet_recording_status,
-            micromeet_show_main_window,
-            micro_meet::micromeet_list_meetings,
-            micro_meet::micromeet_get_meeting,
-            micro_meet::micromeet_update_meeting,
-            micro_meet::micromeet_add_meeting_tag,
-            micro_meet::micromeet_remove_meeting_tag,
-            micro_meet::micromeet_add_meeting_person,
-            micro_meet::micromeet_remove_meeting_person,
-            micro_meet::micromeet_list_registries,
-            micro_meet::micromeet_set_step_done,
-            micro_meet::micromeet_add_personal_step,
-            micro_meet::micromeet_delete_step,
-            micro_meet::micromeet_delete_meeting,
-            micro_meet::micromeet_search,
-            micro_meet::micromeet_export_meeting,
-            micro_meet::micromeet_reveal_path,
-            micro_meet::micromeet_get_config,
-            micro_meet::micromeet_save_config,
-            micro_meet::micromeet_wav_peaks,
-            micro_meet::micromeet_regenerate_summary,
-            micro_meet::micromeet_cancel_summary,
-            micro_meet::micromeet_delete_ai_step,
-            set_micro_snap_shortcut,
-            pause_micro_snap_shortcut,
-            resume_micro_snap_shortcut,
-            set_tray_visible,
-            get_image_preview,
-            path_scope::pick_save_path,
-            path_scope::pick_open_paths,
-            ai_providers::store_provider_api_key,
-            ai_providers::delete_provider_api_key,
-            ai_providers::test_ai_provider_connection,
-            invoke_generate_ai_response,
-            invoke_generate_ai_response_stream
-        ];
-            handler(invoke)
-        })
-        .run(tauri::generate_context!())
-        .expect("Ошибка запуска microThings");
+        }
+    }
+    if !quick_chat_registered {
+        if let Err(error) = app.global_shortcut().register(quick_chat_shortcut.as_str()) {
+            eprintln!("Не удалось зарегистрировать сочетание microChat ({quick_chat_shortcut}): {error}. Измени его в разделе «Горячие клавиши».");
+        }
+    }
+    #[cfg(target_os = "windows")]
+    if !micro_record_registered && micro_record_enabled(app) {
+        if let Err(error) = app
+            .global_shortcut()
+            .register(micro_record_shortcut.as_str())
+        {
+            eprintln!("Не удалось зарегистрировать сочетание microRecord ({micro_record_shortcut}): {error}. Проверь, не занято ли оно другим приложением.");
+        }
+    } else if !micro_record_enabled(app) {
+        eprintln!("[microRecord][Module] disabled at startup; shortcut is not registered and no child window is created.");
+    }
+
+    let micro_meet_shortcut = stored_micro_meet_shortcut(app);
+    let micro_snap_shortcut = stored_micro_snap_shortcut(app);
+    if micro_snap_shortcut == quick_chat_shortcut
+        || micro_snap_shortcut == micro_record_shortcut
+        || micro_snap_shortcut == micro_meet_shortcut
+    {
+        eprintln!("[microSnap][Shortcut] {micro_snap_shortcut} conflicts with another module; default Ctrl + Alt + 1 was not registered.");
+    } else if let Err(error) = app.global_shortcut().register(micro_snap_shortcut.as_str()) {
+        eprintln!("[microSnap][Shortcut] Не удалось зарегистрировать {micro_snap_shortcut}: {error}. Проверь, не занято ли сочетание другим приложением.");
+    } else {
+        eprintln!("[microSnap][Shortcut] registered {micro_snap_shortcut}");
+    }
+
+    if micro_meet_shortcut == quick_chat_shortcut
+        || micro_meet_shortcut == micro_record_shortcut
+        || micro_meet_shortcut == micro_snap_shortcut
+    {
+        eprintln!("[microMeet][Shortcut] {micro_meet_shortcut} conflicts with another module; hotkey was not registered.");
+    } else if let Err(error) = app.global_shortcut().register(micro_meet_shortcut.as_str()) {
+        eprintln!("[microMeet][Shortcut] Не удалось зарегистрировать {micro_meet_shortcut}: {error}. Проверь, не занято ли сочетание другим приложением.");
+    } else {
+        eprintln!("[microMeet][Shortcut] registered {micro_meet_shortcut}");
+    }
+
+    let micro_dictate_shortcut = stored_micro_dictate_shortcut(app);
+    if micro_dictate_shortcut == quick_chat_shortcut
+        || micro_dictate_shortcut == micro_record_shortcut
+        || micro_dictate_shortcut == micro_snap_shortcut
+        || micro_dictate_shortcut == micro_meet_shortcut
+    {
+        eprintln!("[microDictate][Shortcut] {micro_dictate_shortcut} conflicts with another module; hotkey was not registered.");
+    } else if let Err(error) = app
+        .global_shortcut()
+        .register(micro_dictate_shortcut.as_str())
+    {
+        eprintln!("[microDictate][Shortcut] Не удалось зарегистрировать {micro_dictate_shortcut}: {error}. Проверь, не занято ли сочетание другим приложением.");
+    } else {
+        eprintln!("[microDictate][Shortcut] registered {micro_dictate_shortcut}");
+    }
+
+    // Окно-виджет диктовки создаём скрытым заранее: хоткей должен срабатывать мгновенно.
+    if let Err(error) = micro_dictate::ensure_widget_window(app) {
+        eprintln!("[microDictate][Window] {error}");
+    }
+
+    Ok(())
 }
-
+fn main() {
+    #[cfg(windows)]
+    host::init_dpi();
+    bridge::serve();
+}
 #[cfg(test)]
 mod settings_validation_tests {
     use super::*;

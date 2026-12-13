@@ -1,27 +1,12 @@
+use crate::host::Window;
 use serde_json::{json, Value};
-use tauri::WebviewWindow;
 
 /// Decode an existing flat IPC payload into a typed group of related arguments.
 /// This preserves the public JavaScript invoke contract while keeping native
 /// command signatures small. Raw binary requests are deliberately rejected.
 pub struct FlatArgs<T>(pub T);
 
-impl<'de, R: tauri::Runtime, T: serde::de::DeserializeOwned> tauri::ipc::CommandArg<'de, R>
-    for FlatArgs<T>
-{
-    fn from_command(
-        command: tauri::ipc::CommandItem<'de, R>,
-    ) -> Result<Self, tauri::ipc::InvokeError> {
-        match command.message.payload() {
-            tauri::ipc::InvokeBody::Json(value) => serde_json::from_value(value.clone())
-                .map(Self)
-                .map_err(|error| error.to_string().into()),
-            tauri::ipc::InvokeBody::Raw(_) => Err("Ожидались JSON-параметры команды".into()),
-        }
-    }
-}
-
-pub fn require_window(window: &WebviewWindow, permitted: &[&str]) -> Result<(), String> {
+pub fn require_window(window: &Window, permitted: &[&str]) -> Result<(), String> {
     if permitted.contains(&window.label()) {
         Ok(())
     } else {
@@ -161,7 +146,8 @@ pub fn command_allowed(command: &str, window: &str) -> bool {
         | "store_provider_api_key"
         | "delete_provider_api_key"
         | "test_ai_provider_connection" => matches!(role, "main"),
-        "copy_micro_snap_frame"
+        "micro_snap_frame"
+        | "copy_micro_snap_frame"
         | "close_micro_snap"
         | "micro_snap_overlay_ready"
         | "micro_snap_session_ready" => matches!(role, "micro-snap-*"),

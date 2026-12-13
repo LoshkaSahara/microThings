@@ -1,13 +1,10 @@
 import { icon } from './ui-icons.js';
 import { listenPrivateEvent } from './private-events.js';
-// microMeet — компактный виджет записи (отдельное нативное окно Tauri).
+// microMeet — компактный виджет записи (отдельное нативное окно Electron).
 // Перетаскивание за левую часть (кнопки drag не запускают), пауза/стоп/возврат окна.
 // События приходят через 'micromeet-event' (recording-started / recording-paused).
 
-import { invoke } from '@tauri-apps/api/core';
-
-
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+import { isDesktop, invoke, listen } from './desktop.js';
 
 const state = {
   meetingId: null,
@@ -171,12 +168,13 @@ function wire() {
 
 async function init() {
   wire();
-  if (!isTauri) {
+  if (!isDesktop) {
     if (stateEl) stateEl.textContent = 'Предпросмотр';
     if (stopBtn) stopBtn.disabled = true;
     return;
   }
   try {
+    await listen('utility-hub-theme-changed', ({ payload }) => window.__MICROTHINGS_SET_THEME_MODE__?.(payload.themeMode));
     const status = await invoke('micromeet_recording_status');
     if (status?.recording) {
       applyRecording(status);

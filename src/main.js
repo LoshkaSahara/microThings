@@ -1,11 +1,8 @@
 import { icon } from './ui-icons.js';
 import { listenPrivateEvent } from './private-events.js';
-import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { emit } from '@tauri-apps/api/event';
+import { isDesktop, invoke, listen, emit } from './desktop.js';
 import { initMicroMeet } from './micromeet.js';
 
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
@@ -98,7 +95,7 @@ function mergeSettings(incoming = {}) {
 
 async function loadSettings() {
   try {
-    const saved = isTauri ? await invoke('load_settings') : JSON.parse(localStorage.getItem('utility-hub-settings') || '{}');
+    const saved = isDesktop ? await invoke('load_settings') : JSON.parse(localStorage.getItem('utility-hub-settings') || '{}');
     const storedShortcut = String(saved?.shortcuts?.microRecord || saved?.shortcuts?.screenCapture || '').toLowerCase().replace(/\s+/g, '');
     const migrateWindowsRecordingShortcut = ['win+shift+r', 'windows+shift+r', 'meta+shift+r', 'super+shift+r'].includes(storedShortcut);
     const migrateLegacyAppEnabled = !Object.hasOwn(saved?.apps || {}, 'microRecord') && typeof saved?.apps?.screenCapture === 'boolean';
@@ -114,7 +111,7 @@ async function loadSettings() {
 }
 async function saveSettings() {
   try {
-    if (isTauri) await invoke('save_settings', { settings });
+    if (isDesktop) await invoke('save_settings', { settings });
     else localStorage.setItem('utility-hub-settings', JSON.stringify(settings));
     return true;
   } catch (error) {
@@ -156,7 +153,7 @@ function applyHubTheme() {
 
 async function broadcastTheme() {
   cacheThemePreference();
-  if (!isTauri) return;
+  if (!isDesktop) return;
   try {
     await emit('utility-hub-theme-changed', {
       themeMode: settings.themeMode || 'system',
@@ -326,7 +323,7 @@ function refreshSettingGroupSummaries() {
 // до загрузки селект показывает только вариант «по умолчанию» + текущее значение.
 let audioDevicesCache = null;
 function loadAudioDevices() {
-  if (!isTauri) return Promise.resolve(null);
+  if (!isDesktop) return Promise.resolve(null);
   if (!audioDevicesCache) {
     audioDevicesCache = invoke('list_audio_devices')
       .catch(error => { console.warn('[settings] list_audio_devices failed:', error); return null; });
@@ -462,7 +459,7 @@ function wireMicroMeetSettings() {
   const root = $('#mm-settings-content');
   if (!root) return;
   const applyPatch = async (patch) => {
-    if (!isTauri) {
+    if (!isDesktop) {
       // Браузерное превью: правим локальные настройки без бэкенда.
       settings.microMeet = { ...(settings.microMeet || {}), ...patch };
       await saveSettings();
@@ -497,7 +494,7 @@ function wireMicroMeetSettings() {
 
   void (async () => {
     let config = null;
-    if (isTauri) {
+    if (isDesktop) {
       try { config = await invoke('micromeet_get_config'); } catch (error) { toast(String(error)); return; }
     } else {
       const meet = settings.microMeet || {};
@@ -623,7 +620,7 @@ function wireMicroMeetSettings() {
   const pick = $('#mm-setting-pick');
   if (pick) {
     pick.addEventListener('click', async () => {
-      if (!isTauri) { toast('Выбор папки доступен в приложении microThings.'); return; }
+      if (!isDesktop) { toast('Выбор папки доступен в приложении microThings.'); return; }
       try {
         const picked = await invoke('pick_open_paths', { directory: true, multiple: false, title: 'Папка для записей microMeet' });
         const selected = Array.isArray(picked) ? picked[0] : null;
@@ -970,8 +967,8 @@ async function applySetting(path, value) {
   pendingSettingsScrollSnapshot = null;
   const previousValue = path.startsWith('apps.') ? settings.apps[path.split('.')[1]] : path.startsWith('quickChat.') ? settings.quickChat[path.split('.')[1]] : path.startsWith('microRecord.') ? settings.microRecord[path.split('.')[1]] : settings[path];
 
-  // Enabling/disabling MicroRecord also controls native shortcut registration and its WebViews.
-  if (path === 'apps.microRecord' && isTauri) {
+  // Enabling/disabling MicroRecord also controls native shortcut registration and its renderers.
+  if (path === 'apps.microRecord' && isDesktop) {
     try {
       await invoke('set_micro_record_enabled', { enabled: Boolean(value) });
       setNested(settings, path, Boolean(value));
@@ -987,7 +984,7 @@ async function applySetting(path, value) {
   setNested(settings, path, value);
   const appearanceChanged = path === 'themeMode' || path === 'darkTheme' || path === 'quickChat.theme';
   if (path === 'themeMode' || path === 'darkTheme') applyHubTheme();
-  if (path === 'autostart' && isTauri) {
+  if (path === 'autostart' && isDesktop) {
     try {
       const actualState = await invoke('set_autostart_enabled', { enabled: Boolean(value) });
       if (Boolean(actualState) !== Boolean(value)) {
@@ -1002,7 +999,7 @@ async function applySetting(path, value) {
       return;
     }
   }
-  if (path === 'showTray' && isTauri) {
+  if (path === 'showTray' && isDesktop) {
     // Rust is the single source of truth: it persists showTray, updates the
     // tray icon and changes the runtime CloseRequested behavior in one command.
     try {
@@ -1022,8 +1019,8 @@ async function applySetting(path, value) {
   if (!saved) {
     setNested(settings, path, previousValue);
     if (path === 'themeMode' || path === 'darkTheme') applyHubTheme();
-    if (path === 'showTray' && isTauri) invoke('set_tray_visible', { visible: Boolean(previousValue) }).catch(() => {});
-    if (path === 'autostart' && isTauri) { try { await invoke('set_autostart_enabled', { enabled: Boolean(previousValue) }); } catch (error) { console.error('Не удалось восстановить состояние автозапуска:', error); } }
+    if (path === 'showTray' && isDesktop) invoke('set_tray_visible', { visible: Boolean(previousValue) }).catch(() => {});
+    if (path === 'autostart' && isDesktop) { try { await invoke('set_autostart_enabled', { enabled: Boolean(previousValue) }); } catch (error) { console.error('Не удалось восстановить состояние автозапуска:', error); } }
     updateSettingInPlace(path, previousValue);
     restoreSettingsScroll(scrollSnapshot);
     return;
@@ -1163,7 +1160,7 @@ async function testProviderFromModal() {
   const apiKey = $('#provider-api-key').value.trim();
   const modelId = $('#provider-model-id').value.trim() || draft.models.find(model => model.enabled)?.id || draft.models[0]?.id || '';
   if (!name || !baseUrl) { toast('Заполни Display name и Base URL'); return; }
-  if (!isTauri) { toast('Проверка API доступна в запущенном приложении microThings.'); return; }
+  if (!isDesktop) { toast('Проверка API доступна в запущенном приложении microThings.'); return; }
   const button = $('[data-action="test-provider"]');
   button.disabled = true;
   button.textContent = 'Проверка...';
@@ -1218,7 +1215,7 @@ async function saveProviderFromModal(event) {
   if (!name || !baseUrl) { toast('Заполни Display name и Base URL'); return; }
   if (info.keyRequired && !apiKey && !draft.hasApiKey) { toast('Для этого провайдера требуется API-ключ'); $('#provider-api-key').focus(); return; }
   if (!enabledModels.length) { toast('Добавь и включи хотя бы одну модель'); return; }
-  if (!isTauri && (apiKey || draft.clearKey)) { toast('Сохранять API-ключи можно только в приложении microThings.'); return; }
+  if (!isDesktop && (apiKey || draft.clearKey)) { toast('Сохранять API-ключи можно только в приложении microThings.'); return; }
 
   const saveButton = $('#save-provider-button');
   saveButton.disabled = true;
@@ -1247,7 +1244,7 @@ async function saveProviderFromModal(event) {
     else providers.push(savedProvider);
     const saved = await saveSettings();
     if (!saved) return;
-    if (isTauri) await emit('ai-providers-updated', { providerId: draft.id });
+    if (isDesktop) await emit('ai-providers-updated', { providerId: draft.id });
     providerModalState = null;
     closeModal();
     renderPage();
@@ -1268,7 +1265,7 @@ async function removeProvider(providerIdToRemove, context = 'chat') {
   if (!provider) return;
   if (!window.confirm(`Удалить провайдера «${provider.name}» и его API-ключ из защищённого хранилища?`)) return;
   try {
-    if (isTauri) await invoke('delete_provider_api_key', { providerId: provider.id });
+    if (isDesktop) await invoke('delete_provider_api_key', { providerId: provider.id });
     const index = providers.findIndex(item => item.id === provider.id);
     if (index >= 0) providers.splice(index, 1);
     if (context === 'chat') {
@@ -1278,7 +1275,7 @@ async function removeProvider(providerIdToRemove, context = 'chat') {
       settings.microMeet.summaryModel = '';
     }
     if (!await saveSettings()) return;
-    if (isTauri) await emit('ai-providers-updated', { providerId: provider.id, removed: true });
+    if (isDesktop) await emit('ai-providers-updated', { providerId: provider.id, removed: true });
     renderPage();
     toast('Провайдер удалён');
   } catch (error) {
@@ -1309,16 +1306,16 @@ function commandModal(command = null) {
 }
 async function openQuickChat() {
   if (!settings.apps.aiQuickChat) { toast('Сначала включи microChat на главной странице.'); return; }
-  if (isTauri) {
+  if (isDesktop) {
     try { await invoke('open_quick_chat'); } catch (error) { toast(`Не удалось открыть чат: ${error}`); }
-  } else toast('Откройте приложение через Tauri, чтобы вызвать отдельное окно чата.');
+  } else toast('Откройте приложение через Electron, чтобы вызвать отдельное окно чата.');
 }
 async function openMicroRecord() {
   if (!settings.apps.microRecord) {
     toast('Сначала включи microRecord на главной странице.');
     return;
   }
-  if (isTauri) {
+  if (isDesktop) {
     try { await invoke('open_capture_selection'); }
     catch (error) { toast(`Не удалось начать запись microRecord: ${error}`); }
     return;
@@ -1331,7 +1328,7 @@ async function cancelShortcutRecording({ render = true } = {}) {
   const target = recordingShortcut;
   if (!target) return;
   recordingShortcut = null;
-  if (isTauri) {
+  if (isDesktop) {
     const resumeCommand = target === 'microRecord' ? 'resume_micro_record_shortcut' : target === 'microMeet' ? 'resume_micro_meet_shortcut' : target === 'microSnap' ? 'resume_micro_snap_shortcut' : target === 'microDictate' ? 'resume_micro_dictate_shortcut' : 'resume_quick_chat_shortcut';
     try { await invoke(resumeCommand); }
     catch (error) { toast(`Не удалось вернуть горячую клавишу: ${error}`); }
@@ -1340,7 +1337,7 @@ async function cancelShortcutRecording({ render = true } = {}) {
 }
 async function startShortcutRecording(target) {
   if (recordingShortcut || !['quickChat', 'microRecord', 'microMeet', 'microSnap', 'microDictate'].includes(target)) return;
-  if (isTauri) {
+  if (isDesktop) {
     const pauseCommand = target === 'microRecord' ? 'pause_micro_record_shortcut' : target === 'microMeet' ? 'pause_micro_meet_shortcut' : target === 'microSnap' ? 'pause_micro_snap_shortcut' : target === 'microDictate' ? 'pause_micro_dictate_shortcut' : 'pause_quick_chat_shortcut';
     try { await invoke(pauseCommand); }
     catch (error) { toast(`Не удалось временно отключить горячую клавишу: ${error}`); return; }
@@ -1382,7 +1379,7 @@ async function captureShortcutKeydown(event) {
     toast('Win + Shift + R зарезервировано системной записью Windows. Выбери другое сочетание.');
     return;
   }
-  if (!isTauri) {
+  if (!isDesktop) {
     settings.shortcuts[target] = accelerator;
     if (target === 'quickChat') settings.quickChat.hotkey = accelerator;
     recordingShortcut = null;
@@ -1406,7 +1403,7 @@ async function captureShortcutKeydown(event) {
 }
 window.addEventListener('keydown', captureShortcutKeydown, true);
 
-// Capture scroll before a native select opens or a switch receives focus. Some WebView2
+// Capture scroll before a native select opens or a switch receives focus. Some Chromium
 // builds can adjust a nested overflow container while committing a form control value.
 $('#page-content').addEventListener('pointerdown', event => {
   if (event.target.closest('[data-setting]')) pendingSettingsScrollSnapshot = captureSettingsScroll();
@@ -1438,7 +1435,7 @@ $('#page-content').addEventListener('click', async (event) => {
   if (settingSelect) return;
   // microRecord: выбор и открытие пользовательской папки записей.
   if (event.target.closest('#mr-setting-pick')) {
-    if (!isTauri) { toast('Выбор папки доступен в приложении microThings.'); return; }
+    if (!isDesktop) { toast('Выбор папки доступен в приложении microThings.'); return; }
     try {
       const picked = await invoke('pick_open_paths', { directory: true, multiple: false, title: 'Папка для записей microRecord' });
       const selected = Array.isArray(picked) ? picked[0] : null;
@@ -1576,6 +1573,8 @@ async function init() {
   hydrateStaticIcons();
   await loadSettings();
   applyHubTheme();
+  // Prewarmed windows have separate storage partitions.
+  await broadcastTheme();
   const systemThemeMedia = window.matchMedia?.('(prefers-color-scheme: dark)');
   systemThemeMedia?.addEventListener?.('change', async () => {
     if (settings.themeMode !== 'system') return;
@@ -1587,8 +1586,7 @@ async function init() {
       if (saved) await broadcastTheme();
     }
   });
-  if (isTauri) {
-    const { listen } = await import('@tauri-apps/api/event');
+  if (isDesktop) {
     // Окно microMeet сохраняет модели напрямую в settings.json. Перезагружаем
     // настройки в память главного окна, иначе его следующее saveSettings()
     // затрёт выбор моделей устаревшим состоянием.
@@ -1611,7 +1609,7 @@ async function init() {
       navigate('settings');
     });
   }
-  if (isTauri) {
+  if (isDesktop) {
     try { settings.autostart = Boolean(await invoke('is_autostart_enabled')); }
     catch (error) { console.warn('Не удалось получить состояние автозапуска Windows:', error); }
   }

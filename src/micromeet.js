@@ -3,12 +3,9 @@ import { listenPrivateEvent } from './private-events.js';
 // Запись — локально (2 трека), расшифровка и сводки — через сервер ИИ (Open WebUI API).
 // UI по утверждённому макету docs/micromeet-mockup.html.
 
-import { invoke, convertFileSrc } from '@tauri-apps/api/core';
-import { emit, listen } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { isDesktop, invoke, listen, emit, convertFileSrc } from './desktop.js';
 import { icon } from './meet-icons.js';
 
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -321,7 +318,7 @@ function appendTranscriptLine(line) {
 
 // ===== Данные =====
 async function refreshMeetings() {
-  if (!isTauri) return;
+  if (!isDesktop) return;
   try {
     state.meetings = await invoke('micromeet_list_meetings');
     await refreshRegistries();
@@ -331,7 +328,7 @@ async function refreshMeetings() {
 }
 
 async function refreshRegistries() {
-  if (!isTauri) return;
+  if (!isDesktop) return;
   try {
     state.registries = await invoke('micromeet_list_registries');
   } catch { /* реестр не критичен */ }
@@ -489,7 +486,7 @@ function wireMeetingHeader(detail) {
     exportBtn.addEventListener('click', async () => {
       try {
         let targetPath = null;
-        if (isTauri) {
+        if (isDesktop) {
           const stamp = new Date(detail.startedAtMs || Date.now());
           const stampPart = `${stamp.getFullYear()}${String(stamp.getMonth() + 1).padStart(2, '0')}${String(stamp.getDate()).padStart(2, '0')}`;
           const safeTitle = detail.title.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'Встреча';
@@ -510,14 +507,14 @@ function wireMeetingHeader(detail) {
     deleteBtn.addEventListener('click', async () => {
       // «Хранить записи встреч после обработки» — от него зависит чекбокс аудио.
       let keepRecordings = true;
-      if (isTauri) {
+      if (isDesktop) {
         try {
           const config = await invoke('micromeet_get_config');
           keepRecordings = config?.keepRecordings !== false;
         } catch { /* не удалось прочитать настройки — показываем чекбокс по умолчанию */ }
       }
       let deleteAudio = true;
-      if (isTauri) {
+      if (isDesktop) {
         const result = await showConfirmModal({
           title: 'Удалить встречу?',
           description: `«${detail.title}» — расшифровка, сводка и заметки будут удалены безвозвратно.`,
@@ -1277,7 +1274,7 @@ function wireMicroMeetPage() {
 async function initMicroMeet() {
   if (state.initialized) return;
   state.initialized = true;
-  if (!isTauri) return;
+  if (!isDesktop) return;
   try {
     const status = await invoke('micromeet_recording_status');
     if (status?.recording) {
@@ -1296,7 +1293,7 @@ async function initMicroMeet() {
 // Как в microChat: пока провайдер с ключом не выбран, окно подсказывает открыть настройки.
 async function refreshConnectBanner() {
   const root = $('#mm-window-root');
-  if (!root || !isTauri) return;
+  if (!root || !isDesktop) return;
   let connected = null;
   try {
     const config = await invoke('micromeet_get_config');
@@ -1340,7 +1337,7 @@ async function initMicroMeetWindow() {
   if (settingsBtn) {
     settingsBtn.innerHTML = icon('settings', 20);
     settingsBtn.addEventListener('click', async () => {
-      if (isTauri) {
+      if (isDesktop) {
         try { await invoke('open_main_settings', { section: 'microMeet' }); }
         catch (error) { toast(String(error)); }
       } else toast('Настройки microMeet — в главном окне microThings');
@@ -1350,13 +1347,13 @@ async function initMicroMeetWindow() {
   if (closeBtn) {
     closeBtn.innerHTML = icon('close', 17);
     closeBtn.addEventListener('click', async () => {
-      if (isTauri) {
-        try { await getCurrentWindow().close(); }
+      if (isDesktop) {
+        try { await window.microThings.close(); }
         catch (error) { toast(String(error)); }
       } else window.close();
     });
   }
-  if (isTauri) {
+  if (isDesktop) {
     try {
       await listen('utility-hub-theme-changed', (event) => {
         const mode = event.payload?.themeMode;

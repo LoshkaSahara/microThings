@@ -49,7 +49,7 @@
 
 
 
-/* Native Tauri drag handles: controls remain outside the draggable regions. */
+/* Native Electron drag handles: controls remain outside the draggable regions. */
 .chat-titlebar { cursor: default; }
 .chat-brand,
 .chat-drag-spacer {
@@ -694,7 +694,7 @@ html[data-theme="dark"] #remove-context:hover svg,
 html[data-theme="dark"] [data-remove-file]:hover svg { color: #ffaaa5 !important; }
 
 
-/* Full-window file drop target: shown for native Tauri and browser file drops. */
+/* Full-window file drop target: shown for native Electron and browser file drops. */
 .file-drop-overlay {
   position: absolute;
   inset: 0;

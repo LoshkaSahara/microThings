@@ -1,14 +1,11 @@
 import { icon as renderUiIcon } from './ui-icons.js';
 const icon = name => renderUiIcon(name, 24);
 import { listenPrivateEvent } from './private-events.js';
-import { Channel, invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
-import { listen } from '@tauri-apps/api/event';
+import { isDesktop, invoke, listen, startResize } from './desktop.js';
 import { renderMarkdown } from './markdown.js';
 import { REASONING_MODES, normalizeReasoningMode, supportsClaudeXHigh, commandPrompt } from './chat-preferences.js';
 
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-console.info('[microChat] chat.js module loaded', { isTauri });
+console.info('[microChat] chat.js module loaded', { isDesktop });
 const $ = (selector) => document.querySelector(selector);
 const defaults = [
   { id:'simple', name:'Объясни просто и кратко', prompt:'Объясни простыми словами. Кратко, по существу, без лишней воды. Если нужно, приведи один понятный пример.', scope:'context', preset:true },
@@ -70,7 +67,7 @@ function applyChatTheme() {
 
 async function loadSettings() {
   try {
-    const saved = isTauri ? await invoke('load_settings') : JSON.parse(localStorage.getItem('utility-hub-settings') || '{}');
+    const saved = isDesktop ? await invoke('load_settings') : JSON.parse(localStorage.getItem('utility-hub-settings') || '{}');
     appSettings = { ...appSettings, ...(saved || {}), quickChat: { ...appSettings.quickChat, ...(saved?.quickChat || {}), reasoningModes: { ...(appSettings.quickChat?.reasoningModes || {}), ...(saved?.quickChat?.reasoningModes || {}) } } };
     if (['system', 'light', 'dark'].includes(saved?.themeMode)) appSettings.themeMode = saved.themeMode;
     else if (typeof saved?.darkTheme === 'boolean') appSettings.themeMode = saved.darkTheme ? 'dark' : 'light';
@@ -173,7 +170,7 @@ function refreshModels() {
 async function persistDefaultModel(value) {
   appSettings.quickChat = { ...(appSettings.quickChat || {}), defaultModel: value };
   try {
-    if (isTauri) {
+    if (isDesktop) {
       const saved = await invoke('load_settings');
       const next = { ...(saved || {}), quickChat: { ...(saved?.quickChat || {}), defaultModel: value } };
       await invoke('save_settings', { settings: next });
@@ -228,7 +225,7 @@ async function persistThinkingMode(mode) {
   appSettings.quickChat = { ...(appSettings.quickChat || {}), reasoningModes: modes };
   updateThinkingModeButton();
   try {
-    if (isTauri) {
+    if (isDesktop) {
       const saved = await invoke('load_settings');
       const quickChat = { ...(saved?.quickChat || {}), reasoningModes: { ...(saved?.quickChat?.reasoningModes || {}), [modelKey]: mode } };
       await invoke('save_settings', { settings: { ...(saved || {}), quickChat } });
@@ -277,7 +274,7 @@ function splitInlineReasoning(source) {
 }
 
 function normalizeOpenPayload(rawPayload = {}) {
-  // Tauri v2 serializes Rust fields as camelCase when serde rename_all is set.
+  // Rust serializes fields as camelCase when serde rename_all is set.
   // Accept older/snake_case shapes too, so a payload format change cannot silently
   // discard a successfully captured selection.
   let payload = rawPayload && typeof rawPayload === 'object' ? rawPayload : {};
@@ -420,8 +417,8 @@ function requestFilePreviews() {
       continue;
     }
 
-    // Native Tauri drop/dialog paths are read by a narrowly scoped Rust command.
-    if (file.path && isTauri) {
+    // Native Electron drop/dialog paths are read by a narrowly scoped Rust command.
+    if (file.path && isDesktop) {
       invoke('get_image_preview', { path: file.path })
         .then(dataUrl => {
           if (!selectedFiles.includes(file) || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return;
@@ -495,7 +492,7 @@ function startFreshContext(rawPayload = {}) {
       return;
     }
     lastOpenEventId = payload.id;
-    if (isTauri) {
+    if (isDesktop) {
       invoke('acknowledge_quick_chat_context', { id: payload.id })
         .catch(error => console.warn('[microChat][Context] acknowledge failed:', error));
     }
@@ -720,7 +717,7 @@ async function createDocumentAttachment(file) {
 }
 
 async function buildPromptPayload(userMessage) {
-  if (isTauri) {
+  if (isDesktop) {
     const latest = await invoke('load_settings');
     appSettings.quickChat.systemPrompt = String(latest?.quickChat?.systemPrompt || '');
   }
@@ -833,7 +830,7 @@ function buildProviderMessages(turn) {
 }
 
 async function requestAssistantReply(turn, onDelta = () => {}, onStatus = () => {}, onReasoning = () => {}) {
-  if (!isTauri) throw new Error('Запросы к AI-провайдерам доступны в запущенном приложении microThings.');
+  if (!isDesktop) throw new Error('Запросы к AI-провайдерам доступны в запущенном приложении microThings.');
   const { providerId, modelId, thinkingMode = 'default' } = turn.payload;
   if (!providerId || !modelId) throw new Error('Выбери подключённого провайдера и включённую модель.');
 
@@ -848,8 +845,7 @@ async function requestAssistantReply(turn, onDelta = () => {}, onStatus = () => 
 
   let answer = '';
   let reasoning = '';
-  const stream = new Channel();
-  stream.onmessage = event => {
+  const onEvent = event => {
     if (!event || typeof event.text !== 'string') return;
     if (event.kind === 'status') {
       onStatus(event.text);
@@ -865,13 +861,13 @@ async function requestAssistantReply(turn, onDelta = () => {}, onStatus = () => 
     onDelta(event.text, answer);
   };
 
-  console.info('[microChat][AI] invoking Tauri command: generate_ai_response_stream');
+  console.info('[microChat][AI] invoking Electron command: generate_ai_response_stream');
   await invoke('generate_ai_response_stream', {
     providerId,
     modelId,
     messages: apiMessages,
     thinkingMode,
-    onEvent: stream,
+    onEvent,
   });
 
   if (!answer.trim()) throw new Error('AI-провайдер завершил запрос без текстового ответа.');
@@ -1121,7 +1117,7 @@ async function closeChat(source = 'unknown') {
   const attempt = ++closeAttemptNumber;
   console.info(`[microChat][Close #${attempt}] close request`, {
     source,
-    isTauri,
+    isDesktop,
     time: new Date().toISOString(),
   });
 
@@ -1130,8 +1126,8 @@ async function closeChat(source = 'unknown') {
     return;
   }
 
-  if (!isTauri) {
-    console.error(`[microChat][Close #${attempt}] Tauri runtime was not detected; native close cannot be requested`);
+  if (!isDesktop) {
+    console.error(`[microChat][Close #${attempt}] Electron runtime was not detected; native close cannot be requested`);
     toast('Закрытие доступно только в приложении microThings.');
     return;
   }
@@ -1159,11 +1155,11 @@ async function closeChat(source = 'unknown') {
 async function openSettings(chatSection = 'behavior') {
   // Раздел кодируется в одну строку: 'quick' (microChat → Поведение) или 'quick-models' (microChat → Модели).
   const section = chatSection === 'models' ? 'quick-models' : 'quick';
-  if (isTauri) { try { await invoke('open_main_settings', { section }); } catch (error) { toast(String(error)); } }
+  if (isDesktop) { try { await invoke('open_main_settings', { section }); } catch (error) { toast(String(error)); } }
   else toast('Настройки будут открываться в основном окне microThings.');
 }
 async function attachFilesWithPicker() {
-  if (!isTauri) { toast('Выбери файлы перетаскиванием в окно.'); return; }
+  if (!isDesktop) { toast('Выбери файлы перетаскиванием в окно.'); return; }
   try {
     const files = await invoke('pick_open_paths', { multiple: true, title: 'Добавить файлы в контекст' });
     if (Array.isArray(files) && files.length) addDroppedNativePaths(files);
@@ -1220,7 +1216,7 @@ async function getFileFingerprint(file) {
     }
   }
 
-  // Fallback for WebViews where SubtleCrypto is unavailable.
+  // Fallback for renderers where SubtleCrypto is unavailable.
   const view = new Uint8Array(bytes);
   let first = 0x811c9dc5;
   let second = 0x9e3779b9;
@@ -1448,9 +1444,9 @@ $('#context-files').addEventListener('click',event=>{
 });
 $('#resize-grip').addEventListener('pointerdown',async event=>{
   event.preventDefault();
-  if (isTauri) { try { await getCurrentWindow().startResizeDragging('SouthEast'); } catch (error) { console.warn(error); } }
+  if (isDesktop) { try { startResize(event); } catch (error) { console.warn(error); } }
 });
-if (!isTauri) registerBrowserFileDrop();
+if (!isDesktop) registerBrowserFileDrop();
 document.addEventListener('paste', event => {
   if (!appSettings.quickChat.acceptFiles) return;
   const clipboard = event.clipboardData;
@@ -1483,18 +1479,17 @@ document.addEventListener('paste', event => {
 });
 
 async function applyWindowSize() {
-  if (!isTauri) return;
+  if (!isDesktop) return;
   const width = Math.max(620, Math.min(900, Number(appSettings.quickChat.width || 720)));
   const height = Math.max(380, Math.min(900, Number(appSettings.quickChat.height || 560)));
-  try { await getCurrentWindow().setSize(new LogicalSize(width, height)); } catch (error) { console.warn('Не удалось применить размер окна:', error); }
+  try { await window.microThings.setSize(width, height); } catch (error) { console.warn('Не удалось применить размер окна:', error); }
 }
 
 async function init() {
   document.querySelectorAll('[data-icon]').forEach(node=>{node.innerHTML=icon(node.dataset.icon);});
-  if (isTauri) {
-    const current = getCurrentWindow();
+  if (isDesktop) {
     try {
-      await current.onDragDropEvent(({ payload }) => {
+      await listen('file-drop', ({ payload }) => {
         const type = payload?.type;
         if (type === 'enter' || type === 'over') {
           setFileDropOverlayVisible(true);
@@ -1533,9 +1528,9 @@ async function init() {
       renderShortcutHint(shortcut);
     });
     // Closing the custom X button closes this native WebviewWindow. The next hotkey press
-    // creates a fresh WebView and starts a new conversation.
+    // creates a fresh renderer and starts a new conversation.
     // Subscribe before loading settings; a first hotkey press can happen while the
-    // hidden WebView is still starting up.
+    // hidden renderer is still starting up.
     await listenPrivateEvent('quick-chat-opened', async event => {
       const payload = normalizeOpenPayload(event.payload || {});
       console.info('[microChat][Context] quick-chat-opened event received', {

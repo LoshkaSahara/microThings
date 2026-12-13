@@ -177,11 +177,11 @@ mod tests {
             polled.fetch_add(1, Ordering::SeqCst);
             Ok::<_, ()>(vec![b'x'; 4])
         }));
-        assert!(tauri::async_runtime::block_on(bounded_body(chunks, 8)).is_err());
+        assert!(crate::runtime::block_on(bounded_body(chunks, 8)).is_err());
         assert_eq!(polled.load(Ordering::SeqCst), 3);
         let valid = futures_util::stream::iter([Ok::<_, ()>(b"text".to_vec())]);
         assert_eq!(
-            tauri::async_runtime::block_on(bounded_body(valid, 4)).unwrap(),
+            crate::runtime::block_on(bounded_body(valid, 4)).unwrap(),
             b"text"
         );
     }
@@ -230,7 +230,7 @@ mod tests {
             // rejection must not depend on EOF or a truncated-body error.
             rejected.recv_timeout(Duration::from_secs(3)).unwrap();
         });
-        let result = tauri::async_runtime::block_on(async {
+        let result = crate::runtime::block_on(async {
             // Test fixture only: never route synthetic loopback traffic through
             // a machine's proxy or negotiate a protocol the mock cannot speak.
             let response = reqwest::Client::builder()
@@ -287,7 +287,7 @@ mod tests {
         let request = try_request_permit(&requests).unwrap();
         assert!(try_request_permit(&requests).is_err());
         let audio = budget.acquire(1).unwrap();
-        tauri::async_runtime::block_on(async {
+        crate::runtime::block_on(async {
             let task = async move {
                 let _request = request;
                 let _audio = audio;

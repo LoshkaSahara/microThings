@@ -9,7 +9,7 @@ export function readVersion(root) {
   const version = json('package.json').version;
   const cargo = fs.readFileSync(path.join(root, 'src-tauri/Cargo.toml'), 'utf8')
     .match(/\[package\]([\s\S]*?)(?=\n\[|$)/)?.[1].match(/^version\s*=\s*"([^"]+)"/m)?.[1];
-  if (!versions.test(version) || version !== cargo || version !== json('src-tauri/tauri.conf.json').version) {
+  if (!versions.test(version) || version !== cargo) {
     throw new Error('Application manifest version mismatch or unsafe version');
   }
   return version;
@@ -45,29 +45,55 @@ function peX64(file) {
     }
   } finally { fs.closeSync(fd); }
 }
+export function stageApp(root, resources, backend) {
+  const app = path.join(resources, 'app');
+  const { name, version, main, type } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  if (main !== 'electron/main.cjs') throw new Error('Unexpected Electron entry point');
+  if (fs.existsSync(app)) throw new Error('App destination already exists');
+  fs.mkdirSync(app, { recursive: true });
+  for (const dir of ['dist', 'electron']) {
+    tree(path.join(root, dir));
+    fs.cpSync(path.join(root, dir), path.join(app, dir), { recursive: true });
+  }
+  regular(path.join(app, main));
+  regular(path.join(app, 'electron/preload.cjs'));
+  regular(path.join(app, 'dist/index.html'));
+  fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name, version, type, main, productName: 'microThings' }));
+  regular(backend);
+  fs.copyFileSync(backend, path.join(resources, path.basename(backend)));
+  fs.copyFileSync(path.join(root, 'src-tauri/icons/icon.png'), path.join(resources, 'icon.png'));
+  const notices = ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-LICENSES.txt', 'assets/icons/ATTRIBUTION.txt', 'assets/icons/PROVENANCE.md'];
+  fs.mkdirSync(path.join(resources, 'licenses'));
+  for (const file of notices) {
+    regular(path.join(root, file));
+    fs.copyFileSync(path.join(root, file), path.join(resources, 'licenses', path.basename(file)));
+  }
+}
+
 export function stagePortable(root) {
   const version = readVersion(root);
   const exe = path.join(root, 'src-tauri/target/x86_64-pc-windows-msvc/release/microthings.exe');
-  const runtime = path.join(root, 'src-tauri/webview2-runtime');
-  const resources = ['ffmpeg.exe', 'COPYING.GPLv3', 'FFmpeg-LICENSES.md', 'FFmpeg-BUILD-INFO.md'];
-  const notices = ['LICENSE', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-LICENSES.txt'];
-  const iconNotices = [['assets/icons/ATTRIBUTION.txt', 'Solar-ATTRIBUTION.txt'], ['assets/icons/PROVENANCE.md', 'ASSET-PROVENANCE.md']];
-  peX64(exe); peX64(path.join(runtime, 'msedgewebview2.exe')); peX64(path.join(root, 'src-tauri/bin/ffmpeg.exe'));
+  const runtime = path.join(root, 'node_modules/electron/dist');
+  const files = ['ffmpeg.exe', 'COPYING.GPLv3', 'FFmpeg-LICENSES.md', 'FFmpeg-BUILD-INFO.md'];
+  peX64(exe);
+  peX64(path.join(runtime, 'electron.exe'));
+  peX64(path.join(root, 'src-tauri/bin/ffmpeg.exe'));
   tree(runtime);
-  for (const file of resources) regular(path.join(root, 'src-tauri/bin', file));
-  for (const file of [...notices, ...iconNotices.map(([file]) => file)]) regular(path.join(root, file));
+  for (const file of files) regular(path.join(root, 'src-tauri/bin', file));
   const stage = path.join(root, 'test-results/staging', `microThings-${version}`);
   if (fs.existsSync(stage)) throw new Error('Portable stage already exists; refusing stale content');
-  fs.mkdirSync(path.join(stage, 'bin'), { recursive: true });
-  fs.copyFileSync(exe, path.join(stage, 'microThings.exe'));
-  for (const file of resources) fs.copyFileSync(path.join(root, 'src-tauri/bin', file), path.join(stage, 'bin', file));
-  for (const file of notices) fs.copyFileSync(path.join(root, file), path.join(stage, file));
-  fs.mkdirSync(path.join(stage, 'licenses'));
-  for (const [file, name] of iconNotices) fs.copyFileSync(path.join(root, file), path.join(stage, 'licenses', name));
-  fs.cpSync(runtime, path.join(stage, 'webview2-runtime'), { recursive: true, dereference: false });
+  fs.cpSync(runtime, stage, { recursive: true });
+  fs.renameSync(path.join(stage, 'electron.exe'), path.join(stage, 'microThings.exe'));
+  if (fs.existsSync(path.join(stage, 'electron_wer.dll'))) {
+    fs.renameSync(path.join(stage, 'electron_wer.dll'), path.join(stage, 'microThings_wer.dll'));
+  }
+  const resources = path.join(stage, 'resources');
+  stageApp(root, resources, exe);
+  fs.mkdirSync(path.join(resources, 'bin'));
+  for (const file of files) fs.copyFileSync(path.join(root, 'src-tauri/bin', file), path.join(resources, 'bin', file));
   fs.writeFileSync(path.join(stage, 'portable.flag'), '');
   fs.writeFileSync(path.join(stage, 'README.txt'),
-    `microThings ${version} for Windows x64 (portable)\r\nExtract the complete folder to a writable location and run microThings.exe. No installer is needed.\r\nKeep bin and webview2-runtime next to the executable. Settings/media use ./data; API keys remain in Windows Credential Manager.\r\nWebView2 is bundled from Microsoft; this fixed runtime receives security updates only when the package is rebuilt with an updated pin.\r\n`);
+    `microThings ${version} for Windows x64 (experimental portable)\r\nExtract the complete folder into a new writable directory and run microThings.exe. Keep resources next to it. Data lives in ./data. Keys use Windows Credential Manager.\r\n`);
   return stage;
 }
 export function outputPath(root, platform) {
@@ -118,12 +144,8 @@ function prepare(root, platform) {
   if (process.env.PUBLISH_RELEASE === 'true' && process.env.PLATFORM_SELECTION !== 'all') throw new Error('Release publication requires platform=all');
   const version = readVersion(root);
   cleanNativeOutputs(root, platform);
-  const config = platform === 'windows'
-    ? { bundle: { windows: { webviewInstallMode: { type: 'fixedRuntime', path: 'webview2-runtime' } } } }
-    : platform === 'macos' ? { bundle: { icon: ['ci-icons/icon.icns'] } } : {};
   const output = outputPath(root, platform);
   fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.writeFileSync(path.join(root, 'test-results/package-config.json'), JSON.stringify(config));
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT,
     `version=${version}\nname=${path.basename(output)}\nartifact=${path.basename(output, path.extname(output))}\n`);
   console.log(`Package: ${path.basename(output)}`);

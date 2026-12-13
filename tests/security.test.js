@@ -5,16 +5,16 @@ import { renderMarkdown } from '../src/markdown.js';
 import { safeUserError } from '../src/user-error.js';
 
 test('every registered application command has an explicit IPC policy', () => {
-  const main = fs.readFileSync(new URL('../src-tauri/src/main.rs', import.meta.url), 'utf8');
-  const policy = fs.readFileSync(new URL('../src-tauri/src/ipc_scope.rs', import.meta.url), 'utf8');
-  const handlers = main.match(/tauri::generate_handler!\[([\s\S]*?)\]/)[1];
-  const names = handlers.split(',').map(s => s.trim().split('::').at(-1)).filter(Boolean);
-  const renames = {invoke_load_settings: 'load_settings', invoke_generate_ai_response: 'generate_ai_response', invoke_generate_ai_response_stream: 'generate_ai_response_stream', set_micro_record_enabled_command: 'set_micro_record_enabled'};
-  const allowlist = policy.slice(policy.indexOf('pub fn command_allowed'), policy.indexOf('#[cfg(test)]'));
-  for (const name of names) assert.ok(allowlist.includes(`"${renames[name] || name}"`), `Missing command policy: ${name}`);
-  assert.match(main, /ipc_scope::command_allowed\(invoke\.message\.command\(\),\s*invoke\.message\.webview_ref\(\)\.label\(\)\)/);
-  assert.doesNotMatch(main, /\.listen\("tauri:\/\/drag-drop"/);
-  assert.match(main, /on_webview_event/);
+  const source = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const bridge = source('src-tauri/src/bridge.rs');
+  const commands = source('src-tauri/src/commands.rs');
+  const policy = source('src-tauri/src/ipc_scope.rs').split('pub fn command_allowed')[1].split('#[cfg(test)]')[0];
+  const names = [...commands.matchAll(/^\s*"([a-z0-9_]+)" =>/gm)].map(m => m[1]);
+  assert.ok(names.length >= 90);
+  for (const name of [...names, 'micro_snap_frame']) assert.ok(policy.includes(JSON.stringify(name)), name);
+  assert.match(bridge, /!crate::ipc_scope::command_allowed\(cmd, label\)/);
+  assert.match(source('electron/preload.cjs'), /!event.isTrusted/);
+  assert.match(source('electron/main.cjs'), /backend.invoke\(record.label, command, args\)/);
 });
 
 test('model output cannot inject raw HTML or active URL schemes', () => {

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  // Relative asset URLs are required for bundled Tauri WebViews (including chat.html).
+  // Relative asset URLs are required for bundled Electron windows (including chat.html).
   base: './',
   clearScreen: false,
   server: {

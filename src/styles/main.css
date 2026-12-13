@@ -553,7 +553,7 @@ html[data-theme="dark"] .provider-add-mark.format-mark { color:#c0b2ff; backgrou
 .provider-model-row .tiny-icon { flex:0 0 auto; }
 
 
-/* Keep the native WebView2 password reveal control inside the API-key field. */
+/* Keep the native Chromium password reveal control inside the API-key field. */
 .provider-key-row input[type="password"] { padding-right: 34px; }
 .provider-key-row input[type="password"]::-ms-reveal { display: inline-block; }
 .provider-key-row input[type="password"]::-ms-clear { display: none; }
@@ -1365,7 +1365,7 @@ html[data-theme="dark"] .modal-close:hover svg { color: var(--status-error) !imp
   flex: 0 0 22px;
 }
 
-/* Native WebView select arrows are disabled; each control gets exactly one chevron. */
+/* Native Chromium select arrows are disabled; each control gets exactly one chevron. */
 .select,
 .field select {
   -webkit-appearance: none;
@@ -1393,7 +1393,7 @@ html[data-theme="dark"] .field select {
 .select::-ms-expand,
 .field select::-ms-expand { display: none; }
 
-/* r70.1: force a single custom chevron on every visible hub select in WebView2. */
+/* r70.1: force a single custom chevron on every visible hub select in Chromium. */
 select:not(.sr-only):not(.control-compat-hidden),
 .select:not(.sr-only),
 .field select:not(.sr-only) {

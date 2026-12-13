@@ -73,11 +73,10 @@ fn enumerate_windows() -> Result<AudioDeviceLists, String> {
 
 /// Списки устройств для селектов в настройках. Выполняется в blocking-потоке:
 /// инициализация COM и опрос эндпоинтов не должны блокировать рантайм.
-#[tauri::command]
 pub async fn list_audio_devices() -> Result<AudioDeviceLists, String> {
     #[cfg(target_os = "windows")]
     {
-        tauri::async_runtime::spawn_blocking(enumerate_windows)
+        crate::runtime::spawn_blocking(enumerate_windows)
             .await
             .map_err(|error| format!("Ошибка потока перечисления аудиоустройств: {error}"))?
     }

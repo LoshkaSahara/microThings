@@ -5,13 +5,19 @@ if [ "${1-}" != --session ]; then
   workspace=$(pwd)
   mkdir -p test-results
   test "$(id -u)" = 0
-  useradd --create-home --shell /bin/bash ci-test
+  id -u ci-test >/dev/null 2>&1 || useradd --create-home --shell /bin/bash ci-test
   chown ci-test:ci-test test-results
-  # Never disable the WebKit sandbox to run the application as root.
+  # The application always runs under an unprivileged user with its sandbox.
+  mode=${2:-x11}
+  desktop=()
+  if [ "$mode" = x11 ]; then
+    desktop=(xvfb-run -a -s '-screen 0 3600x2400x24 +extension Composite')
+  else
+    test "$mode" = wayland
+  fi
   runuser -u ci-test -- env MICROTHINGS_CI_BINARY="$binary" MICROTHINGS_CI_WORKSPACE="$workspace" \
-    GDK_BACKEND=x11 GDK_DPI_SCALE="${GDK_DPI_SCALE:-1}" MICROTHINGS_CI_DESKTOP_WIDTH=3600 \
-    dbus-run-session -- xvfb-run -a -s '-screen 0 3600x2400x24 +extension Composite' \
-    bash scripts/ci/linux-integration.sh --session
+    MICRO_DEVICE_SCALE="${MICRO_DEVICE_SCALE:-1}" MICROTHINGS_CI_DESKTOP_WIDTH=3600 XDG_SESSION_TYPE="$mode" \
+    dbus-run-session -- "${desktop[@]}" bash scripts/ci/linux-integration.sh --session
   exit
 fi
 test "$(id -u)" != 0
@@ -22,7 +28,6 @@ chmod 700 "$XDG_RUNTIME_DIR"
 cat > "$XDG_CONFIG_HOME/com.utilityhub.desktop/settings.json" <<'JSON'
 {"providers":[{"id":"synthetic-ci","name":"Synthetic CI","type":"openai","baseUrl":"https://example.invalid","models":[]}],"apps":{"microRecord":true},"quickChat":{"captureSelection":false,"enterToSend":false},"microMeet":{"providers":[],"keepRecordings":true},"showTray":false}
 JSON
-export TAURI_WEBVIEW_AUTOMATION=true
 driver_pid=''
 audio_pid=''
 wm_pid=''
@@ -36,12 +41,29 @@ cleanup() {
   rm -rf "$profile"
 }
 trap cleanup EXIT
+if [ "$XDG_SESSION_TYPE" = wayland ]; then
+  unset DISPLAY
+  export WAYLAND_DISPLAY=wayland-ci GDK_BACKEND=wayland
+  weston --backend=headless-backend.so --socket="$WAYLAND_DISPLAY" --idle-time=0 \
+    --width=1920 --height=1080 > test-results/linux-weston.log 2>&1 &
+  compositor_pid=$!
+  for _ in {1..100}; do
+    if [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then break; fi
+    kill -0 "$compositor_pid"
+    sleep 0.1
+  done
+  test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+  chromedriver --port=4445 > test-results/linux-wayland-driver.log 2>&1 &
+  driver_pid=$!
+  python3 tests/linux-integration.py "$MICROTHINGS_CI_BINARY"
+  exit
+fi
+export GDK_BACKEND=x11
 {
   cat /etc/os-release
-  printf 'GDK_BACKEND=%s GDK_DPI_SCALE=%s\n' "$GDK_BACKEND" "$GDK_DPI_SCALE"
-  dpkg-query -W libwebkit2gtk-4.1-0 webkit2gtk-driver openbox xcompmgr fonts-dejavu-core
-  gst-inspect-1.0 fakevideosink
-  gst-inspect-1.0 wavparse
+  printf 'GDK_BACKEND=%s MICRO_DEVICE_SCALE=%s\n' "$GDK_BACKEND" "$MICRO_DEVICE_SCALE"
+  dpkg-query -W libgtk-3-0t64 openbox xcompmgr fonts-dejavu-core
+  chromedriver --version
   xdpyinfo
 } > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-environment.log" 2>&1
 openbox > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-window-manager.log" 2>&1 &
@@ -50,7 +72,7 @@ wm_pid=$!
 # server-only background is replaced by Xcompmgr's gray fallback.
 hsetroot -solid '#89b4fa'
 # Normal client-side composition preserves alpha; automatic server-side (-a)
-# leaves redirected WebKit surfaces black on this synthetic X11 desktop.
+# leaves redirected application surfaces black on this synthetic X11 desktop.
 xcompmgr -n > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-compositor.log" 2>&1 &
 compositor_pid=$!
 # Wait for the window manager/compositor to claim their X selections.
@@ -90,6 +112,6 @@ pactl set-default-source ci-synthetic.monitor
 # Deterministic silence from a virtual sink: no host microphone or API access.
 pacat --playback --raw --rate=16000 --channels=1 --format=s16le < /dev/zero &
 audio_pid=$!
-tauri-driver --native-driver /usr/bin/WebKitWebDriver > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-driver.log" 2>&1 &
+chromedriver --port=4444 > "$MICROTHINGS_CI_WORKSPACE/test-results/linux-driver.log" 2>&1 &
 driver_pid=$!
 python3 tests/linux-integration.py "$MICROTHINGS_CI_BINARY"

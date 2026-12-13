@@ -21,11 +21,16 @@ for (const [source, replacement] of [
     flags.push(`--remap-path-prefix=${prefix}=${replacement}`);
   }
 }
-const cli = path.join(root, 'node_modules/@tauri-apps/cli/tauri.js');
-const result = spawnSync(process.execPath, [cli, 'build', '--ci', '--no-bundle', ...process.argv.slice(2), '--', '--locked'], {
-  cwd: root,
-  env: {...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f')},
-  stdio: 'inherit', windowsHide:true,
-});
-if (result.error) throw result.error;
-process.exit(result.status ?? 1);
+for (const [command, args] of [
+  [process.execPath, ['scripts/prepare-ffmpeg.mjs']],
+  [process.execPath, ['node_modules/vite/bin/vite.js', 'build']],
+  ['cargo', ['build', '--manifest-path', 'src-tauri/Cargo.toml', '--release', '--locked', '--target', 'x86_64-pc-windows-msvc']],
+]) {
+  const result = spawnSync(command, args, {
+    cwd: root,
+    env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') },
+    stdio: 'inherit', windowsHide: true,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}

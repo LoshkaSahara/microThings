@@ -1,8 +1,7 @@
 //! microSnap screenshot selection and clipboard pipeline.
 //!
 //! This module is intentionally isolated from microCapture. Windows captures a
-//! raw GDI frame and hands it to a dedicated Tauri overlay as raw RGBA through
-//! the custom `microsnap-frame` URI scheme protocol (no PNG, no base64). GNOME
+//! raw GDI frame and transfers RGBA bytes directly to its overlay. GNOME
 //! uses the desktop's native SelectArea/ScreenshotArea D-Bus interface, then
 //! opens the same annotation/copy UI with the selected image.
 
@@ -10,7 +9,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Condvar, Mutex, OnceLock,
+        Condvar, Mutex, OnceLock,
     },
     time::Instant,
 };
@@ -24,119 +23,40 @@ use std::{
     process::{Command, Stdio},
 };
 
-#[cfg(target_os = "linux")]
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 #[cfg(any(target_os = "windows", target_os = "linux"))]
+use crate::host::WindowBuilder;
+use crate::host::{AppHandle, Window};
 use serde_json::json;
-use tauri::{AppHandle, Manager, WebviewWindow};
-#[cfg(any(target_os = "windows", target_os = "linux"))]
-use tauri::{WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_clipboard_manager::ClipboardExt;
 
 static MICRO_SNAP_ACTIVE: AtomicBool = AtomicBool::new(false);
 static READY_OVERLAYS: OnceLock<(Mutex<HashSet<String>>, Condvar)> = OnceLock::new();
 static READY_SESSIONS: OnceLock<(Mutex<HashSet<String>>, Condvar)> = OnceLock::new();
 const MAX_CLIPBOARD_RGBA_BYTES: usize = 256 * 1024 * 1024;
 
-/// Raw RGBA snapshot of one monitor. Exchanged with the overlay WebView through
-/// the `microsnap-frame` protocol as raw bytes: zero encode/decode work on both
-/// sides of the hotkey path. Dimensions travel in the start-session JSON
-/// payload and are re-validated by the frontend against the byte length.
-type SnapFrame = Vec<u8>;
-
-static FRAME_STORE: OnceLock<Mutex<HashMap<String, Arc<SnapFrame>>>> = OnceLock::new();
-
-fn frame_store() -> &'static Mutex<HashMap<String, Arc<SnapFrame>>> {
+type FrameStore = Mutex<HashMap<String, Vec<u8>>>;
+static FRAME_STORE: OnceLock<FrameStore> = OnceLock::new();
+fn frame_store() -> &'static FrameStore {
     FRAME_STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-#[cfg(any(target_os = "windows", test))]
-fn store_frame(label: &str, frame: SnapFrame) {
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+fn store_frame(label: &str, frame: Vec<u8>) {
     if let Ok(mut store) = frame_store().lock() {
-        store.insert(label.to_string(), Arc::new(frame));
+        store.insert(label.to_owned(), frame);
     }
 }
 
-fn stored_frame(label: &str) -> Option<Arc<SnapFrame>> {
-    frame_store().lock().ok()?.get(label).cloned()
-}
-
-/// Служит последний захваченный RGBA-кадр окну оверлея microSnap. Windows
-/// резолвит схему `microsnap-frame` как `http://microsnap-frame.localhost/…`,
-/// поэтому путь запроса заканчивается меткой окна оверлея.
-///
-/// Кадр можно читать только из окон самой программы: чужие страницы
-/// (открытые сайты) получают 403. Раньше здесь стоял
-/// `Access-Control-Allow-Origin: *`, из-за которого любая веб-страница
-/// могла CORS-запросом вытащить снятые скриншоты.
-pub fn frame_protocol_response(
-    caller: &str,
-    request: tauri::http::Request<Vec<u8>>,
-) -> tauri::http::Response<Vec<u8>> {
-    const ALLOWED_ORIGINS: [&str; 5] = [
-        "http://tauri.localhost",
-        "https://tauri.localhost",
-        "tauri://localhost",
-        "http://microsnap-frame.localhost",
-        "https://microsnap-frame.localhost",
-    ];
-    // В dev-режиме WebView загружается с Vite-сервера (devUrl из tauri.conf.json),
-    // поэтому кадр нужно отдавать и с этого origin — иначе в dev-сборке
-    // microSnap показывает чёрный фон вместо снимка. В release эти origin
-    // не добавляются: там WebView живёт на tauri.localhost.
-    let mut allowed_origins: Vec<&str> = ALLOWED_ORIGINS.to_vec();
-    if tauri::is_dev() {
-        allowed_origins.push("http://127.0.0.1:1420");
-        allowed_origins.push("http://localhost:1420");
+/// Move a single still image out of native memory exactly once. The trusted
+/// sender label is the lookup key. Renderers cannot request another display.
+pub fn frame_for_window(label: &str) -> Result<Vec<u8>, String> {
+    if !is_micro_snap_window(label) {
+        return Err("Доступ к снимку запрещён".into());
     }
-    let origin = request
-        .headers()
-        .get(tauri::http::header::ORIGIN)
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.trim().to_ascii_lowercase());
-    if let Some(origin) = origin.as_deref() {
-        if !allowed_origins.contains(&origin) {
-            return tauri::http::Response::builder()
-                .status(tauri::http::StatusCode::FORBIDDEN)
-                .body(Vec::new())
-                .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
-        }
-    }
-    let label = request.uri().path().rsplit('/').next().unwrap_or("").trim();
-    if !is_micro_snap_window(caller) || caller != label {
-        return tauri::http::Response::builder()
-            .status(tauri::http::StatusCode::FORBIDDEN)
-            .body(Vec::new())
-            .unwrap_or_default();
-    }
-    let not_found = tauri::http::Response::builder()
-        .status(tauri::http::StatusCode::NOT_FOUND)
-        .body(Vec::new())
-        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
-    if label.is_empty() {
-        return not_found;
-    }
-    match stored_frame(label) {
-        Some(frame) => {
-            let mut builder = tauri::http::Response::builder()
-                .status(tauri::http::StatusCode::OK)
-                .header("Content-Type", "application/octet-stream")
-                .header("Content-Length", frame.len().to_string())
-                .header("Cache-Control", "no-store");
-            // Эхо-ответ только на одобренный Origin вместо «*» — чужие сайты
-            // не смогут прочитать ответ даже при наличии заголовка Origin.
-            if let Some(origin) = origin {
-                builder = builder
-                    .header("Access-Control-Allow-Origin", origin)
-                    .header("Vary", "Origin");
-            }
-            match builder.body(frame.to_vec()) {
-                Ok(response) => response,
-                Err(_) => not_found,
-            }
-        }
-        None => not_found,
-    }
+    frame_store()
+        .lock()
+        .map_err(|_| "Снимок недоступен")?
+        .remove(label)
+        .ok_or_else(|| "Снимок не найден".into())
 }
 
 fn overlay_ready_state() -> &'static (Mutex<HashSet<String>>, Condvar) {
@@ -144,8 +64,8 @@ fn overlay_ready_state() -> &'static (Mutex<HashSet<String>>, Condvar) {
 }
 
 /// Called once the microSnap frontend has registered its event handlers.
-/// This handshake lets the first hotkey reuse a fully initialized WebView.
-pub fn mark_window_ready(window: &WebviewWindow) -> Result<(), String> {
+/// This handshake lets the first hotkey reuse a fully initialized renderer.
+pub fn mark_window_ready(window: &Window) -> Result<(), String> {
     if !is_micro_snap_window(window.label()) {
         return Err("Это окно не принадлежит microSnap".into());
     }
@@ -194,7 +114,7 @@ fn reset_session_ready(label: &str) {
 
 /// Called after the new source image has decoded and the frontend is ready to
 /// accept input. The native window stays hidden until this handshake is received.
-pub fn mark_session_ready(window: &WebviewWindow) -> Result<(), String> {
+pub fn mark_session_ready(window: &Window) -> Result<(), String> {
     if !is_micro_snap_window(window.label()) {
         return Err("Это окно не принадлежит microSnap".into());
     }
@@ -260,7 +180,7 @@ pub fn warm_up_micro_snap() {
 pub fn warm_up_micro_snap() {}
 
 /// Pre-creates hidden Windows overlays while the main application starts.
-/// This moves WebView creation/initialization out of the user's hotkey path.
+/// This moves renderer creation/initialization out of the user's hotkey path.
 #[cfg(target_os = "windows")]
 pub fn prewarm_micro_snap_windows(app: &AppHandle) {
     let started = Instant::now();
@@ -296,35 +216,31 @@ pub fn prewarm_micro_snap_windows(app: &AppHandle) {
             .unwrap_or(index == 0);
         let label = overlay_label_for_monitor(&name, is_primary);
         labels.push(label.clone());
-        if app.get_webview_window(&label).is_some() {
+        if app.get_window(&label).is_some() {
             continue;
         }
 
-        let init_script = "window.__MICROSNAP_INIT__ = { mode: 'prewarm' };";
-        let built = WebviewWindowBuilder::new(
-            app,
-            label.as_str(),
-            WebviewUrl::App("micro-snap.html".into()),
-        )
-        .title("microSnap — захват области")
-        .initialization_script(init_script)
-        .position(f64::from(position.x) / scale, f64::from(position.y) / scale)
-        .inner_size(
-            f64::from(size.width) / scale,
-            f64::from(size.height) / scale,
-        )
-        .resizable(false)
-        .decorations(false)
-        .transparent(true)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .shadow(false)
-        .visible(false)
-        .build();
+        let built = WindowBuilder::new(label.as_str())
+            .title("microSnap — захват области")
+            .init(json!({"__MICROSNAP_INIT__":{"mode":"prewarm"}}))
+            .position(f64::from(position.x) / scale, f64::from(position.y) / scale)
+            .inner_size(
+                f64::from(size.width) / scale,
+                f64::from(size.height) / scale,
+            )
+            .resizable(false)
+            .decorations(false)
+            .transparent(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(false)
+            .visible(false)
+            .build();
         match built {
             Ok(window) => {
-                let _ = window.set_position(tauri::PhysicalPosition::new(position.x, position.y));
-                let _ = window.set_size(tauri::PhysicalSize::new(size.width, size.height));
+                let _ =
+                    window.set_position(crate::host::PhysicalPosition::new(position.x, position.y));
+                let _ = window.set_size(crate::host::PhysicalSize::new(size.width, size.height));
                 eprintln!("[microSnap][PREWARM] hidden overlay created for {name}");
             }
             Err(error) => {
@@ -333,9 +249,7 @@ pub fn prewarm_micro_snap_windows(app: &AppHandle) {
         }
     }
 
-    // Do not wait for JavaScript IPC while Tauri setup is still running: the
-    // event loop must start before WebView can complete the ready handshake.
-    eprintln!("[microSnap][PREWARM] hidden windows prepared in {:?} for {} display(s); WebViews finish loading in background", started.elapsed(), labels.len());
+    eprintln!("[microSnap][PREWARM] hidden windows prepared in {:?} for {} display(s); renderers finish loading in background", started.elapsed(), labels.len());
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -348,9 +262,9 @@ pub(crate) fn is_micro_snap_window(label: &str) -> bool {
 }
 
 fn hide_all_micro_snap_windows(app: &AppHandle) {
-    for (label, window) in app.webview_windows() {
+    for (label, window) in app.windows() {
         if is_micro_snap_window(&label) {
-            // Keep WebViews alive between sessions; hide only on completion,
+            // Keep renderers alive between sessions; hide only on completion,
             // cancellation, or failed startup.
             let _ = window.hide();
         }
@@ -359,7 +273,7 @@ fn hide_all_micro_snap_windows(app: &AppHandle) {
 
 #[cfg(target_os = "linux")]
 fn hide_other_micro_snap_windows(app: &AppHandle, keep_label: &str) {
-    for (label, window) in app.webview_windows() {
+    for (label, window) in app.windows() {
         if is_micro_snap_window(&label) && label != keep_label {
             let _ = window.hide();
         }
@@ -368,7 +282,7 @@ fn hide_other_micro_snap_windows(app: &AppHandle, keep_label: &str) {
 
 /// Start the native region selector. The global-hotkey callback calls this
 /// on key-down from a worker thread so D-Bus selection or window updates cannot
-/// block Tauri's event loop.
+/// block the event loop.
 pub fn open_micro_snap(app: &AppHandle) -> Result<(), String> {
     let open_started = Instant::now();
     eprintln!("[microSnap][OPEN] hotkey worker entered");
@@ -451,6 +365,9 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
             let bytes = u64::from(size.width)
                 .checked_mul(u64::from(size.height))?
                 .checked_mul(4)?;
+            if bytes > 128 * 1024 * 1024 {
+                return None;
+            }
             sum.checked_add(bytes)
         })
         .ok_or("Суммарный размер экранов превышает допустимый предел")?;
@@ -498,11 +415,8 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
             "scaleFactor": scale,
             "windowLabel": label,
         });
-        let payload_script = serde_json::to_string(&payload)
-            .map_err(|error| format!("Не удалось подготовить данные microSnap: {error}"))?;
-
         reset_session_ready(label.as_str());
-        let window = if let Some(window) = app.get_webview_window(label.as_str()) {
+        let window = if let Some(window) = app.get_window(label.as_str()) {
             let ready_started = Instant::now();
             if !wait_for_overlay_ready(label.as_str(), Duration::from_secs(3)) {
                 return Err(format!("Окно microSnap ещё не готово к захвату: {name}"));
@@ -513,28 +427,25 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
             );
             window
         } else {
-            let init_script = "window.__MICROSNAP_INIT__ = { mode: 'prewarm' };";
-            let window = WebviewWindowBuilder::new(
-                app,
-                label.as_str(),
-                WebviewUrl::App("micro-snap.html".into()),
-            )
-            .title("microSnap — захват области")
-            .initialization_script(init_script)
-            .position(f64::from(position.x) / scale, f64::from(position.y) / scale)
-            .inner_size(
-                f64::from(size.width) / scale,
-                f64::from(size.height) / scale,
-            )
-            .resizable(false)
-            .decorations(false)
-            .transparent(true)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .shadow(false)
-            .visible(false)
-            .build()
-            .map_err(|error| format!("Не удалось открыть microSnap на экране {name}: {error}"))?;
+            let window = WindowBuilder::new(label.as_str())
+                .title("microSnap — захват области")
+                .init(json!({"__MICROSNAP_INIT__":{"mode":"prewarm"}}))
+                .position(f64::from(position.x) / scale, f64::from(position.y) / scale)
+                .inner_size(
+                    f64::from(size.width) / scale,
+                    f64::from(size.height) / scale,
+                )
+                .resizable(false)
+                .decorations(false)
+                .transparent(true)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .shadow(false)
+                .visible(false)
+                .build()
+                .map_err(|error| {
+                    format!("Не удалось открыть microSnap на экране {name}: {error}")
+                })?;
             let ready_started = Instant::now();
             if !wait_for_overlay_ready(label.as_str(), Duration::from_secs(3)) {
                 return Err(format!(
@@ -550,23 +461,21 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
 
         let dispatch_started = Instant::now();
         window
-            .eval(format!(
-                "window.__MICROSNAP_START__ && window.__MICROSNAP_START__({payload_script});"
-            ))
+            .emit("snap-start", payload)
             .map_err(|error| format!("Не удалось обновить microSnap на экране {name}: {error}"))?;
         eprintln!(
-            "[microSnap][OPEN] frame payload dispatched to WebView after {:?}",
+            "[microSnap][OPEN] frame payload dispatched to renderer after {:?}",
             dispatch_started.elapsed()
         );
 
         let position_started = Instant::now();
         window
-            .set_position(tauri::PhysicalPosition::new(position.x, position.y))
+            .set_position(crate::host::PhysicalPosition::new(position.x, position.y))
             .map_err(|error| {
                 format!("Не удалось разместить microSnap на экране {name}: {error}")
             })?;
         window
-            .set_size(tauri::PhysicalSize::new(size.width, size.height))
+            .set_size(crate::host::PhysicalSize::new(size.width, size.height))
             .map_err(|error| format!("Не удалось изменить размер окна microSnap: {error}"))?;
         eprintln!(
             "[microSnap][OPEN] window geometry set after {:?}",
@@ -589,8 +498,8 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
     if let Ok(mut store) = frame_store().lock() {
         store.clear();
     }
-    // The per-window frame protocol stays scoped to the requesting overlay.
-    // Every WebView has acknowledged its own frame before any overlay is shown.
+    // The one-shot frame lookup is scoped to the requesting overlay.
+    // Every renderer has acknowledged its own frame before any overlay is shown.
     for (_, window) in &prepared {
         window
             .show()
@@ -727,7 +636,7 @@ fn capture_monitor_rgba(x: i32, y: i32, width: u32, height: u32) -> Result<Vec<u
             target[2] = source[0];
             target[3] = 255;
         }
-        // Keep the frame raw: the WebView receives these bytes as-is through
+        // Keep the frame raw: the renderer receives these bytes as-is through
         // the microsnap-frame protocol and draws them via putImageData, so any
         // encoding here would only add hotkey-path latency.
         Ok(rgba)
@@ -819,6 +728,13 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
             String::from_utf8_lossy(&screenshot.stderr).trim()
         ));
     }
+    if fs::metadata(&image_path)
+        .map_err(|error| error.to_string())?
+        .len()
+        > 128 * 1024 * 1024
+    {
+        return Err("Снимок превышает предел размера".into());
+    }
     let png = fs::read(&image_path)
         .map_err(|error| format!("Не удалось прочитать временный снимок: {error}"))?;
     let _ = fs::remove_file(&image_path);
@@ -844,32 +760,38 @@ fn open_micro_snap_platform(_app: &AppHandle) -> Result<(), String> {
     Err("Базовый захват microSnap пока не реализован для macOS".into())
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn decode_gnome_png(png: &[u8]) -> Result<image::RgbaImage, String> {
+    let mut reader =
+        image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    reader.limits(limits);
+    let image = reader
+        .decode()
+        .map_err(|error| format!("Не удалось открыть снимок: {error}"))?;
+    let (width, height) = (image.width(), image.height());
+    if u64::from(width) * u64::from(height) > 128 * 1024 * 1024 / 4 {
+        return Err("Снимок превышает предел размера".into());
+    }
+    Ok(image.into_rgba8())
+}
+
 #[cfg(target_os = "linux")]
 fn open_editor_window(app: &AppHandle, png: &[u8]) -> Result<(), String> {
-    let payload = json!({
-        "mode": "editor",
-        "screenshot": format!("data:image/png;base64,{}", BASE64.encode(png)),
-    });
-    let payload_script = serde_json::to_string(&payload)
-        .map_err(|error| format!("Не удалось подготовить изображение для редактора: {error}"))?;
     let label = "micro-snap-editor";
-    let init_script = format!("window.__MICROSNAP_INIT__ = {payload_script};");
+    let image = decode_gnome_png(png)?;
+    let (width, height) = image.dimensions();
+    let payload = json!({"mode":"editor","frame":true,"frameWidth":width,"frameHeight":height,"windowLabel":label});
+    store_frame(label, image.into_raw());
     hide_other_micro_snap_windows(app, label);
     reset_session_ready(label);
-    let window = if let Some(window) = app.get_webview_window(label) {
-        if !wait_for_overlay_ready(label, Duration::from_secs(3)) {
-            return Err("Окно редактора microSnap ещё не готово".into());
-        }
-        window
-            .eval(format!(
-                "window.__MICROSNAP_START__ && window.__MICROSNAP_START__({payload_script});"
-            ))
-            .map_err(|error| format!("Не удалось обновить редактор microSnap: {error}"))?;
+    let window = if let Some(window) = app.get_window(label) {
         window
     } else {
-        WebviewWindowBuilder::new(app, label, WebviewUrl::App("micro-snap.html".into()))
+        WindowBuilder::new(label)
             .title("microSnap — обработка снимка")
-            .initialization_script(init_script)
+            .init(json!({"__MICROSNAP_INIT__":{"mode":"prewarm"}}))
             .inner_size(1120.0, 820.0)
             .min_inner_size(720.0, 520.0)
             .center()
@@ -882,6 +804,7 @@ fn open_editor_window(app: &AppHandle, png: &[u8]) -> Result<(), String> {
     if !wait_for_overlay_ready(label, Duration::from_secs(3)) {
         return Err("Редактор microSnap не завершил инициализацию".into());
     }
+    window.emit("snap-start", payload)?;
     if !wait_for_session_ready(label, Duration::from_secs(2)) {
         return Err("Редактор microSnap не подтвердил подготовку снимка".into());
     }
@@ -895,7 +818,7 @@ fn open_editor_window(app: &AppHandle, png: &[u8]) -> Result<(), String> {
 }
 
 /// Verifies that a privileged MicroSnap IPC call came from one of its own windows.
-pub fn require_micro_snap_window(window: &WebviewWindow) -> Result<(), String> {
+pub fn require_micro_snap_window(window: &Window) -> Result<(), String> {
     if is_micro_snap_window(window.label()) {
         Ok(())
     } else {
@@ -906,11 +829,11 @@ pub fn require_micro_snap_window(window: &WebviewWindow) -> Result<(), String> {
 /// Copies a raw RGBA snapshot delivered over raw IPC (ArrayBuffer invoke) to
 /// the system clipboard. The payload is `[u32 LE width][u32 LE height][RGBA]`.
 /// Windows writes a CF_DIB directly through Win32 (the plugin/arboard path is
-/// measurably slower); other platforms use the clipboard plugin. No PNG/base64
+/// measurably slower); other platforms use the Electron clipboard. No PNG/base64
 /// round trip on either side.
 pub fn copy_micro_snap_frame_from_ipc(
-    app: AppHandle,
-    window: Option<WebviewWindow>,
+    _app: AppHandle,
+    window: Option<Window>,
     body: &[u8],
 ) -> Result<(), String> {
     let total_started = Instant::now();
@@ -945,19 +868,21 @@ pub fn copy_micro_snap_frame_from_ipc(
                 return Ok(());
             }
             Err(error) => {
-                eprintln!("[microSnap][CLIPBOARD] native write failed ({error}); falling back to clipboard plugin");
+                eprintln!("[microSnap][CLIPBOARD] native write failed ({error}); falling back to Electron clipboard");
             }
         }
     }
 
-    let clipboard_image = tauri::image::Image::new_owned(rgba.to_vec(), width, height);
     let clipboard_started = Instant::now();
-    app.clipboard()
-        .write_image(&clipboard_image)
-        .map_err(|error| format!("Не удалось скопировать снимок в буфер обмена: {error}"))?;
+    crate::bridge::call_raw(
+        "clipboard",
+        json!({"action":"image","width":width,"height":height}),
+        rgba,
+    )
+    .map_err(|error| format!("Не удалось скопировать снимок в буфер обмена: {error}"))?;
     let clipboard_ms = clipboard_started.elapsed().as_secs_f64() * 1000.0;
     eprintln!(
-        "[microSnap][CLIPBOARD] plugin copied={width}x{height} rgbaBytes={} clipboardWrite={clipboard_ms:.1}ms total={:.1}ms",
+        "[microSnap][CLIPBOARD] Electron copied={width}x{height} rgbaBytes={} clipboardWrite={clipboard_ms:.1}ms total={:.1}ms",
         rgba.len(),
         total_started.elapsed().as_secs_f64() * 1000.0,
     );
@@ -968,15 +893,13 @@ pub fn copy_micro_snap_frame_from_ipc(
 /// following the proven Win32 pattern used for GIF exports in microCapture.
 #[cfg(target_os = "windows")]
 fn write_dib_to_clipboard_native(
-    window: &WebviewWindow,
+    window: &Window,
     width: u32,
     height: u32,
     rgba: &[u8],
 ) -> Result<String, String> {
-    use raw_window_handle::HasWindowHandle;
     use std::{
         mem::{size_of, zeroed},
-        ptr::null_mut,
         slice,
     };
     use windows_sys::Win32::Foundation::{GlobalFree, HWND};
@@ -1017,17 +940,7 @@ fn write_dib_to_clipboard_native(
     }
     let convert_ms = total_started.elapsed().as_secs_f64() * 1000.0;
 
-    let hwnd: HWND = match window
-        .window_handle()
-        .map_err(|error| format!("Не удалось получить окно microSnap: {error}"))?
-        .as_raw()
-    {
-        raw_window_handle::RawWindowHandle::Win32(handle) => {
-            handle.hwnd.get() as *mut std::ffi::c_void
-        }
-        _ => null_mut(),
-    };
-
+    let hwnd: HWND = window.native_handle()?;
     let open_started = Instant::now();
     let mut opened = false;
     for attempt in 0..6 {
@@ -1081,10 +994,10 @@ fn write_dib_to_clipboard_native(
 }
 
 /// Hides the MicroSnap windows and releases the capture guard. This is kept
-/// separate from the clipboard IPC so a WebView is not destroyed mid-call.
+/// separate from the clipboard IPC so a renderer is not destroyed mid-call.
 pub fn close_micro_snap(app: AppHandle) -> Result<(), String> {
     let mut first_error = None;
-    for (label, window) in app.webview_windows() {
+    for (label, window) in app.windows() {
         if is_micro_snap_window(&label) {
             if let Err(error) = window.hide() {
                 first_error
@@ -1105,7 +1018,7 @@ pub fn close_micro_snap(app: AppHandle) -> Result<(), String> {
 
 /// Used during application shutdown to release MicroSnap's native windows.
 pub fn shutdown_micro_snap(app: AppHandle) {
-    for (label, window) in app.webview_windows() {
+    for (label, window) in app.windows() {
         if is_micro_snap_window(&label) {
             let _ = window.hide();
         }
@@ -1118,33 +1031,40 @@ mod protocol_tests {
     use super::*;
 
     #[test]
+    fn gnome_png_keeps_rgba_order_and_rejects_bad_input() {
+        let mut output = std::io::Cursor::new(Vec::new());
+        let image =
+            image::RgbaImage::from_raw(2, 1, vec![96, 7, 3, 255, 180, 90, 23, 140]).unwrap();
+        image
+            .write_to(&mut output, image::ImageFormat::Png)
+            .unwrap();
+        assert_eq!(decode_gnome_png(output.get_ref()).unwrap(), image);
+        assert!(decode_gnome_png(b"invalid").is_err());
+    }
+
+    #[test]
+    fn invalid_clipboard_dimensions_are_rejected_before_copying() {
+        let window = Window::new("micro-snap-editor");
+        for payload in [&[0; 8][..], &[1, 0, 0, 0, 1, 0, 0, 0, 3, 4], &[255; 8]] {
+            assert!(
+                copy_micro_snap_frame_from_ipc(AppHandle, Some(window.clone()), payload).is_err()
+            );
+        }
+    }
+
+    #[test]
     fn raw_frames_are_only_readable_by_their_own_snap_window() {
         let label = "micro-snap-overlay-security-fixture";
         store_frame(label, vec![1, 2, 3, 255]);
-        let request = || {
-            tauri::http::Request::builder()
-                .uri(format!("http://microsnap-frame.localhost/{label}"))
-                .header("Origin", "http://tauri.localhost")
-                .body(Vec::new())
-                .unwrap()
-        };
         for caller in [
             "quick-chat",
             "main",
             "micro-meet",
             "micro-snap-overlay-other",
         ] {
-            assert_eq!(frame_protocol_response(caller, request()).status(), 403);
+            assert!(frame_for_window(caller).is_err());
         }
-        let response = frame_protocol_response(label, request());
-        assert_eq!(response.status(), 200);
-        assert_eq!(response.body(), &[1, 2, 3, 255]);
-        let hostile = tauri::http::Request::builder()
-            .uri(format!("http://microsnap-frame.localhost/{label}"))
-            .header("Origin", "https://untrusted.example")
-            .body(Vec::new())
-            .unwrap();
-        assert_eq!(frame_protocol_response(label, hostile).status(), 403);
-        frame_store().lock().unwrap().remove(label);
+        assert_eq!(frame_for_window(label).unwrap(), [1, 2, 3, 255]);
+        assert!(frame_for_window(label).is_err());
     }
 }

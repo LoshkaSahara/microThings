@@ -1,68 +1,50 @@
-// Run only against an isolated portable test build launched with WebView2 CDP.
-// Requires Node 22+, MICROTHINGS_TEST_CDP and MICROTHINGS_TEST_ROOT. Never attach
-// this harness to a real profile: the synthetic provider marker is mandatory.
+// Execute with Electron, never from a packaged build. This test harness owns
+// its windows and a fresh synthetic profile. No remote debugging endpoint.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import http from 'node:http';
+import { app, BrowserWindow } from 'electron';
 
-const endpoint = process.env.MICROTHINGS_TEST_CDP;
-const root = process.env.MICROTHINGS_TEST_ROOT;
-if (!endpoint || !root || !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint)) {
-  throw new Error('Provide an isolated loopback CDP endpoint and synthetic portable root');
-}
-const settings = JSON.parse((await fs.readFile(path.join(root, 'data/settings.json'), 'utf8')).replace(/^\uFEFF/, ''));
-assert.equal(settings.providers?.[0]?.id, 'audit-synthetic-chat');
-await fs.access(path.join(root, 'portable.flag'));
+assert.ok(!app.isPackaged && process.platform === 'win32');
+const checkout = path.resolve(import.meta.dirname, '..');
+app.setAppPath(checkout);
+const dir = path.join(checkout,'test-results');
+mkdirSync(dir,{recursive:true});
+const root = mkdtempSync(path.join(dir,'electron-'));
+process.env.MICRO_TEST_PROFILE = path.join(root,'data');
+mkdirSync(process.env.MICRO_TEST_PROFILE);
+const settings = {
+  providers:[{id:'audit-synthetic-chat',name:'Synthetic',type:'openai-format',
+    models:[{id:'audit-model',name:'Synthetic',enabled:true}]}],
+  apps:{aiQuickChat:true,microRecord:true,microSnap:true,microMeet:true},
+  shortcuts:{quickChat:'ctrl+alt+shift+f10'},quickChat:{captureSelection:false,defaultModel:'audit-model'},
+  microMeet:{providers:[]},showTray:false,themeMode:'light'
+};
 const results = [];
-const clients = [];
-async function connect(target) {
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  let id = 0;
-  const pending = new Map();
-  ws.onmessage = event => {
-    const data = JSON.parse(event.data);
-    const request = pending.get(data.id);
-    if (request) {
-      pending.delete(data.id); clearTimeout(request.timer);
-      if (data.error) request.reject(new Error(data.error.message)); else request.resolve(data.result);
-    }
-  };
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const key = ++id;
-    const timer = setTimeout(() => { pending.delete(key); reject(new Error(`CDP timeout: ${method}`)); }, 30000);
-    pending.set(key, {resolve, reject, timer});
-    ws.send(JSON.stringify({id:key, method, params}));
-  });
-  const client = {
-    send, close: () => ws.close(),
-    async eval(expression) {
-      const response = await send('Runtime.evaluate', {expression, awaitPromise:true, returnByValue:true});
-      if (response.exceptionDetails) throw new Error(response.exceptionDetails.exception?.value || response.exceptionDetails.exception?.description || response.exceptionDetails.text);
-      return response.result.value;
-    },
-    invoke(command, args = {}) {
-      return this.eval(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
-    },
-  };
-  clients.push(client);
-  return client;
-}
-const targets = () => fetch(`${endpoint}/json/list`).then(r => r.json());
+const start=performance.now();
+app.on('web-contents-created',(_e,wc)=>{
+  wc.on('preload-error',(_e,_path,error)=>console.error('preload error',error.message));
+  wc.on('did-fail-load',(_e,code,text)=>console.error('load error',code,text));
+});
 async function page(suffix) {
-  const deadline = Date.now()+15000;
+  const deadline=Date.now()+20000;
   do {
-    const match = (await targets().catch(()=>[])).find(t => new URL(t.url).pathname === suffix);
-    if (match) {
-      const client=await connect(match);
-      const ready=await client.eval(`document.readyState==='complete' && typeof window.__TAURI_INTERNALS__?.invoke==='function'`).catch(()=>false);
-      if(ready)return client;
-      client.close();
+    const win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL()==='microthings://app'+suffix);
+    if(win && !win.webContents.isLoading()){
+      const wc=win.webContents;
+      const client={
+        eval: expression=>wc.executeJavaScript(expression),
+        event: (name,payload)=>wc.send('desktop:event',name,payload),
+        invoke(command,args={}) {return this.eval(`window.microThings.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);}
+      };
+      if(await client.eval("typeof window.microThings?.invoke==='function'"))return client;
     }
-    await new Promise(r=>setTimeout(r,200));
-  } while (Date.now()<deadline);
-  throw new Error(`Missing test page: ${suffix}`);
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }while(Date.now()<deadline);
+  throw new Error('Missing test page: '+suffix);
 }
 async function check(name, run) {
   try { const detail = await run(); results.push({name, status:'passed', detail}); }
@@ -90,11 +72,19 @@ const server = http.createServer(async (req,res) => {
   }
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({choices:[{message:{content:'Synthetic audit response'}}]}));
 });
-await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(19326,'127.0.0.1',resolve);});
+// Bind before bootstrapping Electron. Never send test requests to an unrelated service.
+await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+settings.providers[0].baseUrl = 'http://127.0.0.1:' + server.address().port;
+writeFileSync(path.join(root,'data/settings.json'),JSON.stringify(settings));
+createRequire(import.meta.url)('../electron/main.cjs');
+async function run(){
+await app.whenReady();
 try {
-  const main = await page('/');
+  const main = await page('/index.html');
+  console.log('Hub ready ms', Math.round(performance.now()-start), 'working set KiB',app.getAppMetrics().reduce((n,p)=>n+p.memory.workingSetSize,0));
+  if(process.argv.includes('--startup-only')) return;
   if(process.argv.includes('--inspect')) {
-    console.log(JSON.stringify(await main.eval(`({label:window.__TAURI_INTERNALS__.metadata.currentWindow.label, buttons:[...document.querySelectorAll('button')].map(e=>({text:e.innerText,title:e.title})), inputs:[...document.querySelectorAll('input,textarea')].map(e=>({id:e.id,type:e.type,placeholder:e.placeholder}))})`),null,2));
+    console.log(JSON.stringify(await main.eval(`({label:'main', buttons:[...document.querySelectorAll('button')].map(e=>({text:e.innerText,title:e.title})), inputs:[...document.querySelectorAll('input,textarea')].map(e=>({id:e.id,type:e.type,placeholder:e.placeholder}))})`),null,2));
   } else {
     await check('portable settings use the synthetic profile',async()=>assert.equal((await main.invoke('load_settings')).providers[0].id,'audit-synthetic-chat'));
     await check('main cannot read meetings or use media export',async()=>{await denied(main,'micromeet_list_meetings');await denied(main,'create_export_session');});
@@ -103,7 +93,7 @@ try {
     await check('overlays cannot access keys, meetings, settings or audio',async()=>{
       for(const client of [snap,dictate]) for(const command of ['store_provider_api_key','micromeet_list_meetings','save_settings','microdictate_start','create_export_session']) await denied(client,command);
     });
-    await check('raw snapshot protocol rejects other mini-apps',async()=>assert.equal(await main.eval(`fetch('http://microsnap-frame.localhost/micro-snap-overlay').then(r=>r.status).catch(()=>403)`),403));
+    await check('raw snapshot protocol rejects other mini-apps',async()=>denied(main,'micro_snap_frame'));
     await main.invoke('open_quick_chat');
     const chat = await page('/chat.html');
     await check('chat cannot read meeting data or export media',async()=>{await denied(chat,'micromeet_list_meetings');await denied(chat,'create_export_session');await denied(chat,'store_provider_api_key');});
@@ -119,7 +109,7 @@ try {
       assert.equal(requests.length,1);
     });
     await check('MicroChat SSE channel and synthetic image/text attachments',async()=>{
-      const events=await chat.eval(`(async()=>{const events=[];const id=window.__TAURI_INTERNALS__.transformCallback(raw=>{if(raw.message)events.push(raw.message)},false);try{await window.__TAURI_INTERNALS__.invoke('generate_ai_response_stream',{providerId:'audit-synthetic-chat',modelId:'audit-model',thinkingMode:'off',messages:[{role:'user',content:'Synthetic attachments',images:[{name:'fixture.png',mimeType:'image/png',dataBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yYAAAAASUVORK5CYII='}],documents:[{name:'fixture.txt',mimeType:'text/plain',dataBase64:btoa('Synthetic document text')}]}],onEvent:'__CHANNEL__:'+id});await new Promise(r=>setTimeout(r,50));return events;}finally{window.__TAURI_INTERNALS__.unregisterCallback(id)}})()`);
+      const events=await chat.eval(`(async()=>{const events=[];const id=900;const off=window.microThings.listen('channel:'+id,message=>events.push(message));try{await window.microThings.invoke('generate_ai_response_stream',{providerId:'audit-synthetic-chat',modelId:'audit-model',thinkingMode:'off',messages:[{role:'user',content:'Synthetic attachments',images:[{name:'fixture.png',mimeType:'image/png',dataBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yYAAAAASUVORK5CYII='}],documents:[{name:'fixture.txt',mimeType:'text/plain',dataBase64:btoa('Synthetic document text')}]}],onEvent:id});await new Promise(r=>setTimeout(r,50));return events;}finally{off()}})()`);
       assert.ok(JSON.stringify(events).includes('Synthetic audit response'));
       assert.ok(requests.at(-1).body.includes('Synthetic document text'));
       assert.ok(requests.at(-1).body.includes('data:image/png;base64,'));
@@ -138,7 +128,7 @@ try {
       await assert.rejects(chat.invoke('generate_ai_response',{providerId:'audit-synthetic-chat',modelId:'audit-model',messages:[{role:'user',content:'Synthetic oversized response',images:[],documents:[]}]}),/превышает допустимый размер/);
     });
     await check('unterminated SSE frame exceeding one MiB is rejected',async()=>{
-      await assert.rejects(chat.eval(`(async()=>{const id=window.__TAURI_INTERNALS__.transformCallback(()=>{},false);try{return await window.__TAURI_INTERNALS__.invoke('generate_ai_response_stream',{providerId:'audit-synthetic-chat',modelId:'audit-model',thinkingMode:'off',messages:[{role:'user',content:'Synthetic unterminated SSE',images:[],documents:[]}],onEvent:'__CHANNEL__:'+id});}finally{window.__TAURI_INTERNALS__.unregisterCallback(id)}})()`),/превышает допустимый размер/);
+      await assert.rejects(chat.eval(`(async()=>{const id=901;const off=()=>{};try{return await window.microThings.invoke('generate_ai_response_stream',{providerId:'audit-synthetic-chat',modelId:'audit-model',thinkingMode:'off',messages:[{role:'user',content:'Synthetic unterminated SSE',images:[],documents:[]}],onEvent:id});}finally{off()}})()`),/превышает допустимый размер/);
     });
     await check('aggregate chat history limit rejects before network request',async()=>{
       const before=requests.length;
@@ -147,13 +137,13 @@ try {
     });
     await check('dictation error text is displayed without interpreting HTML',async()=>{
       const message='<img src=x onerror=alert(1)>Synthetic limit';
-      await dictate.invoke('plugin:event|emit',{event:'microdictate-event',payload:{kind:'error',message}});
+      dictate.event('microdictate-event',{kind:'error',message});
       await new Promise(resolve=>setTimeout(resolve,100));
       assert.equal(await dictate.eval(`document.querySelector('[data-part="err"] .w-label').textContent`),message);
       assert.equal(await dictate.eval(`document.querySelectorAll('[data-part="err"] img').length`),0);
     });
     await check('forged frontend drag-drop never grants file access',async()=>{
-      await chat.eval(`window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {event:'tauri://drag-drop',payload:{paths:[${JSON.stringify(path.join(root,'unselected.png'))}]}})`);
+      await assert.rejects(chat.invoke('drop',{paths:[path.join(root,'unselected.png')]}));
       await assert.rejects(chat.invoke('get_image_preview',{path:path.join(root,'unselected.png')}),/Отказано/);
     });
     await main.invoke('open_micro_meet');
@@ -164,7 +154,7 @@ try {
       await assert.rejects(meet.invoke('micromeet_save_config',{patch:{storageDir:root}}),/только модели/);
     });
     await check('MicroMeet events are confined to meeting windows',async()=>{
-      for(const client of [meet,chat]) await client.eval(`(async()=>{window.__auditMeetingEvents=[];window.addEventListener('microthings-private:micromeet-event',e=>window.__auditMeetingEvents.push(e.detail));const handler=window.__TAURI_INTERNALS__.transformCallback(e=>window.__auditMeetingEvents.push(e));await window.__TAURI_INTERNALS__.invoke('plugin:event|listen',{event:'micromeet-event',target:{kind:'Any'},handler})})()`);
+      for(const client of [meet,chat]) await client.eval(`(async()=>{window.__auditMeetingEvents=[];window.microThings.listen('microthings-private:micromeet-event',e=>window.__auditMeetingEvents.push(e))})()`);
       await meet.invoke('micromeet_regenerate_summary',{id:'00000000-0000-4000-8000-000000000001'});
       await new Promise(r=>setTimeout(r,100));
       assert.ok((await meet.eval('window.__auditMeetingEvents.length'))>0);
@@ -172,7 +162,7 @@ try {
     });
     await check('asset protocol does not expose meeting DB or settings',async()=>{
       for(const file of ['data/settings.json','data/micromeet/meetings.db']) {
-        const status=await chat.eval(`fetch(window.__TAURI_INTERNALS__.convertFileSrc(${JSON.stringify(path.join(root,file))},'asset')).then(r=>r.status).catch(()=>403)`);
+        const status=await chat.eval(`fetch('microthings://app/media?path='+encodeURIComponent(${JSON.stringify(path.join(root,file))})).then(r=>r.status).catch(()=>403)`);
         assert.ok(status===403 || status===404, `Private file returned ${status}`);
       }
     });
@@ -187,6 +177,20 @@ try {
     await check('unknown command fails closed',async()=>await denied(main,'unregistered_security_probe'));
     await check('microRecord editor starts',async()=>{await main.invoke('open_micro_capture'); await page('/microcapture.html');});
     const record = await page('/microcapture.html');
+    await check('renderer isolation and cross-window theme updates', async()=>{
+      const clients = [chat, meet, record, snap];
+      for (const client of [main, dictate, ...clients]) {
+        assert.ok(await client.eval("typeof require==='undefined' && typeof process==='undefined' && typeof window.microThings.system==='undefined'"));
+      }
+      await assert.rejects(chat.eval("window.microThings.emit('utility-hub-theme-changed',{themeMode:'dark'})"), /недоступно/);
+      for (const theme of ['dark','light']) {
+        const payload = {themeMode:theme,darkTheme:theme==='dark',quickChatTheme:'system'};
+        await main.eval(`window.microThings.emit('utility-hub-theme-changed',${JSON.stringify(payload)})`);
+        for (const client of clients) {
+          assert.equal(await client.eval('document.documentElement.dataset.theme'),theme);
+        }
+      }
+    });
     await check('concurrent export sessions have unique directories',async()=>{
       const ids=await Promise.all(Array.from({length:20},()=>record.invoke('create_export_session')));
       assert.equal(new Set(ids).size,20);
@@ -246,21 +250,24 @@ try {
       await assert.rejects(record.invoke('copy_original_recording',{sourcePath:mp4,outputPath:path.join(root,'data/settings.json')}),/Отказано/);
       await assert.rejects(record.invoke('copy_original_recording',{sourcePath:mp4,outputPath:path.join(root,'data/micromeet/meetings.db')}),/Отказано/);
     });
-    await check('GIF encoding and clipboard publication',async()=>{
+    if(process.env.GITHUB_ACTIONS==='true') await check('GIF encoding and clipboard publication',async()=>{
       const sessionId=await record.invoke('create_export_session');
       await record.invoke('write_gif_export_frame_batch',{sessionId,startIndex:0,width:320,height:240,frames:frames.png});
       const result=await record.invoke('finish_gif_export_with_ffmpeg',{sessionId,frameCount:6,fps:10,width:320,height:240});
       assert.equal(result.decodedFrameCount,6); assert.equal(result.gifDurationMs,600);
       assert.ok(result.outputBytes>0); return result;
     });
-    await check('microSnap synthetic RGBA clipboard write',async()=>{
-      await snap.eval(`(()=>{const bytes=new Uint8Array(8+16);const view=new DataView(bytes.buffer);view.setUint32(0,2,true);view.setUint32(4,2,true);bytes.set([255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255],8);return window.__TAURI_INTERNALS__.invoke('copy_micro_snap_frame',bytes.buffer);})()`);
+    if(process.env.GITHUB_ACTIONS==='true') await check('microSnap synthetic RGBA clipboard write',async()=>{
+      await snap.eval(`(()=>{const bytes=new Uint8Array(8+16);const view=new DataView(bytes.buffer);view.setUint32(0,2,true);view.setUint32(4,2,true);bytes.set([255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255],8);return window.microThings.invoke('copy_micro_snap_frame',bytes.buffer);})()`);
     });
     await check('frontend cannot disable native content protection',async()=>{
-      await assert.rejects(chat.invoke('plugin:window|set_content_protected',{label:'micro-snap-overlay',protected:false}),/not allowed|denied|разреш/i);
+      await assert.rejects(chat.invoke('set_content_protected',{label:'micro-snap-overlay',protected:false}),/недоступна/i);
     });
     console.log(JSON.stringify(results,null,2));
     await fs.writeFile(path.join(root,'regression-results.json'),JSON.stringify(results,null,2));
     if(results.some(r=>r.status==='failed')) process.exitCode=1;
   }
-} finally { for(const client of clients)client.close();server.close(); }
+} catch(error){console.error(error);process.exitCode=1;} finally { server.close();app.quit(); }
+
+}
+void run().catch(error=>{console.error(error);app.exit(1);});

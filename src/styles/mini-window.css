@@ -1,4 +1,4 @@
-/* Shared surface for frameless Tauri mini-app windows.
+/* Shared surface for frameless Electron mini-app windows.
    Use this stylesheet and .mini-window-surface on every future mini-app root. */
 :root {
   --mini-window-radius: 14px;

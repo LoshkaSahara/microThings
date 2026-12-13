@@ -35,9 +35,9 @@ portable packages retain them in `licenses/`. Project brand compositions are
 identified separately in PROVENANCE.md rather than falsely attributed as unchanged
 Solar exports. Original Solar artwork keeps its CC BY 4.0 license.
 
-## Tauri, npm and Rust libraries
+## Electron, npm and Rust libraries
 
-Tauri and tauri-plugin components use MIT OR Apache-2.0. Other locked packages
+Electron uses MIT. Other locked packages
 include MIT, Apache-2.0, BSD, ISC, MPL-2.0, Unicode and other licenses recorded per
 package in THIRD-PARTY-LICENSES.txt. `npm audit` and `cargo audit` check known
 security advisories; they are not license-compliance checkers. Source releases are
@@ -56,13 +56,10 @@ retaining corresponding source/build materials for that exact static build and
 its libraries; a generic FFmpeg homepage alone is not a source offer. No installer
 or FFmpeg binary is supplied by the source-only publication preparation.
 
-## Microsoft WebView2
+## Chromium
 
-The optional Windows portable fixed runtime is Microsoft's redistributable,
-not GPL software. Preserve Microsoft's license/notices carried by the verified
-runtime. Source/preparation details are recorded by scripts/ci/prepare-webview2.ps1.
-A fixed runtime receives security fixes through updating the pin and rebuilding.
-No Microsoft runtime is included in the source-only publication copy.
+Preserve the Electron LICENSE and LICENSES.chromium.html included with the runtime.
+Update the locked runtime and rebuild packages for security patches.
 
 ## Catppuccin and fonts
 

@@ -22,11 +22,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::host::{AppHandle, PhysicalPosition, PhysicalSize, State, Window, WindowBuilder};
 use serde::Serialize;
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
-};
 
 #[cfg(target_os = "windows")]
 const CAPTURE_FPS: u32 = 60;
@@ -34,12 +31,12 @@ const CAPTURE_FPS: u32 = 60;
 const CAPTURE_BITRATE: u32 = 20_000_000;
 
 // Every invocation of the all-monitor selection overlay receives a fresh ID.
-// Reused WebViews use it to discard stale reset events from an earlier session.
+// Reused renderers use it to discard stale reset events from an earlier session.
 #[cfg(target_os = "windows")]
 static CAPTURE_OVERLAY_SESSION_COUNTER: AtomicU64 = AtomicU64::new(1);
 #[cfg(target_os = "windows")]
 static CURRENT_CAPTURE_OVERLAY_SESSION: AtomicU64 = AtomicU64::new(0);
-// The HUD target is selected once when the hotkey is handled. Every WebView
+// The HUD target is selected once when the hotkey is handled. Every renderer
 // readiness callback reuses this value instead of sampling a moving cursor.
 #[cfg(target_os = "windows")]
 static CURRENT_CAPTURE_OVERLAY_HUD_MONITOR: Mutex<Option<String>> = Mutex::new(None);
@@ -914,7 +911,7 @@ fn micro_record_audio_devices(app: &AppHandle) -> (String, String) {
     (read("systemAudioDevice"), read("microphoneDevice"))
 }
 
-fn capture_theme_initialization(app: &AppHandle) -> (String, bool, bool, bool) {
+fn capture_theme_initialization(app: &AppHandle) -> (serde_json::Value, bool, bool, bool) {
     let settings = app
         .path()
         .app_config_dir()
@@ -954,12 +951,8 @@ fn capture_theme_initialization(app: &AppHandle) -> (String, bool, bool, bool) {
         .pointer("/microRecord/dimScreen")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(true);
-    let theme_script = format!(
-        "window.__MICROCAPTURE_THEME_MODE__ = {}; window.__MICROCAPTURE_INITIAL_THEME__ = {};",
-        serde_json::to_string(theme_mode).unwrap_or_else(|_| "\"system\"".into()),
-        serde_json::to_string(if dark { "dark" } else { "light" }).unwrap()
-    );
-    (theme_script, system_audio, microphone_audio, dim_screen)
+    let init = serde_json::json!({"__MICROCAPTURE_THEME_MODE__": theme_mode,"__MICROCAPTURE_INITIAL_THEME__": if dark { "dark" } else { "light" }});
+    (init, system_audio, microphone_audio, dim_screen)
 }
 
 #[cfg(target_os = "windows")]
@@ -1041,8 +1034,8 @@ fn capture_overlay_label_for_monitor(monitor_name: &str, is_primary: bool) -> St
     }
 }
 
-fn capture_overlay_windows(app: &AppHandle) -> Vec<(String, WebviewWindow)> {
-    app.webview_windows()
+fn capture_overlay_windows(app: &AppHandle) -> Vec<(String, Window)> {
+    app.windows()
         .into_iter()
         .filter(|(label, _)| is_capture_overlay_label(label))
         .collect()
@@ -1161,47 +1154,40 @@ pub fn open_capture_overlay(app: &AppHandle) -> Result<(), String> {
             "size": { "width": size.width, "height": size.height },
             "scaleFactor": scale,
         });
-        let payload_script = serde_json::to_string(&payload).map_err(|error| {
-            format!("Не удалось подготовить настройки overlay для {monitor_name}: {error}")
-        })?;
-        let init_script = format!(
-            "{}; window.__MICROCAPTURE_OVERLAY_INIT__ = {};",
-            theme_initialization, payload_script
-        );
+        let mut init = theme_initialization.clone();
+        init["__MICROCAPTURE_OVERLAY_INIT__"] = payload.clone();
 
         eprintln!(
             "[microRecord][OVERLAY][OPEN] session={} label={} device={} stage=create-or-reuse",
             session_id, label, monitor_name
         );
-        let overlay = if let Some(existing) = app.get_webview_window(&label) {
+        let overlay = if let Some(existing) = app.get_window(&label) {
             eprintln!(
                 "[microRecord][OVERLAY][OPEN] session={} label={} stage=reuse-existing",
                 session_id, label
             );
             existing
         } else {
-            let created = WebviewWindowBuilder::new(
-                app,
-                label.as_str(),
-                WebviewUrl::App("capture-overlay.html".into()),
-            )
-            .title("Выделение области microRecord")
-            .initialization_script(init_script)
-            .position(f64::from(position.x) / scale, f64::from(position.y) / scale)
-            .inner_size(
-                f64::from(size.width) / scale,
-                f64::from(size.height) / scale,
-            )
-            .resizable(false)
-            .decorations(false)
-            .transparent(true)
-            .content_protected(true)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .shadow(false)
-            .visible(false)
-            .build()
-            .map_err(|error| format!("Не удалось создать overlay для {monitor_name}: {error}"))?;
+            let created = WindowBuilder::new(label.as_str())
+                .title("Выделение области microRecord")
+                .init(init)
+                .position(f64::from(position.x) / scale, f64::from(position.y) / scale)
+                .inner_size(
+                    f64::from(size.width) / scale,
+                    f64::from(size.height) / scale,
+                )
+                .resizable(false)
+                .decorations(false)
+                .transparent(true)
+                .content_protected(true)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .shadow(false)
+                .visible(false)
+                .build()
+                .map_err(|error| {
+                    format!("Не удалось создать overlay для {monitor_name}: {error}")
+                })?;
             eprintln!(
                 "[microRecord][OVERLAY][OPEN] session={} label={} stage=created",
                 session_id, label
@@ -1249,16 +1235,12 @@ pub fn open_capture_overlay(app: &AppHandle) -> Result<(), String> {
         }
     }
 
-    // Set the HUD state before showing any window. Reused WebViews retain their
-    // previous DOM state, while new WebViews start with the HUD hidden in HTML.
+    // Set the HUD state before showing any window. Reused renderers retain their
+    // previous DOM state, while new renderers start with the HUD hidden in HTML.
     // This prevents the instruction panel from flashing on each display during
-    // the asynchronous WebView reset handshake.
+    // the asynchronous renderer reset handshake.
     for (_, label, overlay, _, show_hud, _, _, _) in &overlay_entries {
-        let visible = if *show_hud { "true" } else { "false" };
-        let script = format!(
-            "(function() {{ const visible = {visible}; if (typeof window.__MICROCAPTURE_SET_HUD_VISIBILITY_NATIVE__ === 'function') {{ window.__MICROCAPTURE_SET_HUD_VISIBILITY_NATIVE__(visible); }} else {{ const hud = document.getElementById('selection-hud'); if (hud) hud.hidden = !visible; }} }})();"
-        );
-        if let Err(error) = overlay.eval(&script) {
+        if let Err(error) = overlay.emit("capture-hud", show_hud) {
             eprintln!(
                 "[microCapture][OVERLAY][HUD-PRECONFIGURE-FAILED] session={} label={} visible={} error={}",
                 session_id, label, show_hud, error
@@ -1298,36 +1280,15 @@ pub fn open_capture_overlay(app: &AppHandle) -> Result<(), String> {
         );
     }
 
-    // Reused overlay WebViews do not reliably receive visibility/focus changes
+    // Reused overlay renderers do not reliably receive visibility/focus changes
     // when shown again. Push a targeted reset for every display on every new
     // selection session, instead of relying on the browser lifecycle to request it.
-    // Newly created WebViews may not have registered their listener yet; their
+    // Newly created renderers may not have registered their listener yet; their
     // capture_overlay_webview_ready handshake below sends the same session ID.
     for (monitor_name, label, overlay, payload, _show_hud, _position, _size, _scale) in
         &overlay_entries
     {
-        // Reset the DOM synchronously in the exact WebView before relying on
-        // Tauri event delivery. Each display owns a separate WebView context;
-        // the previously selected secondary monitor can otherwise retain its
-        // old rectangle if its hidden-window event is delayed or dropped.
-        let payload_script = serde_json::to_string(payload).map_err(|error| {
-            format!("Не удалось сериализовать сброс overlay для {monitor_name}: {error}")
-        })?;
-        let reset_script = format!(
-            "window.__MICROCAPTURE_RESET_SELECTION_NATIVE__ && window.__MICROCAPTURE_RESET_SELECTION_NATIVE__({payload_script});"
-        );
-        match overlay.eval(&reset_script) {
-            Ok(()) => eprintln!(
-                "[microCapture][OVERLAY][SESSION-RESET][DIRECT-EVAL] session={} label={} device={}",
-                session_id, label, monitor_name
-            ),
-            Err(error) => eprintln!(
-                "[microCapture][OVERLAY][SESSION-RESET][DIRECT-EVAL-FAILED] session={} label={} device={} error={}",
-                session_id, label, monitor_name, error
-            ),
-        }
-
-        match overlay.emit_to(label.as_str(), "capture-selection-reset", payload.clone()) {
+        match overlay.emit("capture-selection-reset", payload.clone()) {
             Ok(()) => eprintln!(
                 "[microCapture][OVERLAY][SESSION-RESET][SENT] session={} label={} device={}",
                 session_id, label, monitor_name
@@ -1339,9 +1300,9 @@ pub fn open_capture_overlay(app: &AppHandle) -> Result<(), String> {
         }
     }
 
-    // Each WebView emits capture_overlay_webview_ready only after it becomes
+    // Each renderer emits capture_overlay_webview_ready only after it becomes
     // visible and registers capture-selection-reset. This avoids losing a reset
-    // event during the hidden-to-visible transition or racing WebView startup.
+    // event during the hidden-to-visible transition or racing renderer startup.
     for (monitor_name, label, overlay, _payload, show_hud, position, size, scale) in
         &overlay_entries
     {
@@ -1366,12 +1327,11 @@ pub fn open_capture_overlay(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
 pub fn capture_overlay_webview_ready(app: AppHandle, overlay_label: String) -> Result<(), String> {
     // Do not acquire MICRO_RECORD_LIFECYCLE_LOCK here. open_capture_overlay keeps
-    // that lock while showing the WebViews, and each newly visible WebView calls
+    // that lock while showing the renderers, and each newly visible renderer calls
     // this handshake immediately. Waiting for the same lock can deadlock startup
-    // against the WebView IPC callback and trigger Windows STATUS_APPLICATION_HANG.
+    // against the renderer IPC callback and trigger Windows STATUS_APPLICATION_HANG.
     eprintln!(
         "[microRecord][OVERLAY][WEBVIEW-READY] label={} stage=entered",
         overlay_label
@@ -1399,7 +1359,7 @@ pub fn capture_overlay_webview_ready(app: AppHandle, overlay_label: String) -> R
         ));
     }
     let overlay = app
-        .get_webview_window(&overlay_label)
+        .get_window(&overlay_label)
         .ok_or_else(|| format!("Окно выбора {overlay_label} не найдено"))?;
     let monitors = app
         .available_monitors()
@@ -1462,11 +1422,11 @@ pub fn capture_overlay_webview_ready(app: AppHandle, overlay_label: String) -> R
         "size": { "width": size.width, "height": size.height },
         "scaleFactor": scale,
     });
-    // IMPORTANT: Emitter::emit broadcasts to every WebView. Each monitor overlay
+    // Each monitor overlay
     // must receive only its own device identity, otherwise all windows can end up
     // selecting whichever monitor payload was emitted last.
     overlay
-        .emit_to(overlay_label.as_str(), "capture-selection-reset", payload)
+        .emit("capture-selection-reset", payload)
         .map_err(|error| {
             format!("Не удалось передать настройки в окно выбора {overlay_label}: {error}")
         })?;
@@ -1478,11 +1438,10 @@ pub fn capture_overlay_webview_ready(app: AppHandle, overlay_label: String) -> R
     Ok(())
 }
 
-#[tauri::command]
 pub async fn open_capture_selection(app: AppHandle) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        tauri::async_runtime::spawn_blocking(move || open_capture_overlay(&app))
+        crate::runtime::spawn_blocking(move || open_capture_overlay(&app))
             .await
             .map_err(|error| format!("Не удалось открыть выбор области: {error}"))?
     }
@@ -1493,7 +1452,6 @@ pub async fn open_capture_selection(app: AppHandle) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
 pub fn cancel_capture_selection(app: AppHandle) -> Result<(), String> {
     let mut first_error = None;
     for (_, overlay) in capture_overlay_windows(&app) {
@@ -1642,7 +1600,6 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for RegionCaptureHandle
 }
 
 #[cfg(target_os = "windows")]
-#[tauri::command]
 pub async fn start_region_recording(
     app: AppHandle,
     options: crate::ipc_scope::FlatArgs<RegionRecordingOptions>,
@@ -1658,7 +1615,7 @@ pub async fn start_region_recording(
         system_audio,
         microphone_audio,
     } = options.0;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::spawn_blocking(move || {
         let _lifecycle = crate::MICRO_RECORD_LIFECYCLE_LOCK
             .lock()
             .map_err(|_| "Не удалось получить блокировку состояния microRecord")?;
@@ -1730,7 +1687,7 @@ fn start_region_recording_inner(
             return Err("Некорректный масштаб экрана".into());
         }
         // Resolve the exact Windows display device selected in the overlay.
-        // Tauri's Windows Monitor.name is the "\\.\DISPLAYn" device path,
+        // The Win32 monitor name is the "\\.\DISPLAYn" device path,
         // which matches windows-capture Monitor::device_name().
         let enumerated_monitors = Monitor::enumerate()
             .map_err(|error| format!("Не удалось перечислить экраны для записи: {error}"))?;
@@ -1965,7 +1922,7 @@ fn start_region_recording_inner(
         let mut inner = match state.inner.lock() {
             Ok(inner) => inner,
             Err(_) => {
-                if let Some(controls) = app.get_webview_window("capture-controls") {
+                if let Some(controls) = app.get_window("capture-controls") {
                     let _ = controls.hide();
                 }
                 ticker_stop.store(true, Ordering::SeqCst);
@@ -2031,7 +1988,6 @@ fn start_region_recording_inner(
 }
 
 #[cfg(not(target_os = "windows"))]
-#[tauri::command]
 pub async fn start_region_recording(
     _app: AppHandle,
     _x: f64,
@@ -2078,37 +2034,30 @@ fn show_capture_controls(
         monitor_scale,
     );
 
-    let controls = if let Some(existing) = app.get_webview_window("capture-controls") {
+    let controls = if let Some(existing) = app.get_window("capture-controls") {
         existing
     } else {
-        WebviewWindowBuilder::new(
-            app,
-            "capture-controls",
-            WebviewUrl::App("capture-controls.html".into()),
-        )
-        .initialization_script(capture_theme_initialization(app).0)
-        .title("Управление записью microCapture")
-        .inner_size(500.0, 66.0)
-        .min_inner_size(280.0, 54.0)
-        .resizable(false)
-        .decorations(false)
-        .transparent(true)
-        .no_redirection_bitmap(true)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .shadow(false)
-        .focused(false)
-        .visible(false)
-        .build()
-        .map_err(|error| format!("Не удалось открыть панель управления записью: {error}"))?
+        WindowBuilder::new("capture-controls")
+            .init(capture_theme_initialization(app).0)
+            .title("Управление записью microCapture")
+            .inner_size(500.0, 66.0)
+            .min_inner_size(280.0, 54.0)
+            .resizable(false)
+            .decorations(false)
+            .transparent(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(false)
+            .focused(false)
+            .visible(false)
+            .build()
+            .map_err(|error| format!("Не удалось открыть панель управления записью: {error}"))?
     };
     controls
         .set_content_protected(true)
         .map_err(|error| format!("Не удалось исключить панель записи из захвата: {error}"))?;
-    controls.set_size(size).map_err(|error| error.to_string())?;
-    controls
-        .set_position(position)
-        .map_err(|error| error.to_string())?;
+    controls.set_position(position)?;
+    controls.set_size(size)?;
     controls.show().map_err(|error| error.to_string())?;
     let _ = controls.emit("capture-controls-reset", ());
 
@@ -2128,7 +2077,6 @@ fn show_capture_controls(
     Ok(())
 }
 
-#[tauri::command]
 pub fn set_capture_paused(state: State<'_, CaptureState>, paused: bool) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -2147,7 +2095,6 @@ pub fn set_capture_paused(state: State<'_, CaptureState>, paused: bool) -> Resul
     }
 }
 
-#[tauri::command]
 pub async fn stop_region_recording(
     app: AppHandle,
     state: State<'_, CaptureState>,
@@ -2169,7 +2116,7 @@ pub async fn stop_region_recording(
         session.ticker_stop.store(true, Ordering::SeqCst);
 
         let app_for_audio_mux = app.clone();
-        let finalize_result = tauri::async_runtime::spawn_blocking(move || {
+        let finalize_result = crate::runtime::spawn_blocking(move || {
             let output_path = session.output_path.clone();
             let width = session.width;
             let height = session.height;
@@ -2289,7 +2236,7 @@ pub async fn stop_region_recording(
         .await
         .map_err(|error| format!("Ошибка потока остановки записи: {error}"));
 
-        if let Some(controls) = app.get_webview_window("capture-controls") {
+        if let Some(controls) = app.get_window("capture-controls") {
             let _ = controls.hide();
         }
         hide_capture_overlay_windows(&app);
@@ -2376,7 +2323,7 @@ pub async fn stop_region_recording(
         }
 
         crate::open_micro_capture(app.clone()).await?;
-        if let Some(editor) = app.get_webview_window("micro-capture") {
+        if let Some(editor) = app.get_window("micro-capture") {
             let _ = crate::private_events::send(&editor, "capture-recording-finished", recording);
         }
         Ok(())
@@ -2388,7 +2335,6 @@ pub async fn stop_region_recording(
     }
 }
 
-#[tauri::command]
 pub fn take_pending_capture_recording(state: State<'_, CaptureState>) -> Option<RecordedCapture> {
     state.inner.lock().ok()?.pending_recording.take()
 }
@@ -2397,7 +2343,7 @@ pub fn take_pending_capture_recording(state: State<'_, CaptureState>) -> Option<
 /// separate from `stop_region_recording`: shutdown must finalize the MP4, but
 /// must not open the editor while the entire application is closing.
 pub async fn shutdown_capture(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::spawn_blocking(move || {
         let state = app.state::<CaptureState>();
         let startup_deadline = Instant::now() + Duration::from_secs(8);
 
@@ -2480,9 +2426,9 @@ pub async fn shutdown_capture(app: AppHandle) -> Result<(), String> {
         }
 
         // Hide transient capture windows before the Tauri event loop exits.
-        // The native process exit then disposes every WebView, including the
-        // editor and quick chat, without destroying a WebView from its own IPC.
-        if let Some(controls) = app.get_webview_window("capture-controls") {
+        // The native process exit then disposes every renderer, including the
+        // editor and quick chat, without destroying a renderer from its own IPC.
+        if let Some(controls) = app.get_window("capture-controls") {
             let _ = controls.hide();
         }
         hide_capture_overlay_windows(&app);
@@ -2497,7 +2443,6 @@ pub async fn shutdown_capture(app: AppHandle) -> Result<(), String> {
 // The live capture is already an H.264 MP4 produced at 10 Mbps, which matches
 // the Medium export preset. Copy through a temporary file so an existing target
 // is never truncated if copying fails.
-#[tauri::command]
 pub async fn copy_original_recording(
     app: AppHandle,
     source_path: String,
@@ -2506,7 +2451,7 @@ pub async fn copy_original_recording(
     // Источник — запись приложения (или одобренный путь), цель — путь из диалога сохранения.
     let source_path = crate::path_scope::ensure_allowed(&app, &source_path)?;
     let output_path = crate::path_scope::ensure_allowed(&app, &output_path)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::spawn_blocking(move || {
         let source = source_path;
         if !source.is_file() {
             return Err(format!("Исходная запись не найдена: {}", source.display()));
@@ -2595,6 +2540,25 @@ mod export_session_tests {
     use super::*;
 
     #[test]
+    fn scaled_controls_stay_on_the_negative_coordinate_monitor() {
+        let (position, size) = capture_controls_geometry_below_selection(
+            PhysicalPosition::new(-2560, -80),
+            PhysicalSize::new(2560, 1440),
+            0,
+            1280,
+            300,
+            160,
+            1.5,
+        );
+        assert_eq!((size.width, size.height), (750, 99));
+        assert_eq!((position.x, position.y), (-2545, 1086));
+        assert_eq!(
+            capture_overlay_label_for_monitor(r"\\.\DISPLAY2", false),
+            "capture-overlay-display2"
+        );
+    }
+
+    #[test]
     fn rejects_path_traversal_and_non_ascii_session_ids() {
         assert!(validate_export_session_id("").is_err());
         assert!(validate_export_session_id(&"a".repeat(81)).is_err());
@@ -2606,7 +2570,6 @@ mod export_session_tests {
     }
 }
 
-#[tauri::command]
 pub fn create_export_session(app: AppHandle) -> Result<String, String> {
     // Concurrent export requests must never share a staging directory.
     let session_id = uuid::Uuid::new_v4().to_string();
@@ -2619,7 +2582,6 @@ pub fn create_export_session(app: AppHandle) -> Result<String, String> {
 
 /// Store lossless PNG frames that were composed by the microCapture editor.
 /// FFmpeg later reads this numbered image sequence for palettegen/paletteuse.
-#[tauri::command]
 pub fn write_gif_export_frame_batch(
     app: AppHandle,
     session_id: String,
@@ -2818,7 +2780,7 @@ pub async fn finish_media_recorder_mp4_export_impl(
         parent.join(format!(".microcapture-{session_id}.mediarecorder.tmp.mp4"))
     };
     let app_for_progress = app.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+    let result = crate::runtime::spawn_blocking(move || -> Result<(), String> {
         let target = output_path;
         let parent = target.parent()
             .filter(|path| !path.as_os_str().is_empty())
@@ -2896,7 +2858,6 @@ pub async fn finish_media_recorder_mp4_export_impl(
     result
 }
 
-#[tauri::command]
 pub fn write_export_frame_batch(
     app: AppHandle,
     session_id: String,
@@ -4023,7 +3984,6 @@ fn encode_mp4_with_legacy_video_encoder(
     Ok(())
 }
 
-#[tauri::command]
 pub async fn finish_mp4_export(
     app: AppHandle,
     options: crate::ipc_scope::FlatArgs<Mp4Export>,
@@ -4120,7 +4080,7 @@ pub async fn finish_mp4_export(
             preflight_started.elapsed().as_secs_f64() * 1000.0,
             output_path.file_name().and_then(|name| name.to_str()).unwrap_or("<unknown>")
         );
-        let result = tauri::async_runtime::spawn_blocking(move || {
+        let result = crate::runtime::spawn_blocking(move || {
             let target = output_path;
             let parent = target.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or_else(|| std::path::Path::new("."));
             std::fs::create_dir_all(parent).map_err(|error| format!("Не удалось создать папку сохранения: {error}"))?;
@@ -4219,7 +4179,6 @@ pub async fn finish_mp4_export(
     }
 }
 
-#[tauri::command]
 pub fn discard_export_session(app: AppHandle, session_id: String) -> Result<(), String> {
     let directory = export_session_path(&app, &session_id)?;
     if directory.exists() {
@@ -4231,7 +4190,7 @@ pub fn discard_export_session(app: AppHandle, session_id: String) -> Result<(), 
 
 fn copy_gif_bytes_to_clipboard(
     app: AppHandle,
-    window: tauri::WebviewWindow,
+    window: crate::host::Window,
     bytes: &[u8],
 ) -> Result<(), String> {
     if bytes.len() < 14
@@ -4243,11 +4202,8 @@ fn copy_gif_bytes_to_clipboard(
 
     #[cfg(target_os = "windows")]
     {
-        use raw_window_handle::HasWindowHandle;
-        use raw_window_handle::RawWindowHandle;
         use std::mem::size_of;
         use std::os::windows::ffi::OsStrExt;
-        use std::ptr::null_mut;
         use windows_sys::Win32::Foundation::GlobalFree;
         use windows_sys::Win32::System::DataExchange::{
             CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW,
@@ -4292,18 +4248,7 @@ fn copy_gif_bytes_to_clipboard(
             Ok(())
         }
 
-        let hwnd = match window
-            .window_handle()
-            .map_err(|error| format!("Не удалось получить окно microCapture: {error}"))?
-            .as_raw()
-        {
-            RawWindowHandle::Win32(handle) => handle.hwnd.get() as *mut std::ffi::c_void,
-            _ => null_mut(),
-        };
-        if hwnd.is_null() {
-            return Err("Не удалось получить дескриптор окна Windows для буфера обмена".into());
-        }
-
+        let hwnd = window.native_handle()?;
         let clipboard_dir = export_root(&app)?.join("clipboard");
         std::fs::create_dir_all(&clipboard_dir)
             .map_err(|error| format!("Не удалось создать временную папку GIF: {error}"))?;
@@ -4447,10 +4392,9 @@ fn inspect_gif_timing(path: &std::path::Path) -> Result<(u32, u64, u16, u16, u32
 
 /// Final GIF exporter: full-stream palette and Sierra2_4A dithering,
 /// matching the tested ShareX-style FFmpeg profile.
-#[tauri::command]
 pub async fn finish_gif_export_with_ffmpeg(
     app: AppHandle,
-    window: tauri::WebviewWindow,
+    window: crate::host::Window,
     session_id: String,
     frame_count: u32,
     fps: f64,
@@ -4471,7 +4415,7 @@ pub async fn finish_gif_export_with_ffmpeg(
     let app_for_encode = app.clone();
     let cleanup_directory = export_session_path(&app, &session_id)?;
     let session_for_encode = session_id.clone();
-    let (bytes, output_bytes, elapsed_ms, input_bytes, timing_stats) = tauri::async_runtime::spawn_blocking(move || {
+    let (bytes, output_bytes, elapsed_ms, input_bytes, timing_stats) = crate::runtime::spawn_blocking(move || {
         use std::process::Command;
         let started_at = Instant::now();
         let directory = export_session_path(&app_for_encode, &session_for_encode)?;
@@ -4577,7 +4521,7 @@ pub async fn finish_gif_export_with_ffmpeg(
 }
 
 /// Resolve the app-bundled FFmpeg first, then developer overrides and PATH.
-/// The installer places `bin/ffmpeg.exe` under Tauri's resource directory.
+/// The installer places `bin/ffmpeg.exe` under the application resource directory.
 fn resolve_ffmpeg_executable(app: &AppHandle) -> Option<PathBuf> {
     use std::process::{Command, Stdio};
 
@@ -4698,7 +4642,6 @@ fn ffmpeg_has_gif_palette_filters(executable: &std::path::Path) -> bool {
             .any(|line| line.split_whitespace().any(|part| part == "paletteuse"))
 }
 
-#[tauri::command]
 pub fn check_ffmpeg_gif_support(app: AppHandle) -> serde_json::Value {
     let Some(executable) = resolve_ffmpeg_executable(&app) else {
         eprintln!(
@@ -4771,7 +4714,7 @@ pub async fn optimize_mp4_h264_ffmpeg_impl(
 ) -> Result<serde_json::Value, String> {
     // Цель сохранения должна быть каталогом приложения или выбором пользователя.
     let output_path = crate::path_scope::ensure_allowed(&app, &output_path)?;
-    tauri::async_runtime::spawn_blocking(move || -> Result<serde_json::Value, String> {
+    crate::runtime::spawn_blocking(move || -> Result<serde_json::Value, String> {
         use std::process::Command;
 
         let (crf, quality_label) = match quality_preset.as_str() {

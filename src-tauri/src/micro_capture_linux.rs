@@ -6,8 +6,8 @@
 //! unavailable here for now. Implement the Linux backend later using
 //! XDG Desktop Portal + PipeWire + GStreamer, with a separate clipboard path.
 
+use crate::host::{AppHandle, State, Window};
 use serde::Serialize;
-use tauri::{AppHandle, State, WebviewWindow};
 
 const DISABLED_MESSAGE: &str =
     "microCapture пока отключён на этой платформе. Linux backend будет реализован отдельно.";
@@ -50,19 +50,16 @@ pub fn open_capture_overlay(_app: &AppHandle) -> Result<(), String> {
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub async fn open_capture_selection(app: AppHandle) -> Result<(), String> {
     open_capture_overlay(&app)
 }
 
-#[tauri::command]
 pub fn cancel_capture_selection(_app: AppHandle) -> Result<(), String> {
     Err(DISABLED_MESSAGE.into())
 }
 
-/// Handshake от overlay-WebView. На Windows бэкенд ждёт этот сигнал, чтобы
+/// Сигнал готовности оверлея. На Windows бэкенд ждёт этот сигнал, чтобы
 /// начать захват выбранного региона; на Linux capture disabled, поэтому no-op.
-#[tauri::command]
 pub fn capture_overlay_webview_ready(
     _app: AppHandle,
     _overlay_label: String,
@@ -70,7 +67,6 @@ pub fn capture_overlay_webview_ready(
     Ok(())
 }
 
-#[tauri::command]
 pub async fn start_region_recording(
     _app: AppHandle,
     options: crate::ipc_scope::FlatArgs<super::RegionRecordingOptions>,
@@ -91,12 +87,10 @@ pub async fn start_region_recording(
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub fn set_capture_paused(_state: State<'_, CaptureState>, _paused: bool) -> Result<(), String> {
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub async fn stop_region_recording(
     _app: AppHandle,
     _state: State<'_, CaptureState>,
@@ -104,7 +98,6 @@ pub async fn stop_region_recording(
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub fn take_pending_capture_recording(_state: State<'_, CaptureState>) -> Option<RecordedCapture> {
     None
 }
@@ -113,7 +106,6 @@ pub async fn shutdown_capture(_app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
 pub async fn copy_original_recording(
     _app: AppHandle,
     _source_path: String,
@@ -122,17 +114,14 @@ pub async fn copy_original_recording(
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub fn create_export_session(_app: AppHandle) -> Result<String, String> {
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub fn check_ffmpeg_gif_support(_app: AppHandle) -> serde_json::Value {
     serde_json::json!({"available": false, "reason": "linux_microcapture_backend_not_implemented"})
 }
 
-#[tauri::command]
 pub fn write_gif_export_frame_batch(
     _app: AppHandle,
     _session_id: String,
@@ -144,10 +133,9 @@ pub fn write_gif_export_frame_batch(
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub async fn finish_gif_export_with_ffmpeg(
     _app: AppHandle,
-    _window: WebviewWindow,
+    _window: Window,
     _session_id: String,
     _frame_count: u32,
     _fps: f64,
@@ -168,12 +156,21 @@ pub fn write_export_mp4_blob_chunk_impl(
 
 pub async fn finish_media_recorder_mp4_export_impl(
     _app: AppHandle,
-    _options: super::MediaRecorderExport,
+    options: super::MediaRecorderExport,
 ) -> Result<(), String> {
+    let super::MediaRecorderExport {
+        session_id: _session,
+        output_path: _output,
+        chunk_count: _chunks,
+        expected_size: _size,
+        frame_count: _count,
+        fps: _fps,
+        duration: _duration,
+        mime_type: _mime,
+    } = options;
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub fn write_export_frame_batch(
     _app: AppHandle,
     _session_id: String,
@@ -183,7 +180,6 @@ pub fn write_export_frame_batch(
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub async fn finish_mp4_export(
     _app: AppHandle,
     options: crate::ipc_scope::FlatArgs<super::Mp4Export>,
@@ -200,7 +196,6 @@ pub async fn finish_mp4_export(
     Err(DISABLED_MESSAGE.into())
 }
 
-#[tauri::command]
 pub fn discard_export_session(_app: AppHandle, _session_id: String) -> Result<(), String> {
     Err(DISABLED_MESSAGE.into())
 }

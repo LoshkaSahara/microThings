@@ -5,10 +5,8 @@
 //! API-ключи остаются в системном keyring (Windows Credential Manager) в любом
 //! режиме: это ОС-хранилище, привязанное к пользователю, его нельзя перенести файлом.
 
-use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
-
-const MARKER_FILE: &str = "portable.flag";
+use crate::host::AppHandle;
+use std::path::PathBuf;
 
 fn private_dir(dir: PathBuf) -> Result<PathBuf, String> {
     #[cfg(unix)]
@@ -28,113 +26,14 @@ fn private_dir(dir: PathBuf) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn exe_dir() -> Option<PathBuf> {
-    std::env::current_exe()
-        .ok()?
-        .parent()
-        .map(Path::to_path_buf)
+// The parent resolves portable.flag next to the Electron executable.
+pub fn data_dir(_app: &AppHandle) -> Result<PathBuf, String> {
+    private_dir(crate::bridge::directory("MICRO_DATA_DIR")?)
 }
-
-/// Включён ли portable-режим (маркер рядом с exe).
-pub fn is_portable() -> bool {
-    exe_dir()
-        .map(|dir| dir.join(MARKER_FILE).exists())
-        .unwrap_or(false)
+pub fn config_dir(_app: &AppHandle) -> Result<PathBuf, String> {
+    private_dir(crate::bridge::directory("MICRO_CONFIG_DIR")?)
 }
-
-/// Каталог данных приложения: настройки, БД, записи по умолчанию.
-pub fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    if is_portable() {
-        let dir = exe_dir()
-            .ok_or_else(|| "Не удалось определить папку приложения".to_string())?
-            .join("data");
-        private_dir(dir)
-    } else {
-        private_dir(
-            app.path()
-                .app_data_dir()
-                .map_err(|error| error.to_string())?,
-        )
-    }
-}
-
-/// Каталог конфигурации (settings.json).
-pub fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    if is_portable() {
-        data_dir(app)
-    } else {
-        private_dir(
-            app.path()
-                .app_config_dir()
-                .map_err(|error| error.to_string())?,
-        )
-    }
-}
-
-/// Каталог кэша (рабочие кадры экспорта microRecord).
-#[cfg(target_os = "windows")]
-pub fn cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    if is_portable() {
-        let dir = data_dir(app)?.join("cache");
-        private_dir(dir)
-    } else {
-        private_dir(
-            app.path()
-                .app_cache_dir()
-                .map_err(|error| error.to_string())?,
-        )
-    }
-}
-
-/// В portable-режиме данные лежат вне $APPDATA, поэтому asset-protocol scope
-/// из tauri.conf.json их не покрывает — расширяем его на папку данных.
-pub fn extend_asset_scope(app: &AppHandle) {
-    // Audio/video URLs must not expose the database, WAL or settings to a
-    // webview. Denials take priority over the allowed media directories.
-    if let Ok(dir) = data_dir(app) {
-        for name in [
-            "meetings.db",
-            "meetings.db-wal",
-            "meetings.db-shm",
-            "meetings.db-journal",
-        ] {
-            if let Err(error) = app
-                .asset_protocol_scope()
-                .forbid_file(dir.join("micromeet").join(name))
-            {
-                eprintln!("[asset-scope] не удалось запретить файл БД: {error}");
-            }
-        }
-    }
-    if let Ok(dir) = config_dir(app) {
-        if let Err(error) = app
-            .asset_protocol_scope()
-            .forbid_file(dir.join("settings.json"))
-        {
-            eprintln!("[asset-scope] не удалось запретить файл настроек: {error}");
-        }
-    }
-    if !is_portable() {
-        return;
-    }
-    match data_dir(app) {
-        Ok(dir) => {
-            if let Err(error) = app
-                .asset_protocol_scope()
-                .allow_directory(dir.join("recordings"), true)
-                .and_then(|_| {
-                    app.asset_protocol_scope()
-                        .allow_directory(dir.join("micromeet"), true)
-                })
-            {
-                eprintln!(
-                    "[portable] не удалось расширить asset scope на {}: {error}",
-                    dir.display()
-                );
-            } else {
-                eprintln!("[portable] asset scope расширен на {}", dir.display());
-            }
-        }
-        Err(error) => eprintln!("[portable] не удалось определить папку данных: {error}"),
-    }
+#[cfg(windows)]
+pub fn cache_dir(_app: &AppHandle) -> Result<PathBuf, String> {
+    private_dir(crate::bridge::directory("MICRO_CACHE_DIR")?)
 }

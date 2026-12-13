@@ -3,6 +3,7 @@
 // Расшифровка ({BASE}/audio/transcriptions) и сводки (через общий слой провайдеров
 // ai_providers: OpenAI, Claude, OpenAI-формат) — как в microChat. БД — SQLite (meetings.db).
 
+use crate::host::{AppHandle, State};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{HashSet, VecDeque};
@@ -12,7 +13,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State};
 
 use crate::ai_providers::{self, ChatApiMessage};
 use crate::micro_meet_audio::{
@@ -1164,7 +1164,6 @@ fn wav_peaks_from_file(path: &std::path::Path, buckets: usize) -> Option<(Vec<f3
 
 /// Пики волны для плеера microMeet: фронт не читает WAV через asset-протокол.
 /// Асинхронная команда: чтение файла уходит в фоновый поток и не блокирует UI.
-#[tauri::command]
 pub async fn micromeet_wav_peaks(
     app: AppHandle,
     path: String,
@@ -1172,7 +1171,7 @@ pub async fn micromeet_wav_peaks(
 ) -> Result<Value, String> {
     let file_path = crate::path_scope::ensure_allowed(&app, &path)?;
     let buckets = buckets.unwrap_or(700).clamp(50, 2000);
-    tauri::async_runtime::spawn_blocking(move || match wav_peaks_from_file(&file_path, buckets) {
+    crate::runtime::spawn_blocking(move || match wav_peaks_from_file(&file_path, buckets) {
         Some((peaks, duration)) => Ok(json!({ "peaks": peaks, "duration": duration })),
         None => Err("Файл не распознан как WAV (PCM)".into()),
     })
@@ -1298,7 +1297,7 @@ fn spawn_transcription_workers(app: AppHandle, queue: Arc<TranscribeQueue>, work
                             if attempt > 0 {
                                 std::thread::sleep(Duration::from_secs(1u64 << (attempt * 2 - 1)).min(Duration::from_secs(8)));
                             }
-                            match tauri::async_runtime::block_on(transcribe_chunk_request(&client, &base_url, &api_key, &settings.language, &settings.transcription_model, None, job.wav.clone())) {
+                            match crate::runtime::block_on(transcribe_chunk_request(&client, &base_url, &api_key, &settings.language, &settings.transcription_model, None, job.wav.clone())) {
                                 Ok(value) => {
                                     text = Some(value);
                                     break;
@@ -1854,7 +1853,6 @@ fn set_summary_cancelled(app: &AppHandle, meeting_id: &str) {
 
 /// Пользователь отменил подготовку сводки. Запрос, уже ушедший к модели,
 /// доработает — но сразу после него цикл прервётся (проверка в generate_summary).
-#[tauri::command]
 pub fn micromeet_cancel_summary(app: AppHandle, id: String) -> Result<(), String> {
     if let Ok(mut flags) = summary_cancel_flags().lock() {
         flags.insert(id.clone());
@@ -1955,7 +1953,7 @@ fn remove_meeting_audio_dir(dir: &std::path::Path, id: &str) {
 }
 
 fn spawn_summary_task(app: AppHandle, meeting_id: String) {
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         if let Err(error) = generate_summary(app.clone(), meeting_id.clone()).await {
             eprintln!("[microMeet][SUMMARY] {error}");
         }
@@ -1964,7 +1962,6 @@ fn spawn_summary_task(app: AppHandle, meeting_id: String) {
 
 // ==== Команды: запись ====
 
-#[tauri::command]
 pub fn micromeet_start_recording(
     app: AppHandle,
     state: State<'_, MeetState>,
@@ -2113,13 +2110,12 @@ pub fn micromeet_start_recording(
     // виджет записи поверх всех окон. Создание окна — на блокирующем воркере.
     crate::hide_main_windows(&app);
     let widget_app = app.clone();
-    drop(tauri::async_runtime::spawn_blocking(move || {
+    drop(crate::runtime::spawn_blocking(move || {
         crate::show_recorder_widget(&widget_app)
     }));
     Ok(summary)
 }
 
-#[tauri::command]
 pub fn micromeet_pause_recording(
     app: AppHandle,
     state: State<'_, MeetState>,
@@ -2141,7 +2137,6 @@ pub fn micromeet_pause_recording(
 
 /// Заглушение дорожки из виджета: track = "me" | "them".
 /// Трек продолжает писать тишину (таймлайн не сдвигается), чанки не отправляются.
-#[tauri::command]
 pub fn micromeet_set_track_muted(
     app: AppHandle,
     state: State<'_, MeetState>,
@@ -2170,7 +2165,6 @@ pub fn micromeet_set_track_muted(
     Ok(())
 }
 
-#[tauri::command]
 pub fn micromeet_recording_status(state: State<'_, MeetState>) -> Value {
     let session = state.session.lock().expect("microMeet state poisoned");
     match session.as_ref() {
@@ -2188,7 +2182,6 @@ pub fn micromeet_recording_status(state: State<'_, MeetState>) -> Value {
     }
 }
 
-#[tauri::command]
 pub fn micromeet_stop_recording(app: AppHandle, state: State<'_, MeetState>) -> Result<(), String> {
     let _audio_lifecycle = crate::AUDIO_LIFECYCLE
         .lock()
@@ -2264,7 +2257,7 @@ pub fn micromeet_stop_recording(app: AppHandle, state: State<'_, MeetState>) -> 
         .expect("failed to spawn microMeet finalizer");
 
     // Запись завершена: закрываем виджет и возвращаем основное окно.
-    if let Some(widget) = app.get_webview_window("micro-meet-recorder") {
+    if let Some(widget) = app.get_window("micro-meet-recorder") {
         let _ = widget.close();
     }
     crate::restore_main_window(&app);
@@ -2305,13 +2298,11 @@ pub fn shutdown_micro_meet(app: &AppHandle) {
 
 // ==== Команды: CRUD встреч ====
 
-#[tauri::command]
 pub fn micromeet_list_meetings(app: AppHandle) -> Vec<MeetingSummary> {
     let conn = db(&app).lock().expect("meetings.db mutex poisoned");
     list_meetings_internal(&conn)
 }
 
-#[tauri::command]
 pub fn micromeet_get_meeting(app: AppHandle, id: String) -> Result<MeetingDetail, String> {
     let conn = db(&app).lock().expect("meetings.db mutex poisoned");
     let row = conn
@@ -2393,7 +2384,6 @@ pub fn micromeet_get_meeting(app: AppHandle, id: String) -> Result<MeetingDetail
     })
 }
 
-#[tauri::command]
 pub fn micromeet_update_meeting(app: AppHandle, id: String, patch: Value) -> Result<(), String> {
     let conn = db(&app).lock().expect("meetings.db mutex poisoned");
     if let Some(title) = patch.get("title").and_then(Value::as_str) {
@@ -2438,7 +2428,6 @@ fn remember_registry(conn: &rusqlite::Connection, kind: &str, value: &str) {
     }
 }
 
-#[tauri::command]
 pub fn micromeet_add_meeting_tag(app: AppHandle, id: String, value: String) -> Result<(), String> {
     let value = value.trim().to_string();
     if value.is_empty() {
@@ -2454,7 +2443,6 @@ pub fn micromeet_add_meeting_tag(app: AppHandle, id: String, value: String) -> R
     Ok(())
 }
 
-#[tauri::command]
 pub fn micromeet_remove_meeting_tag(
     app: AppHandle,
     id: String,
@@ -2469,7 +2457,6 @@ pub fn micromeet_remove_meeting_tag(
     Ok(())
 }
 
-#[tauri::command]
 pub fn micromeet_add_meeting_person(
     app: AppHandle,
     id: String,
@@ -2489,7 +2476,6 @@ pub fn micromeet_add_meeting_person(
     Ok(())
 }
 
-#[tauri::command]
 pub fn micromeet_remove_meeting_person(
     app: AppHandle,
     id: String,
@@ -2504,7 +2490,6 @@ pub fn micromeet_remove_meeting_person(
     Ok(())
 }
 
-#[tauri::command]
 pub fn micromeet_list_registries(app: AppHandle) -> Value {
     let conn = db(&app).lock().expect("meetings.db mutex poisoned");
     // Реестр хранит только фактически используемые значения: записи без единого
@@ -2547,7 +2532,6 @@ pub fn micromeet_list_registries(app: AppHandle) -> Value {
 
 /// Отметка шага: id вида `ai-<index>` (шаг сводки в summary_json)
 /// или `user-<rowid>` (личный шаг в meeting_steps).
-#[tauri::command]
 pub fn micromeet_set_step_done(
     app: AppHandle,
     id: String,
@@ -2602,7 +2586,6 @@ pub fn micromeet_set_step_done(
 }
 
 /// Добавить личный шаг (owner «Я», source user). Переживает regenerate сводки.
-#[tauri::command]
 pub fn micromeet_add_personal_step(
     app: AppHandle,
     id: String,
@@ -2646,7 +2629,6 @@ pub fn micromeet_add_personal_step(
 }
 
 /// Удалить личный шаг. AI-шаги удаляются через micromeet_delete_ai_step (крестик).
-#[tauri::command]
 pub fn micromeet_delete_step(app: AppHandle, id: String, step_id: String) -> Result<(), String> {
     let Some(row_id) = step_id
         .strip_prefix("user-")
@@ -2666,7 +2648,6 @@ pub fn micromeet_delete_step(app: AppHandle, id: String, step_id: String) -> Res
 /// Удалить шаг ИИ из сводки (крестик в «Следующих шагах»).
 /// index — позиция в массиве summary_json.steps; после удаления id остальных
 /// шагов (ai-N) пересчитываются при следующем get_meeting.
-#[tauri::command]
 pub fn micromeet_delete_ai_step(app: AppHandle, id: String, index: usize) -> Result<(), String> {
     let json_str: Option<String> = {
         let conn = db(&app).lock().expect("meetings.db mutex poisoned");
@@ -2699,10 +2680,9 @@ pub fn micromeet_delete_ai_step(app: AppHandle, id: String, index: usize) -> Res
     Ok(())
 }
 
-#[tauri::command]
 pub fn micromeet_delete_meeting(
     app: AppHandle,
-    window: tauri::WebviewWindow,
+    window: crate::host::Window,
     id: String,
     delete_audio: Option<bool>,
 ) -> Result<(), String> {
@@ -2764,7 +2744,6 @@ pub fn micromeet_delete_meeting(
     Ok(())
 }
 
-#[tauri::command]
 pub fn micromeet_search(app: AppHandle, query: String) -> Vec<MeetingSummary> {
     let query = query.trim().to_string();
     if query.is_empty() {
@@ -2956,7 +2935,6 @@ mod markdown_export_tests {
     }
 }
 
-#[tauri::command]
 pub fn micromeet_export_meeting(
     app: AppHandle,
     id: String,
@@ -3100,7 +3078,6 @@ pub fn micromeet_export_meeting(
     Ok(path.to_string_lossy().to_string())
 }
 
-#[tauri::command]
 pub fn micromeet_reveal_path(app: AppHandle, path: String) -> Result<(), String> {
     let target = crate::path_scope::ensure_allowed(&app, &path)?;
     let dir = if target.is_dir() {
@@ -3123,7 +3100,6 @@ pub fn micromeet_reveal_path(app: AppHandle, path: String) -> Result<(), String>
 
 // ==== Команды: настройки / сервер ====
 
-#[tauri::command]
 pub fn micromeet_get_config(app: AppHandle) -> Result<Value, String> {
     let settings = read_meet_settings(&app);
     let has_api_key = if settings.provider_id.is_empty() {
@@ -3186,10 +3162,9 @@ pub fn micromeet_get_config(app: AppHandle) -> Result<Value, String> {
     }))
 }
 
-#[tauri::command]
 pub fn micromeet_save_config(
     app: AppHandle,
-    window: tauri::WebviewWindow,
+    window: crate::host::Window,
     patch: Value,
 ) -> Result<Value, String> {
     let _settings_transaction = crate::settings_store::LOCK
@@ -3273,7 +3248,6 @@ pub fn micromeet_save_config(
     micromeet_get_config(app)
 }
 
-#[tauri::command]
 pub fn micromeet_regenerate_summary(app: AppHandle, id: String) -> Result<(), String> {
     emit(
         &app,
@@ -3395,7 +3369,7 @@ mod summary_batching_tests {
             write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
         });
         let client = ai_providers::http_client().unwrap();
-        let result = tauri::async_runtime::block_on(transcribe_chunk_request(
+        let result = crate::runtime::block_on(transcribe_chunk_request(
             &client,
             &format!("http://{address}"),
             "synthetic-test-key",

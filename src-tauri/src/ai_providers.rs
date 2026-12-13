@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::bridge::Channel;
+use crate::host::AppHandle;
 use futures_util::StreamExt;
 use keyring::Entry;
 use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::ipc::Channel;
-use tauri::AppHandle;
 
 const KEYRING_SERVICE: &str = "com.microthings.ai-providers";
 const ANTHROPIC_VERSION: &str = "2026-10-21";
@@ -124,9 +124,8 @@ fn resolve_api_key(provider_id: &str, supplied: Option<String>) -> Result<Option
     load_api_key(provider_id)
 }
 
-#[tauri::command]
 pub fn store_provider_api_key(
-    window: tauri::WebviewWindow,
+    window: crate::host::Window,
     provider_id: String,
     api_key: String,
 ) -> Result<(), String> {
@@ -145,9 +144,8 @@ pub fn store_provider_api_key(
         })
 }
 
-#[tauri::command]
 pub fn delete_provider_api_key(
-    window: tauri::WebviewWindow,
+    window: crate::host::Window,
     provider_id: String,
 ) -> Result<(), String> {
     crate::ipc_scope::require_window(&window, &["main"])?;
@@ -377,9 +375,8 @@ async fn test_claude_completion(
     }
 }
 
-#[tauri::command]
 pub async fn test_ai_provider_connection(
-    window: tauri::WebviewWindow,
+    window: crate::host::Window,
     provider: ProviderTestInput,
     api_key: Option<String>,
 ) -> Result<ProviderTestResult, String> {
@@ -2096,7 +2093,7 @@ pub async fn stream_ai_response(
     validate_chat_messages(&messages)?;
     let prepare_app = app.clone();
     let messages =
-        tauri::async_runtime::spawn_blocking(move || prepare_chat_messages(&prepare_app, messages))
+        crate::runtime::spawn_blocking(move || prepare_chat_messages(&prepare_app, messages))
             .await
             .map_err(|error| {
                 format!("Не удалось обработать документы в фоновом потоке: {error}")
@@ -2206,7 +2203,7 @@ pub async fn generate_ai_response(
     validate_chat_messages(&messages)?;
     let prepare_app = app.clone();
     let messages =
-        tauri::async_runtime::spawn_blocking(move || prepare_chat_messages(&prepare_app, messages))
+        crate::runtime::spawn_blocking(move || prepare_chat_messages(&prepare_app, messages))
             .await
             .map_err(|error| {
                 format!("Не удалось обработать документы в фоновом потоке: {error}")
@@ -2394,7 +2391,7 @@ mod security_tests {
             assert!(bytes_read > 0);
             write!(stream, "HTTP/1.1 307 Temporary Redirect\r\nLocation: {target_url}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
         });
-        let response = tauri::async_runtime::block_on(async {
+        let response = crate::runtime::block_on(async {
             http_client_builder()
                 .no_proxy()
                 .build()

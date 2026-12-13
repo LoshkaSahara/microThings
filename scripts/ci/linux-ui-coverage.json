@@ -13,7 +13,7 @@
   },
   "limitations": [
     "All cases means the enumerated automated state matrix, not every possible data combination or Linux system.",
-    "X11 software compositing and font scaling do not establish native Wayland, GPU/DMABUF flicker, hardware capture, fractional monitor scaling, screen readers or OS file chooser behavior.",
+    "X11 software compositing and Chromium device scaling do not establish native Wayland, GPU/DMABUF flicker, hardware capture, fractional monitor scaling, screen readers or OS file chooser behavior.",
     "Screenshots and layout/style assertions are evidence; no trusted pixel baseline or automatic aesthetic judgment is claimed.",
     "AI success/streaming, real attachments, populated Record/Snap editors and export dialogs are outside native automated coverage; no real keys or captures are used."
   ]

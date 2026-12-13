@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const rootFiles = new Set(['.env.example', '.gitattributes', '.gitignore', 'LICENSE',
-  'AGENTS.md', 'README.md', 'CI.md', 'SECURITY.md', 'SPEC_KIT.md',
+  'AGENTS.md', 'ELECTRON.md', 'README.md', 'CI.md', 'SECURITY.md', 'SPEC_KIT.md',
   'SPEC_KIT_LICENSE.txt', 'THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-LICENSES.txt', 'package.json',
   'package-lock.json', 'vite.config.js', 'microcapture.js', 'microcapture.css',
   'index.html', 'chat.html', 'dictate.html', 'micro-snap.html', 'microcapture.html',
@@ -13,7 +13,7 @@ const rootFiles = new Set(['.env.example', '.gitattributes', '.gitignore', 'LICE
   'docs/DESIGN_SYSTEM.md', 'docs/design/index.html', 'docs/design/preview.js',
   'docs/design/preview.css', 'docs/design/README.md', 'assets/fonts/inter/InterVariable.woff2']);
 const roots = new Map([
-  ['src', /\.(?:js|css|svg)$/], ['assets', /\.(?:svg|png|md|txt|ps1|json)$/],
+  ['electron', /^electron\/(?:main|host|preload|policy|transport)\.cjs$/], ['src', /\.(?:js|css|svg)$/], ['assets', /\.(?:svg|png|md|txt|ps1|json)$/],
   ['public', /\.(?:svg|png|js)$/], ['scripts', /\.(?:mjs|ps1|json|sh|py)$/],
   ['tests', /\.(?:js|mjs|py)$/],
 ]);
@@ -24,7 +24,7 @@ export function allowed(file, shared) {
   if (file.split('/').some(p => p.startsWith('.') && !['.github', '.specify', '.agents', '.keep', '.constitution-template.json', '.gitignore'].includes(p))) return false;
   if (/^(?:\.agents|\.specify)\//.test(file)) return shared.has(file);
   if (/^\.github\/(?:workflows\/[\w-]+\.yml|dependabot\.yml|semgrep\.yml)$/.test(file)) return true;
-  if (/^src-tauri\/(?:Cargo\.(?:toml|lock)|build\.rs|tauri\.conf\.json|bin\/\.keep|capabilities\/[\w-]+\.json|icons\/icon\.(?:png|ico)|src\/[\w/-]+\.rs)$/.test(file)) return true;
+  if (/^src-tauri\/(?:Cargo\.(?:toml|lock)|bin\/\.keep|icons\/icon\.(?:png|ico)|src\/[\w/-]+\.rs)$/.test(file)) return true;
   const [base] = file.split('/');
   return roots.get(base)?.test(file) ?? false;
 }
@@ -45,11 +45,11 @@ function walk(root, candidate = false, shared = manifest(root), requireComplete 
       if (file === '.git') continue;
       const full = path.join(root, file);
       if (entry.isSymbolicLink()) {
-        if (candidate || ['src', 'src-tauri', 'assets', 'public', 'scripts', 'tests', 'specs', 'docs', '.agents', '.specify', '.github'].includes(file.split('/')[0])) throw new Error(`Link refused: ${file}`);
+        if (candidate || ['electron', 'src', 'src-tauri', 'assets', 'public', 'scripts', 'tests', 'specs', 'docs', '.agents', '.specify', '.github'].includes(file.split('/')[0])) throw new Error(`Link refused: ${file}`);
         continue;
       }
       if (entry.isDirectory()) {
-        if (candidate || ['src', 'assets', 'public', 'scripts', 'tests', 'specs', 'docs', '.github', '.agents', '.specify', 'src-tauri'].includes(file.split('/')[0])) {
+        if (candidate || ['electron', 'src', 'assets', 'public', 'scripts', 'tests', 'specs', 'docs', '.github', '.agents', '.specify', 'src-tauri'].includes(file.split('/')[0])) {
           if (!candidate && /^(?:src-tauri\/(?:target|gen)|\.specify\/(?:cache|extensions|workflows\/runs))($|\/)/.test(file)) continue;
           visit(file);
         }

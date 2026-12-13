@@ -221,3 +221,7 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Preserve existing titlebar markers for the native drag region. */
+[data-tauri-drag-region] { -webkit-app-region: drag; }
+[data-tauri-drag-region] :is(button, input, select, textarea, a, [role=button]) { -webkit-app-region: no-drag; }

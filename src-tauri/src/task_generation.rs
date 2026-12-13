@@ -117,7 +117,7 @@ mod tests {
         };
         let task = futures_util::future::Abortable::new(future, epoch.register(old).unwrap());
         epoch.advance().unwrap();
-        assert!(tauri::async_runtime::block_on(task).is_err());
+        assert!(crate::runtime::block_on(task).is_err());
         assert!(budget.acquire(1).is_ok());
     }
 
@@ -134,7 +134,7 @@ mod tests {
                 started.send(()).unwrap();
                 futures_util::future::pending::<()>().await;
             };
-            let task = tauri::async_runtime::spawn(futures_util::future::Abortable::new(
+            let task = crate::runtime::spawn(futures_util::future::Abortable::new(
                 future,
                 epoch.register(id).unwrap(),
             ));
@@ -146,7 +146,7 @@ mod tests {
             } else {
                 epoch.advance().unwrap();
             }
-            assert!(tauri::async_runtime::block_on(task).unwrap().is_err());
+            assert!(crate::runtime::block_on(task).unwrap().is_err());
             assert!(budget.acquire(1).is_ok());
         }
     }

@@ -13,8 +13,7 @@ function fixture(t) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), value);
   };
-  put('package.json', JSON.stringify({ version: '0.5.2' }));
-  put('src-tauri/tauri.conf.json', JSON.stringify({ version: '0.5.2' }));
+  put('package.json', JSON.stringify({ version: '0.5.2', name: 'microthings', main: 'electron/main.cjs', type: 'module' }));
   put('src-tauri/Cargo.toml', '[package]\nname="microthings"\nversion="0.5.2"\n');
   return { root, put };
 }
@@ -27,8 +26,9 @@ function portable(t) {
   const f = fixture(t);
   f.put('src-tauri/target/x86_64-pc-windows-msvc/release/microthings.exe', pe());
   for (const file of ['ffmpeg.exe', 'COPYING.GPLv3', 'FFmpeg-LICENSES.md', 'FFmpeg-BUILD-INFO.md']) f.put(`src-tauri/bin/${file}`, file.endsWith('.exe') ? pe() : 'license');
-  f.put('src-tauri/webview2-runtime/msedgewebview2.exe', pe());
-  f.put('src-tauri/webview2-runtime/icudtl.dat');
+  f.put('node_modules/electron/dist/electron.exe', pe());
+  f.put('node_modules/electron/dist/icudtl.dat');
+  for (const input of ['electron/main.cjs','electron/preload.cjs','dist/index.html','src-tauri/icons/icon.png']) f.put(input);
   f.put('LICENSE'); f.put('THIRD-PARTY-NOTICES.md'); f.put('THIRD-PARTY-LICENSES.txt');
   f.put('assets/icons/ATTRIBUTION.txt', 'synthetic attribution');
   f.put('assets/icons/PROVENANCE.md', 'synthetic provenance');
@@ -51,22 +51,25 @@ test('portable stage contains only required app/runtime/notices and no existing 
   const f = portable(t);
   const stage = stagePortable(f.root);
   assert.ok(fs.existsSync(path.join(stage, 'portable.flag')));
-  assert.ok(fs.existsSync(path.join(stage, 'bin/ffmpeg.exe')));
-  assert.ok(fs.existsSync(path.join(stage, 'webview2-runtime/msedgewebview2.exe')));
-  assert.equal(fs.existsSync(path.join(stage, 'bin/private-cache.txt')), false);
+  assert.ok(fs.existsSync(path.join(stage, 'resources/bin/ffmpeg.exe')));
+  for (const output of ['microThings.exe','icudtl.dat','resources/microthings.exe','resources/app/electron/main.cjs','resources/app/dist/index.html']) {
+    assert.ok(fs.existsSync(path.join(stage, output)), output);
+  }
+  assert.equal(JSON.parse(fs.readFileSync(path.join(stage, 'resources/app/package.json'))).main, 'electron/main.cjs');
+  assert.equal(fs.existsSync(path.join(stage, 'resources/bin/private-cache.txt')), false);
   assert.equal(fs.existsSync(path.join(stage, 'data')), false);
-  assert.equal(fs.readFileSync(path.join(stage, 'THIRD-PARTY-LICENSES.txt'), 'utf8'), 'synthetic');
-  assert.equal(fs.readFileSync(path.join(stage, 'licenses/Solar-ATTRIBUTION.txt'), 'utf8'), 'synthetic attribution');
-  assert.equal(fs.readFileSync(path.join(stage, 'licenses/ASSET-PROVENANCE.md'), 'utf8'), 'synthetic provenance');
+  assert.equal(fs.readFileSync(path.join(stage, 'resources/licenses/THIRD-PARTY-LICENSES.txt'), 'utf8'), 'synthetic');
+  assert.equal(fs.readFileSync(path.join(stage, 'resources/licenses/ATTRIBUTION.txt'), 'utf8'), 'synthetic attribution');
+  assert.equal(fs.readFileSync(path.join(stage, 'resources/licenses/PROVENANCE.md'), 'utf8'), 'synthetic provenance');
 });
 test('portable staging rejects missing runtime, wrong architecture and linked resources', t => {
   const f = portable(t);
-  fs.unlinkSync(path.join(f.root, 'src-tauri/webview2-runtime/msedgewebview2.exe'));
+  fs.unlinkSync(path.join(f.root, 'node_modules/electron/dist/electron.exe'));
   assert.throws(() => stagePortable(f.root));
-  f.put('src-tauri/webview2-runtime/msedgewebview2.exe', pe(0x14c));
+  f.put('node_modules/electron/dist/electron.exe', pe(0x14c));
   assert.throws(() => stagePortable(f.root), /x64/);
-  f.put('src-tauri/webview2-runtime/msedgewebview2.exe', pe());
-  fs.symlinkSync(path.join(f.root, 'LICENSE'), path.join(f.root, 'src-tauri/webview2-runtime/link.txt'));
+  f.put('node_modules/electron/dist/electron.exe', pe());
+  fs.symlinkSync(path.join(f.root, 'src-tauri/bin'), path.join(f.root, 'node_modules/electron/dist/link'), 'junction');
   assert.throws(() => stagePortable(f.root), /link/i);
 });
 test('collection requires exactly one package and writes a matching checksum', t => {
@@ -83,7 +86,6 @@ test('collection requires exactly one package and writes a matching checksum', t
 test('native preparation clears stale packages only and leaves strict collection intact', t => {
   const f = fixture(t);
   f.put('package.json', '{"version":"1.0.0"}');
-  f.put('src-tauri/tauri.conf.json', '{"version":"1.0.0"}');
   f.put('src-tauri/Cargo.toml', '[package]\nversion="1.0.0"\n');
   const dir = 'src-tauri/target/release/bundle/deb';
   f.put(`${dir}/microThings_0.5.2_amd64.deb`, 'old package');
@@ -152,10 +154,11 @@ test('release requires a successful security job for its own checkout', () => {
   assert.match(security, /cargo audit/);
   const release = job('release');
   assert.match(release, /needs: \[security, windows, linux, macos\]/);
+  assert.match(release, /github\.ref == 'refs\/heads\/main'/);
   const expression = release.match(/^    if: \$\{\{ (.*?) \}\}/m)[1]
     .replaceAll('inputs.publish-release', 'inputs.publishRelease').replaceAll('inputs.reuse-macos-run', 'inputs.reuseMacosRun');
   for (const status of ['success', 'failure', 'skipped', 'cancelled']) {
-    const result = vm.runInNewContext(expression, { cancelled: () => false, inputs: { publishRelease: true, platform: 'all', reuseMacosRun: '' },
+    const result = vm.runInNewContext(expression, { cancelled: () => false, github: {ref: 'refs/heads/main'}, inputs: { publishRelease: true, platform: 'all', reuseMacosRun: '' },
       needs: { security: { result: status }, windows: { result: 'success' }, linux: { result: 'success' }, macos: { result: 'success' } } });
     assert.equal(result, status === 'success', status);
   }

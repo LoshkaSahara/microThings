@@ -1,20 +1,19 @@
 //! Единая проверка путей, приходящих от webview.
 //!
 //! Webview считается недоверенной средой: если в него попал посторонний код,
-//! он может пытаться читать и записывать произвольные файлы через tauri-команды.
+//! он может пытаться читать и записывать произвольные файлы через IPC-команды.
 //! Поэтому команда с путём обязана пропустить его через `ensure_allowed`:
 //! путь разрешён, только если он (1) внутри каталогов данных приложения,
 //! (2) выбран пользователем в системном диалоге (регистрируется командами
 //! `pick_save_path` / `pick_open_paths`) или (3) перетащен пользователем в окно
-//! (регистрируется слушателем `tauri://drag-drop` в main.rs).
+//! (регистрируется слушателем `drop` в main.rs).
 
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use tauri::{AppHandle, Runtime};
-use tauri_plugin_dialog::DialogExt;
+use crate::host::AppHandle;
 
 /// Пути, одобренные пользователем (диалог или перетаскивание), в нормализованной форме.
 static USER_PATHS: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
@@ -241,117 +240,41 @@ pub fn ensure_allowed(app: &AppHandle, raw: &str) -> Result<PathBuf, String> {
     ))
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DialogFilter {
     pub name: String,
     pub extensions: Vec<String>,
 }
 
-fn apply_filters<R: Runtime>(
-    mut builder: tauri_plugin_dialog::FileDialogBuilder<R>,
-    filters: Option<&Vec<DialogFilter>>,
-) -> tauri_plugin_dialog::FileDialogBuilder<R> {
-    if let Some(filters) = filters {
-        for filter in filters {
-            let extensions: Vec<&str> = filter.extensions.iter().map(String::as_str).collect();
-            builder = builder.add_filter(filter.name.clone(), &extensions);
-        }
-    }
-    builder
+fn pick(options: serde_json::Value) -> Result<Vec<String>, String> {
+    let paths: Vec<String> = serde_json::from_value(crate::bridge::call("dialog", options)?)
+        .map_err(|e| e.to_string())?;
+    register_user_paths(paths.iter().cloned());
+    Ok(paths)
 }
-
-/// Системный диалог «Сохранить как». Возвращённый путь сразу регистрируется
-/// как одобренный пользователем, поэтому последующие команды его примут.
-#[tauri::command]
 pub async fn pick_save_path(
-    app: AppHandle,
+    _app: AppHandle,
     title: Option<String>,
     default_path: Option<String>,
     filters: Option<Vec<DialogFilter>>,
 ) -> Result<Option<String>, String> {
-    let mut builder = app.dialog().file();
-    if let Some(title) = title {
-        builder = builder.set_title(title);
-    }
-    builder = apply_filters(builder, filters.as_ref());
-    if let Some(default_path) = default_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        let candidate = PathBuf::from(default_path);
-        if candidate.is_absolute() {
-            if let Some(parent) = candidate
-                .parent()
-                .filter(|parent| !parent.as_os_str().is_empty())
-            {
-                builder = builder.set_directory(parent);
-            }
-            if let Some(name) = candidate.file_name() {
-                builder = builder.set_file_name(name.to_string_lossy().into_owned());
-            }
-        } else {
-            builder = builder.set_file_name(default_path.to_string());
-        }
-    }
-    let picked = tauri::async_runtime::spawn_blocking(move || builder.blocking_save_file())
-        .await
-        .map_err(|error| format!("Не удалось открыть диалог сохранения: {error}"))?;
-    let Some(path) = picked else { return Ok(None) };
-    let Some(text) = path
-        .as_path()
-        .map(|path| path.to_string_lossy().into_owned())
-    else {
-        return Ok(None);
-    };
-    register_user_paths([text.clone()]);
-    Ok(Some(text))
+    Ok(pick(
+        serde_json::json!({"save":true,"title":title,"defaultPath":default_path,"filters":filters}),
+    )?
+    .into_iter()
+    .next())
 }
-
-/// Системный диалог «Открыть» (файлы или папка). Выбранные пути регистрируются
-/// как одобренные пользователем.
-#[tauri::command]
 pub async fn pick_open_paths(
-    app: AppHandle,
+    _app: AppHandle,
     title: Option<String>,
     directory: Option<bool>,
     multiple: Option<bool>,
     filters: Option<Vec<DialogFilter>>,
 ) -> Result<Vec<String>, String> {
-    let mut builder = app.dialog().file();
-    if let Some(title) = title {
-        builder = builder.set_title(title);
-    }
-    builder = apply_filters(builder, filters.as_ref());
-    let directory = directory.unwrap_or(false);
-    let multiple = multiple.unwrap_or(true);
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        if directory {
-            builder.blocking_pick_folder().map(|path| vec![path])
-        } else if multiple {
-            builder.blocking_pick_files()
-        } else {
-            builder.blocking_pick_file().map(|path| vec![path])
-        }
-    })
-    .await
-    .map_err(|error| format!("Не удалось открыть диалог выбора: {error}"))?;
-    let Some(paths) = picked else {
-        return Ok(Vec::new());
-    };
-    let mut approved = Vec::new();
-    for path in paths {
-        let Some(text) = path
-            .as_path()
-            .map(|path| path.to_string_lossy().into_owned())
-        else {
-            continue;
-        };
-        register_user_paths([text.clone()]);
-        approved.push(text);
-    }
-    Ok(approved)
+    pick(
+        serde_json::json!({"save":false,"directory":directory.unwrap_or(false),"multiple":multiple.unwrap_or(true),"title":title,"filters":filters}),
+    )
 }
 
 #[cfg(test)]

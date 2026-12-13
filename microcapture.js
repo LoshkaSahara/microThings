@@ -1,12 +1,8 @@
 import { listenPrivateEvent } from './src/private-events.js';
 import { applyMicroCaptureIcons, setMicroCaptureIcon } from './src/microcapture-icons.js';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { isDesktop, convertFileSrc, invoke, listen, startResize } from './src/desktop.js';
 import { Input, MP4, UrlSource, BlobSource, VideoSampleSink, CanvasSource, Output, Mp4OutputFormat, AppendOnlyStreamTarget, Quality } from 'mediabunny';
 
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-const currentWindow = isTauri ? getCurrentWindow() : null;
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const MIN_CLIP_SECONDS = 0.1;
@@ -43,8 +39,8 @@ function toast(message) {
 }
 
 async function closeWindow() {
-  if (isTauri) {
-    try { await currentWindow.close(); }
+  if (isDesktop) {
+    try { await window.microThings.close(); }
     catch (error) { toast(`Не удалось закрыть microRecord: ${error}`); }
   } else {
     window.close();
@@ -52,11 +48,11 @@ async function closeWindow() {
 }
 
 const resizeGrip = $('#resize-grip');
-if (isTauri && resizeGrip) {
-  resizeGrip.addEventListener('mousedown', async event => {
+if (isDesktop && resizeGrip) {
+  resizeGrip.addEventListener('pointerdown', async event => {
     if (event.button !== 0) return;
     event.preventDefault();
-    try { await currentWindow.startResizeDragging(); }
+    try { startResize(event); }
     catch (error) { toast(`Не удалось изменить размер окна: ${error}`); }
   });
 }
@@ -380,7 +376,7 @@ async function resolveAutomaticMp4ExportFps(width, height, qualityPreset, qualit
   return { fps: 30, reason: supports30 ? '60_fps_unsupported_fallback_30' : 'conservative_30_fallback' };
 }
 // The active export path uses WebCodecs + Mediabunny with explicit timestamps.
-// The old WebView2 playback/MediaRecorder and CPU Sink Writer routes remain as
+// The old Chromium playback/MediaRecorder and CPU Sink Writer routes remain as
 // compatibility fallbacks until the native/device matrix is fully verified.
 // Base bitrates are calibrated for 1280×720 at 30 FPS. The helper above
 // scales them by output resolution and sqrt(FPS), not linearly with FPS.
@@ -465,7 +461,7 @@ function normalizeVideoTimelineTime(time) {
 
 function updateExportButtonStates() {
   const hasLoadedRecording = Boolean(
-    isTauri
+    isDesktop
     && loadedRecordingPath
     && video
     && !video.hidden
@@ -479,7 +475,7 @@ function updateExportButtonStates() {
   const mp4QualityToggle = $('#mp4-quality-toggle');
 
   let disabledReason = '';
-  if (!isTauri) disabledReason = 'Экспорт доступен в настольной версии microRecord.';
+  if (!isDesktop) disabledReason = 'Экспорт доступен в настольной версии microRecord.';
   else if (!loadedRecordingPath || video?.hidden) disabledReason = 'Сначала открой готовую запись.';
   else if (!video?.videoWidth || !recordingDuration) disabledReason = 'Ожидаем загрузку видео.';
   else if (!hasExportableClip) disabledReason = 'На таймлайне нет фрагментов для экспорта.';
@@ -640,7 +636,7 @@ function waitForVideoSeek(targetTime, mediaElement = video) {
       if (settled) return;
       // `seeked` guarantees the seek has completed and current frame data is
       // available. Wait for one compositor turn before drawing to Canvas so
-      // WebView2 cannot hand us the previously presented frame. Do not wait for
+      // Chromium cannot hand us the previously presented frame. Do not wait for
       // requestVideoFrameCallback here: on paused media elements it may not
       // fire for every seek and can stall the export for tens of seconds.
       paintFrameId = requestAnimationFrame(() => {
@@ -1240,7 +1236,7 @@ const WEBGPU_MAX_BLUR_REGIONS = 32;
 
 async function createWebGpuExportCompositor(width, height) {
   if (!navigator.gpu || typeof VideoFrame === 'undefined') {
-    throw new Error('WebGPU или VideoFrame недоступен в текущем WebView2.');
+    throw new Error('WebGPU или VideoFrame недоступен в текущем Chromium.');
   }
 
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
@@ -1663,7 +1659,7 @@ async function canvasToPngBase64(canvas) {
   return blobToBase64(await canvasToPngBlob(canvas));
 }
 
-// Prefer the WebView2 MediaRecorder H.264 path only when the runtime reports
+// Prefer the Chromium MediaRecorder H.264 path only when the runtime reports
 // that MP4 recording is supported, smooth and power-efficient. This is a
 // capability hint, not a guarantee about the exact encoder chosen at runtime.
 async function probeHardwareMp4Recorder(width, height, fps, bitrate) {
@@ -1704,7 +1700,7 @@ async function probeHardwareMp4Recorder(width, height, fps, bitrate) {
         mimeType,
       };
     } catch (error) {
-      // Some WebView2 builds reject the spec-valid "record" enum. Do not treat
+      // Some Chromium builds reject the spec-valid "record" enum. Do not treat
       // that API mismatch as proof that MediaRecorder MP4 is unavailable.
       return {
         use: true,
@@ -1716,7 +1712,7 @@ async function probeHardwareMp4Recorder(width, height, fps, bitrate) {
       };
     }
   }
-  return { use: false, reason: 'WebView2 не поддерживает MediaRecorder MP4/H.264' };
+  return { use: false, reason: 'Chromium не поддерживает MediaRecorder MP4/H.264' };
 }
 
 async function uploadMediaRecorderMp4(sessionId, blob, outputPath, frameCount, fps, duration) {
@@ -1835,7 +1831,7 @@ async function renderExportFramesWebCodecs({
   forceCanvas2D = false,
 }) {
   if (typeof VideoEncoder === 'undefined' || typeof WritableStream === 'undefined') {
-    throw new Error('WebCodecs VideoEncoder или WritableStream недоступен в текущем WebView2.');
+    throw new Error('WebCodecs VideoEncoder или WritableStream недоступен в текущем Chromium.');
   }
   const sourceUrl = video.currentSrc || video.src;
   if (!sourceUrl) throw new Error('Не найден адрес исходной записи.');
@@ -1955,7 +1951,7 @@ async function renderExportFramesWebCodecs({
     scratchCanvas.width = width;
     scratchCanvas.height = height;
     // CanvasSource does not reliably capture the composited WebGPU canvas in
-    // the user's WebView2 runtime: the GPU overlay texture can contain pixels
+    // the user's Chromium runtime: the GPU overlay texture can contain pixels
     // and the render passes can complete, while those pixels are absent from
     // the encoded MP4. r10's Canvas2D painter is the last user-verified route
     // for visible annotations. Keep it for every annotated project until a
@@ -2214,7 +2210,7 @@ async function renderExportFramesSequentially({
 }) {
   if (typeof HTMLVideoElement === 'undefined'
     || typeof HTMLVideoElement.prototype.requestVideoFrameCallback !== 'function') {
-    throw createSequentialExportFailure(`Последовательное чтение кадров не поддерживается этим WebView (${outputFormatLabel}).`);
+    throw createSequentialExportFailure(`Последовательное чтение кадров не поддерживается этим renderer (${outputFormatLabel}).`);
   }
 
   const sourceUrl = video.currentSrc || video.src;
@@ -2277,7 +2273,7 @@ async function renderExportFramesSequentially({
       captureStream = canvas.captureStream(0);
       captureTrack = captureStream.getVideoTracks()[0] || null;
       if (!captureTrack || typeof captureTrack.requestFrame !== 'function') {
-        throw new Error('CanvasCaptureMediaStreamTrack.requestFrame недоступен в этом WebView2.');
+        throw new Error('CanvasCaptureMediaStreamTrack.requestFrame недоступен в этом Chromium.');
       }
       try { captureTrack.contentHint = 'motion'; } catch { /* contentHint is optional. */ }
       mediaRecorder = new MediaRecorder(captureStream, {
@@ -2285,7 +2281,7 @@ async function renderExportFramesSequentially({
         videoBitsPerSecond: mediaRecorderConfig.bitrate,
       });
       if (!/^video\/mp4(?:;|$)/i.test(mediaRecorder.mimeType || '')) {
-        throw new Error(`WebView2 создал неожиданный формат MediaRecorder: ${mediaRecorder.mimeType || 'unknown'}`);
+        throw new Error(`Chromium создал неожиданный формат MediaRecorder: ${mediaRecorder.mimeType || 'unknown'}`);
       }
       recorderStoppedPromise = new Promise((resolve, reject) => {
         resolveRecorderStopped = resolve;
@@ -2316,7 +2312,7 @@ async function renderExportFramesSequentially({
   }
 
   // A bounded producer/consumer queue keeps Canvas composition in step with
-  // WebView2 decoding. In MediaRecorder mode the canvas track is fed directly;
+  // Chromium decoding. In MediaRecorder mode the canvas track is fed directly;
   // in the compatibility route frames continue through JPEG/IPC.
   const maxQueuedFrames = 3;
   const playbackStats = {
@@ -2746,7 +2742,7 @@ async function renderExportFrames({
       }
     }
     console.info(
-      `[microCapture][MP4] WebView frame prep: seek wait ${(framePreparationStats.seekWaitMs / 1000).toFixed(2)}s (avg ${(framePreparationStats.seekWaitMs / Math.max(1, frameCount)).toFixed(2)}ms/frame, max ${framePreparationStats.seekMaxWaitMs.toFixed(2)}ms, RAF ${framePreparationStats.seekRafCount}/${frameCount}); Canvas render ${(framePreparationStats.canvasRenderMs / 1000).toFixed(2)}s (avg ${(framePreparationStats.canvasRenderMs / Math.max(1, frameCount)).toFixed(2)}ms/frame, max ${framePreparationStats.canvasRenderMaxMs.toFixed(2)}ms`
+      `[microCapture][MP4] renderer frame prep: seek wait ${(framePreparationStats.seekWaitMs / 1000).toFixed(2)}s (avg ${(framePreparationStats.seekWaitMs / Math.max(1, frameCount)).toFixed(2)}ms/frame, max ${framePreparationStats.seekMaxWaitMs.toFixed(2)}ms, RAF ${framePreparationStats.seekRafCount}/${frameCount}); Canvas render ${(framePreparationStats.canvasRenderMs / 1000).toFixed(2)}s (avg ${(framePreparationStats.canvasRenderMs / Math.max(1, frameCount)).toFixed(2)}ms/frame, max ${framePreparationStats.canvasRenderMaxMs.toFixed(2)}ms`
     );
     return { frameCount, duration, framePreparationStats };
   } finally {
@@ -2903,7 +2899,7 @@ async function finalizeMp4Export(outputPath, qualityPresetId, routeLabel = 'edit
 }
 
 async function exportEditedMp4() {
-  if (exportInProgress || !isTauri || !recordingDuration || !videoSegments.length) return;
+  if (exportInProgress || !isDesktop || !recordingDuration || !videoSegments.length) return;
   const qualityPresetId = MP4_QUALITY_PRESETS[selectedMp4Quality] ? selectedMp4Quality : 'medium';
   const qualityPreset = MP4_QUALITY_PRESETS[qualityPresetId];
   let exportFps = Math.min(60, loadedRecordingFrameRate);
@@ -3122,7 +3118,7 @@ async function exportEditedMp4() {
         }
       }
 
-      const fallbackMessage = `[microCapture][MP4][WEBCODECS][FALLBACK] Причина=${terminalWebCodecsError?.message || terminalWebCodecsError}; переключаюсь на проверенный WebView2/Media Foundation маршрут.`;
+      const fallbackMessage = `[microCapture][MP4][WEBCODECS][FALLBACK] Причина=${terminalWebCodecsError?.message || terminalWebCodecsError}; переключаюсь на проверенный Chromium/Media Foundation маршрут.`;
       console.warn(fallbackMessage, terminalWebCodecsError);
       await invoke('log_export_diagnostic', { message: fallbackMessage }).catch(() => {});
       if (sessionId) {
@@ -3132,7 +3128,7 @@ async function exportEditedMp4() {
     }
 
     // Compatibility fallback retained until WebCodecs is verified across the
-    // user's WebView2 runtime and GPU drivers. It is isolated in a fresh session.
+    // user's Chromium runtime and GPU drivers. It is isolated in a fresh session.
     const recorderProbe = await probeHardwareMp4Recorder(width, height, exportFps, exportBitrate);
     const recorderProbeMessage = `[microCapture][MP4][GPU-RECORDER][CAPABILITY] use=${recorderProbe.use}; mime=${recorderProbe.mimeType || 'n/a'}; smooth=${recorderProbe.smooth ?? 'n/a'}; powerEfficient=${recorderProbe.powerEfficient ?? 'n/a'}; reason=${recorderProbe.reason || 'supported'}`;
     console.info(recorderProbeMessage);
@@ -3140,7 +3136,7 @@ async function exportEditedMp4() {
 
     if (recorderProbe.use) {
       try {
-        const gpuRoute = 'WebView2 Canvas captureStream + MediaRecorder MP4/H.264 fallback';
+        const gpuRoute = 'Chromium Canvas captureStream + MediaRecorder MP4/H.264 fallback';
         await invoke('log_export_diagnostic', {
           message: `[microCapture][MP4][ROUTE] FALLBACK=${gpuRoute}; annotations=${annotationsSnapshot.length}; segments=${sequence.length}; fps=${exportFps}`,
         }).catch(() => {});
@@ -3250,7 +3246,7 @@ async function exportEditedMp4() {
 }
 
 async function copyEditedGif() {
-  if (exportInProgress || !isTauri || !recordingDuration || !videoSegments.length) return;
+  if (exportInProgress || !isDesktop || !recordingDuration || !videoSegments.length) return;
   exportInProgress = true;
   const overallStartedAt = performance.now();
   setExportProgress('gif', 0, 'Подготовка GIF…');
@@ -3559,7 +3555,7 @@ function syncAllRangeProgress() {
   $$('#capture-app input[type="range"]').forEach(syncRangeProgress);
 }
 
-// WebView2 does not paint a filled WebKit range track from accent-color alone.
+// Chromium does not paint a filled WebKit range track from accent-color alone.
 // Update the custom track fill on every user input and after programmatic value changes.
 $$('#capture-app input[type="range"]').forEach(input => {
   input.addEventListener('input', () => syncRangeProgress(input), { passive: true });
@@ -5243,8 +5239,6 @@ function applyRecordedCapture(recording) {
     updatePlayhead();
     video.currentTime = 0;
   }, { once: true });
-  // Tauri asset:// is cross-origin to the app window. Request it with CORS
-  // so canvas.getImageData()/toBlob() can read exported video frames.
   video.crossOrigin = 'anonymous';
   video.src = convertFileSrc(recording.path);
   video.load();
@@ -6187,7 +6181,7 @@ function togglePreviewPlayback() {
 
   // IMPORTANT: call play() synchronously in the original click/keyboard
   // gesture. Waiting for seeked/loadeddata first can lose transient user
-  // activation in Chromium/WebView2 and make play() reject with NotAllowedError.
+  // activation in Chromium and make play() reject with NotAllowedError.
   // HTMLMediaElement queues playback while the requested seek/data is pending.
   if (Math.abs(video.currentTime - targetSourceTime) > 0.015) {
     if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
@@ -6199,7 +6193,7 @@ function togglePreviewPlayback() {
         return;
       }
     } else {
-      // The recording can be exposed to the editor before WebView2 has read
+      // The recording can be exposed to the editor before Chromium has read
       // its metadata. Queue the requested position, but never delay play().
       video.addEventListener('loadedmetadata', () => {
         if (video.paused) return;
@@ -6488,7 +6482,7 @@ $('#delete-annotation')?.addEventListener('click', () => {
   toast('Элемент удалён. Нажми Ctrl+Z, чтобы вернуть его.');
 });
 // Space is a global preview shortcut while a recording is loaded.
-// WebView2 normally sends keydown + keyup, but some embedded keyboard paths
+// Chromium normally sends keydown + keyup, but some embedded keyboard paths
 // can expose only keypress or keyup. The latch guarantees one toggle per press.
 let previewSpaceKeyHeld = false;
 function isPreviewSpaceKey(event) {
@@ -6536,7 +6530,7 @@ function handlePreviewSpaceKey(event) {
       return;
     }
 
-    // Last-resort WebView2 fallback: when keydown/keypress were not delivered,
+    // Last-resort Chromium fallback: when keydown/keypress were not delivered,
     // use keyup as the one and only playback trigger for this press.
     const target = getKeyboardEventTarget(event);
     if (isTextEntryTarget(target) || !recordingDuration || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -6579,7 +6573,7 @@ function handlePreviewSpaceKeyPress(event) {
 window.addEventListener('keydown', handlePreviewSpaceKey, { capture: true });
 window.addEventListener('keypress', handlePreviewSpaceKeyPress, { capture: true });
 window.addEventListener('keyup', handlePreviewSpaceKey, { capture: true });
-// Document capture is retained for WebView implementations that retarget
+// Document capture is retained for renderer implementations that retarget
 // keyboard events before they reach the Window listener.
 document.addEventListener('keydown', handlePreviewSpaceKey, { capture: true });
 document.addEventListener('keypress', handlePreviewSpaceKeyPress, { capture: true });
@@ -6634,7 +6628,7 @@ document.addEventListener('keydown', event => {
 });
 
 // Recording arrives either as an event or as a pending payload after editor creation.
-if (isTauri) {
+if (isDesktop) {
   listenPrivateEvent('capture-recording-finished', event => applyRecordedCapture(event.payload))
     .catch(error => console.warn('Не удалось получить завершённую запись:', error));
   invoke('take_pending_capture_recording')

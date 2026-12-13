@@ -1,6 +1,5 @@
 import { applyMicroCaptureIcons } from './microcapture-icons.js';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { invoke, listen } from './desktop.js';
 
 applyMicroCaptureIcons();
 
@@ -56,7 +55,7 @@ function resetControlsUi() {
 }
 
 // Recording controls are reused between sessions instead of being destroyed
-// while their WebView is still resolving the stop command.
+// while their renderer is still resolving the stop command.
 listen('capture-controls-reset', resetControlsUi).catch(error => {
   console.error('[microRecord] Не удалось подключить сброс панели записи:', error);
 });

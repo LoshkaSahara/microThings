@@ -1,23 +1,21 @@
-//! Tauri 2.12 event listeners with target Any can observe emit_to events.
-//! Deliver sensitive payloads only into the explicitly selected webview.
+//! Privileged payloads go directly to the chosen renderer. No script evaluation.
+use crate::host::{AppHandle, Window};
 use serde::Serialize;
-use tauri::{Manager, WebviewWindow};
 
-pub fn send(window: &WebviewWindow, event: &str, payload: impl Serialize) -> Result<(), String> {
-    let args = serde_json::to_string(&(format!("microthings-private:{event}"), payload))
-        .map_err(|error| error.to_string())?;
-    window.eval(format!("((args) => window.dispatchEvent(new CustomEvent(args[0], {{ detail: args[1] }})))({args});"))
-        .map_err(|error| error.to_string())
+pub fn send(window: &Window, event: &str, payload: impl Serialize) -> Result<(), String> {
+    window.emit(&format!("microthings-private:{event}"), payload)
 }
 
 pub fn send_to(
-    app: &tauri::AppHandle,
+    _app: &AppHandle,
     label: &str,
     event: &str,
     payload: impl Serialize,
 ) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(label) {
-        send(&window, event, payload)?;
+    // The main process drops events for closed windows. Avoid an extra RPC in
+    // audio workers and never convert a private event into a broadcast.
+    if !matches!(label, "micro-meet" | "micro-meet-recorder") {
+        return Err("Недопустимый получатель события встречи".into());
     }
-    Ok(())
+    send(&Window::new(label), event, payload)
 }

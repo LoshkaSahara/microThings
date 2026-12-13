@@ -5,8 +5,8 @@
 #[path = "micro_capture_windows.rs"]
 mod backend;
 
+use crate::host::AppHandle;
 use serde::Serialize;
-use tauri::AppHandle;
 
 // Linux backend remains intentionally disabled until its PipeWire / XDG Portal
 // implementation is developed.
@@ -17,16 +17,12 @@ mod backend;
 pub use self::backend::*;
 
 /// Writes frontend export-route diagnostics to the native terminal.
-/// WebView console messages are not reliably visible in `tauri dev` output.
-#[tauri::command]
 pub fn log_export_diagnostic(message: String) {
     let safe_message: String = message.chars().take(2_000).collect();
     eprintln!("{safe_message}");
 }
 
 /// Writes overlay and monitor-selection diagnostics to the native terminal.
-/// WebView console messages are not reliably visible in `tauri dev` output.
-#[tauri::command]
 pub fn log_capture_overlay_diagnostic(message: String) {
     let safe_message: String = message.chars().take(4_000).collect();
     eprintln!("{safe_message}");
@@ -59,7 +55,6 @@ pub struct CaptureMonitorInfo {
 /// Returns the native display inventory to the overlay. Use the same Rust
 /// monitor enumeration as the hotkey handler so the selector cannot disagree
 /// with the monitor that Windows Graphics Capture will later open.
-#[tauri::command]
 pub fn list_capture_monitors(app: AppHandle) -> Result<Vec<CaptureMonitorInfo>, String> {
     let monitors = app
         .available_monitors()

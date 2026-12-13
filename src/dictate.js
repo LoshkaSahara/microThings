@@ -4,10 +4,8 @@
 //   { kind: 'recording', startedAtMs } | { kind: 'processing' } | { kind: 'done' }
 //   | { kind: 'error' } | { kind: 'hidden' }
 
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { isDesktop, invoke, listen } from './desktop.js';
 
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 const widget = document.getElementById('widget');
 const pillWrap = document.getElementById('pill-wrap');
@@ -38,7 +36,7 @@ function formatSeconds(total) {
 
 /** Сообщить бэкенду фактическую ширину пилюли — нужно для зеркалирования у края экрана. */
 function reportLayout() {
-  if (!isTauri) return;
+  if (!isDesktop) return;
   const width = Math.ceil(widget.getBoundingClientRect().width);
   invoke('microdictate_report_layout', { width }).catch(() => {});
 }
@@ -70,7 +68,7 @@ function toState(next, payload = {}) {
 }
 
 async function wireEvents() {
-  if (!isTauri) return;
+  if (!isDesktop) return;
   try {
     await listen('microdictate-event', (event) => {
       const payload = event.payload || {};

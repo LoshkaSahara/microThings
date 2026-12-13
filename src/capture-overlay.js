@@ -1,6 +1,5 @@
 import { applyMicroCaptureIcons } from './microcapture-icons.js';
-import { invoke } from '@tauri-apps/api/core';
-import { emit, listen } from '@tauri-apps/api/event';
+import { invoke, listen, emit } from './desktop.js';
 
 applyMicroCaptureIcons();
 
@@ -52,7 +51,7 @@ function setHudVisibility(visible) {
 
 // Native code sets the HUD state before showing reused overlay windows. The
 // HUD starts hidden in HTML so newly-created windows cannot flash on every display.
-window.__MICROCAPTURE_SET_HUD_VISIBILITY_NATIVE__ = setHudVisibility;
+listen('capture-hud', ({ payload }) => setHudVisibility(payload));
 setHudVisibility(false);
 
 let audioOptions = {
@@ -171,7 +170,7 @@ async function resetSelectionUi(payload = initialOverlay, options = {}) {
   applyDimmingOption(payload?.dimScreen ?? initialOverlay.dimScreen ?? true);
 
   // Release a stale pointer capture as well as clearing the rectangle. This is
-  // important for reused secondary-monitor WebViews, which keep their own DOM
+  // important for reused secondary-monitor renderers, which keep their own DOM
   // and pointer state after a recording ends.
   if (pointerStart?.pointerId != null) {
     try {
@@ -188,7 +187,7 @@ async function resetSelectionUi(payload = initialOverlay, options = {}) {
   box.classList.remove('is-recording');
   sizeLabel.classList.remove('is-recording');
   box.hidden = true;
-  // A reused WebView can retain the last recording rectangle in inline styles.
+  // A reused renderer can retain the last recording rectangle in inline styles.
   // Clear its geometry as well as its visibility before the next selection session.
   box.style.cssText = '';
   box.removeAttribute('data-session-id');
@@ -222,26 +221,6 @@ async function resetSelectionUi(payload = initialOverlay, options = {}) {
     void logOverlayDiagnostic(`[microCapture][OVERLAY][INIT][ERROR] monitor=${monitorName || 'unknown'} overlay=${overlayLabel}; error=${error}`);
   }
 }
-
-// Native Rust calls this function directly on each reused WebViewWindow.
-// Unlike a broadcast/event-only reset, eval targets the exact display window,
-// including secondary monitors whose previous selection may remain in its DOM.
-window.__MICROCAPTURE_RESET_SELECTION_NATIVE__ = payload => {
-  const incomingLabel = String(payload?.overlayLabel || '');
-  const expectedLabel = String(initialOverlay.overlayLabel || overlayLabel);
-  if (incomingLabel && incomingLabel.toLowerCase() !== expectedLabel.toLowerCase()) {
-    const message = `[microCapture][OVERLAY][RESET][NATIVE-IGNORED] current=${expectedLabel} incoming=${incomingLabel}`;
-    console.warn(message);
-    void logOverlayDiagnostic(message);
-    return false;
-  }
-  const session = Number(payload?.sessionId) || 0;
-  const message = `[microCapture][OVERLAY][RESET][NATIVE-DIRECT] label=${expectedLabel} session=${session || 'legacy'} monitor=${payload?.monitorName || 'unknown'}`;
-  console.info(message);
-  void logOverlayDiagnostic(message);
-  void resetSelectionUi(payload || initialOverlay, { force: true });
-  return true;
-};
 
 let resetListenerReady = false;
 let resetRequestInFlight = false;

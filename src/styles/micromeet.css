@@ -84,7 +84,7 @@ html[data-theme="dark"] .settings-page-layout[data-settings-app="micro-meet"] {
 /* Заголовок страницы удалён — список встреч начинается сразу. */
 .mm-page { display: flex; flex-direction: column; min-height: 100%; }
 
-/* ===== Окно microMeet (хром отдельного Tauri-окна) ===== */
+/* ===== Окно microMeet (хром отдельного Electron-окна) ===== */
 /* Отступ вокруг оболочки: в нём рисуется тень, и скругление углов читается на любом фоне. */
 body.mm-app-page { margin: 0; height: 100vh; overflow: hidden; background: transparent; display: flex; padding: 8px; }
 .mm-window {
