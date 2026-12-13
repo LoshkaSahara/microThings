@@ -6,8 +6,8 @@ The [CI workflow](.github/workflows/ci.yml) runs for pushes, pull requests and m
 
 | Environment | Checks |
 | --- | --- |
-| Debian 13 build | JS syntax, Node and Python tests, Vite, Spec Kit smoke, Rust fmt/check/test/strict Clippy, release backend, Electron DEB, X11 integration and a separate native Wayland smoke |
-| Three clean Debian 13 containers | Install the DEB with apt before adding test infrastructure, verify the sandbox helper, dependencies and linked libraries, run X11 against /usr/bin/microthings at device scales 1, 1.5 and 2 |
+| Debian 13 build | JS syntax, Node and Python tests, Vite, Spec Kit smoke, Rust fmt/check/test/strict Clippy, release backend, Electron DEB and matching driver |
+| Three clean Debian 13 containers | Install the DEB before adding test infrastructure, verify dependencies and linked libraries, run X11 at scales 1, 1.5 and 2 and a separate Wayland smoke at scale 1 |
 | Ubuntu 24.04, Windows 2022 and macOS 15 | Frontend tests, Vite, Spec Kit smoke, Rust checks and release backend, pinned Electron installation, FFmpeg preparation on Windows |
 | Security on Ubuntu | Gitleaks working files and full public history, publication policy, actionlint, npm audit at moderate or higher, cargo audit, Semgrep for the app, Electron host and scripts |
 
@@ -16,6 +16,8 @@ Windows also runs the Electron development entry point against the release Rust 
 Test results belong to the exact SHA in Actions. Check individual job results before claiming coverage. A successful build alone leaves hardware recording, synchronization and export unverified. Keep private reports, credentials and profiles out of the repository.
 
 ## Debian integration
+
+Only the desktop jobs use [a dedicated Docker seccomp profile](scripts/ci/start-debian-ui.sh). The host verifies the pinned Moby profile by SHA-256 and permits the three namespace calls described in the [Playwright Docker guidance](https://playwright.dev/docs/docker). Each disposable Debian container has private shared memory and receives no extra capabilities. The real renderer check requires a nested PID namespace, no new privileges and an additional seccomp filter beyond Docker's own. The scale 1 job runs Weston even if X11 fails. Its evidence artifact contains both sessions.
 
 Both sessions run the installed application as an unprivileged user with Chromium sandboxing, a fresh XDG profile, DBus and release-matched ChromeDriver. The download is verified against the locked Electron package’s SHA-256. A driver or sandbox failure fails the check.
 
@@ -54,7 +56,7 @@ The [coverage inventory](scripts/ci/linux-ui-coverage.json) describes the planne
 
 ## Reproduction and retry
 
-Use the commands in [AGENTS.md](AGENTS.md) plus `node --test tests/*.test.js` and `python -m unittest discover -s tests -p test_linux_ui.py` with Pillow. Native reproduction needs a disposable Debian 13 container with Node ≥22.12, Rust stable and the dependencies in `scripts/ci/linux-deps.sh build`. Follow the Debian job through staging and run `bash scripts/ci/deb-install.sh` as container root. Run `bash scripts/ci/linux-integration.sh /usr/bin/microthings` for X11 and append `wayland` for Weston. Set `MICRO_DEVICE_SCALE` to reproduce a particular scale. Use a fresh container for clean-install verification.
+Use the commands in [AGENTS.md](AGENTS.md) plus `node --test tests/*.test.js` and `python -m unittest discover -s tests -p test_linux_ui.py` with Pillow. To reproduce the installed tests on a disposable Linux Docker host with curl and jq, unpack the matching DEB and ChromeDriver artifact into `test-results/debian-package`. Export `MICRO_DEVICE_SCALE` as 1, 1.5 or 2 and follow the `debian-install` job from `bash scripts/ci/start-debian-ui.sh` through `docker stop microthings-ui`. Use a fresh container for each scale.
 
 For a Debian-only repair use `debian-only=true` to include Debian, its installed matrix and security. The narrower `failed-only=true` option targets just Windows and installed Debian scale 2 and requires `source-run-id` from an unexpired build with identical packaged source. Runtime changes require a fresh DEB. A rerun checks the original commit.
 

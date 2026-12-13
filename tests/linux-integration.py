@@ -10,7 +10,7 @@ import urllib.request
 import wave
 
 from linux_ui import NativeUI
-from linux_webdriver import request_value, invocation_value
+from linux_webdriver import request_value, invocation_value, check_renderer_sandbox
 
 platform = os.environ.get("XDG_SESSION_TYPE", "x11")
 wayland = platform == "wayland"
@@ -92,6 +92,7 @@ try:
     session = value["sessionId"]
     command("POST", "/timeouts", {"script": 30000, "implicit": 0, "pageLoad": 30000})
     window(["/", "/index.html"])
+    check_renderer_sandbox()
     main = command("GET", "/window")
     assert execute("return window.devicePixelRatio") == float(os.environ.get("MICRO_DEVICE_SCALE", "1")), "device scale ignored"
     assert execute("return typeof require === 'undefined' && typeof process === 'undefined'"), "Node leaked to renderer"

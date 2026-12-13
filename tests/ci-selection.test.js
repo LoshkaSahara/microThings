@@ -70,3 +70,20 @@ test('installation still respects cancellation and missing normal build output',
   assert.match(job('debian-install'), /actions: read/);
   assert.doesNotMatch(job('native'), /actions: write/);
 });
+
+test('Debian UI keeps the build isolated and runs Weston even on X11 failure', () => {
+  const start = fs.readFileSync(new URL('../scripts/ci/start-debian-ui.sh', import.meta.url), 'utf8');
+  const install = job('debian-install');
+  assert.match(job('debian'), /container: debian:13-slim/);
+  assert.doesNotMatch(job('debian'), /start-debian-ui|linux-integration\.sh/);
+  assert.match(install, /start-debian-ui\.sh/);
+  assert.match(install, /!cancelled\(\).*matrix\.font-scale == '1'.*steps\.desktop\.outcome == 'success'/);
+  assert.match(install, /linux-integration\.sh \/usr\/bin\/microthings wayland/);
+  assert.match(start, /sha256sum --check/);
+  assert.match(start, /--security-opt .*seccomp=/);
+  assert.doesNotMatch(start + install, /--privileged|--cap-add|unconfined|--ipc=host|docker\.sock/);
+  for (const file of ['scripts/ci/linux-integration.sh', 'tests/linux-integration.py']) {
+    assert.doesNotMatch(fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8'),
+      /--no-sandbox|--disable-(?:setuid|seccomp-filter|namespace|gpu)-sandbox|ELECTRON_DISABLE_SANDBOX/);
+  }
+});

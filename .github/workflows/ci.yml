@@ -33,7 +33,7 @@ env:
 jobs:
   debian:
     if: ${{ !inputs.failed-only }}
-    name: Debian 13 build and native UI
+    name: Debian 13 build and tests
     runs-on: ubuntu-24.04
     container: debian:13-slim
     timeout-minutes: 90
@@ -108,21 +108,6 @@ jobs:
           path: test-results/debian-package/
           retention-days: 1
           if-no-files-found: error
-      - name: Native Electron UI matrix and Linux integration
-        run: |
-          bash scripts/ci/deb-install.sh
-          bash scripts/ci/linux-integration.sh /usr/bin/microthings
-      - name: Native Wayland smoke on headless Weston
-        if: ${{ !cancelled() && steps.package.outputs.artifact-id != '' }}
-        run: bash scripts/ci/linux-integration.sh /usr/bin/microthings wayland
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: ${{ !cancelled() }}
-        with:
-          name: debian-integration-evidence
-          path: test-results/linux-*
-          retention-days: 7
-          compression-level: 0
-          if-no-files-found: warn
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         if: ${{ !cancelled() && steps.rust-cache.outputs.cache-hit != 'true' }}
         with:
@@ -140,7 +125,6 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-24.04
-    container: debian:13-slim
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -152,10 +136,6 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Bootstrap clean container
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git bash
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -165,13 +145,24 @@ jobs:
           path: test-results/debian-package
           run-id: ${{ inputs.failed-only && inputs.source-run-id || github.run_id }}
           github-token: ${{ github.token }}
+      - name: Start clean Debian 13 with Chromium namespace support
+        id: guest
+        run: bash scripts/ci/start-debian-ui.sh
       - name: Verify and install DEB without development dependencies
-        run: bash scripts/ci/deb-install.sh
-      - name: Installed application integration smoke
+        run: docker exec microthings-ui bash scripts/ci/deb-install.sh
+      - name: Prepare desktop fixtures and matching driver
+        id: desktop
         run: |
-          bash scripts/ci/linux-deps.sh runtime
-          install -m755 test-results/debian-package/chromedriver /usr/local/bin/chromedriver
-          bash scripts/ci/linux-integration.sh /usr/bin/microthings
+          docker exec microthings-ui bash scripts/ci/linux-deps.sh runtime
+          docker exec microthings-ui install -m755 test-results/debian-package/chromedriver /usr/local/bin/chromedriver
+      - name: Installed Electron UI matrix and Linux integration on X11
+        run: docker exec microthings-ui bash scripts/ci/linux-integration.sh /usr/bin/microthings
+      - name: Native Wayland smoke on headless Weston
+        if: ${{ !cancelled() && matrix.font-scale == '1' && steps.desktop.outcome == 'success' }}
+        run: docker exec microthings-ui bash scripts/ci/linux-integration.sh /usr/bin/microthings wayland
+      - name: Stop disposable UI container
+        if: ${{ always() && steps.guest.outcome == 'success' }}
+        run: docker stop microthings-ui
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:

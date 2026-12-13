@@ -11,10 +11,19 @@ import unittest
 from unittest.mock import patch
 
 from linux_ui import NativeUI
-from linux_webdriver import request_value, invocation_value
+from linux_webdriver import request_value, invocation_value, renderer_sandboxed
 
 
 class HarnessTests(unittest.TestCase):
+    def test_sandbox_needs_a_nested_pid_namespace_and_a_renderer_filter(self):
+        baseline = {'NSpid': '23', 'Seccomp_filters': '1'}
+        renderer = {'NSpid': '45 2', 'NoNewPrivs': '1', 'Seccomp': '2', 'Seccomp_filters': '2'}
+        self.assertTrue(renderer_sandboxed(renderer, baseline))
+        for field, value in [('NSpid', '45'), ('Seccomp_filters', '1'),
+                             ('NoNewPrivs', '0'), ('Seccomp', '0')]:
+            with self.subTest(field=field):
+                self.assertFalse(renderer_sandboxed({**renderer, field: value}, baseline))
+
     def test_chromedriver_sizes_are_logical_and_desktop_samples_are_physical(self):
         for ratio in [1, 1.5, 2]:
             calls = []

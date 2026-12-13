@@ -1,7 +1,36 @@
 """W3C transport and application-result handling for synthetic native CI."""
 import json
+from pathlib import Path
 import urllib.error
 import urllib.request
+
+
+def renderer_sandboxed(status, baseline):
+    # Docker itself applies a seccomp filter. Its presence alone proves nothing
+    # about the Chromium sandbox inside the container.
+    return (len(status['NSpid'].split()) > len(baseline['NSpid'].split())
+            and status['NoNewPrivs'] == '1' and status['Seccomp'] == '2'
+            and int(status['Seccomp_filters']) > int(baseline['Seccomp_filters']))
+
+
+def check_renderer_sandbox():
+    def status(process):
+        return {key: value.strip() for key, value in
+                (line.split(':', 1) for line in (process / 'status').read_text().splitlines())}
+
+    baseline = status(Path('/proc/self'))
+    checked = 0
+    for process in Path('/proc').glob('[0-9]*'):
+        try:
+            if b'--type=renderer' not in (process / 'cmdline').read_bytes().split(b'\0'):
+                continue
+            if not renderer_sandboxed(status(process), baseline):
+                raise AssertionError('Chromium renderer lacks PID isolation or a sandbox filter')
+            checked += 1
+        except (FileNotFoundError, ProcessLookupError):
+            continue  # Short-lived processes can exit while enumerating /proc.
+    assert checked, 'No running Chromium renderer found'
+    print(f'Verified Chromium sandbox on {checked} renderer(s)', flush=True)
 
 
 def request_value(base, method, route, body=None):
