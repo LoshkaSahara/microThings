@@ -88,12 +88,72 @@ class HarnessTests(unittest.TestCase):
                                         check=True, timeout=10)
             self.assertEqual(ui.geometries[-1]['viewport'], {'width': 620, 'height': 380})
 
+    def test_fixed_recorder_uses_native_bounds_at_fractional_scale(self):
+        viewport = {'width': 372, 'height': 76}
+        def execute(script):
+            if 'devicePixelRatio' in script:
+                return 1.5
+            if 'location.pathname' in script:
+                return '/micromeet-recorder.html'
+            return viewport
+
+        ui, _ = self.harness(execute=execute)
+        ui.settle = lambda: None
+        bounds = {'x': 3021, 'y': 24, 'width': 557, 'height': 114}
+        ui.desktop_rect = lambda: dict(bounds)
+        with patch('linux_ui.subprocess.check_output', return_value='42\n'), \
+                patch('linux_ui.subprocess.run') as run:
+            ui.size(370, 76, right_aligned=True)
+            self.assertNotIn('windowsize', run.call_args.args[0])
+            self.assertEqual(ui.geometries[-1]['native'], bounds)
+            for native, css in [(557, 380), (600, 400), (600, 370)]:
+                bounds['width'] = native
+                viewport['width'] = css
+                with self.subTest(native=native, css=css), \
+                        patch('linux_ui.time.monotonic', side_effect=[0, 0, 11]), \
+                        patch('linux_ui.time.sleep'), \
+                        self.assertRaisesRegex(AssertionError, 'Recorder geometry'):
+                    ui.size(370, 76, right_aligned=True)
+                self.assertEqual(ui.geometries[-1]['native']['width'], native)
+
     def test_ambiguous_x11_window_is_never_resized(self):
         ui, _ = self.harness(execute=lambda script: 1 if 'devicePixelRatio' in script else '/index.html')
         with patch('linux_ui.subprocess.check_output', return_value='123\n456\n'), \
                 patch('linux_ui.subprocess.run') as run, self.assertRaisesRegex(AssertionError, 'visible window'):
             ui.size(1200, 650)
         run.assert_not_called()
+
+    def test_meeting_search_reset_requires_unfiltered_list_after_native_deletion(self):
+        calls = []
+        ui, _ = self.harness(command=lambda *args: calls.append(args))
+        ui.element = lambda selector: 'search'
+        observations = iter([False, True])
+        ui.execute = lambda script: next(observations)
+        with patch('linux_ui.time.sleep') as sleep:
+            ui.reset_meeting_search()
+        self.assertEqual(calls, [('POST', '/element/search/value', {'text': '\ue009a\ue000\ue003'})])
+        sleep.assert_called_once()
+        ui.execute = lambda script: False
+        with patch('linux_ui.time.monotonic', side_effect=[0, 11]), \
+                self.assertRaisesRegex(AssertionError, 'search reset'):
+            ui.reset_meeting_search()
+
+    def test_model_menu_is_not_reopened_after_scroll_already_closed_it(self):
+        for opened in [False, True]:
+            clicks = []
+            ui, _ = self.harness()
+            ui.click = clicks.append
+            states = iter([opened, True])
+            ui.execute = lambda script: next(states)
+            ui.close_meeting_models()
+            self.assertEqual(clicks, ['.mm-list-head h2'] if opened else [])
+
+    def test_audio_metadata_rejects_tracks_from_another_meeting(self):
+        ui, _ = self.harness(execute=lambda *args: False)
+        ui.click = lambda selector: None
+        with patch('linux_ui.time.monotonic', side_effect=[0, 0, 11]), patch('linux_ui.time.sleep'), \
+                self.assertRaisesRegex(AssertionError, 'two tracks'):
+            ui.audio_metadata('test-meeting')
 
     def test_audio_metadata_requires_both_tracks_and_rejects_media_errors(self):
         ui, _ = self.harness(execute=lambda *args: [{'metadata': True, 'error': 0}] * 2)

@@ -2,6 +2,7 @@
 import base64
 import html
 import json
+import math
 import os
 from pathlib import Path
 import sqlite3
@@ -32,13 +33,13 @@ class NativeUI:
         self.device_scale = float(os.environ.get('MICRO_DEVICE_SCALE', '1'))
         self.geometries = []
 
-    def until(self, fn, timeout=10):
+    def until(self, fn, timeout=10, *, stage='UI readiness'):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if fn():
                 return
             time.sleep(.1)
-        raise AssertionError('UI readiness timed out')
+        raise AssertionError(f'{stage} timed out after {timeout}s')
 
     def settle(self):
         self.until(lambda: self.execute("return [...document.getAnimations()].every(a => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity) && [...document.images].every(i => i.complete)"))
@@ -51,7 +52,8 @@ class NativeUI:
         }""")
 
     def element(self, selector):
-        self.until(lambda: self.execute('return !!document.querySelector(arguments[0])', [selector]))
+        self.until(lambda: self.execute('return !!document.querySelector(arguments[0])', [selector]),
+                   stage=f'Waiting for {selector.split("[", 1)[0]}')
         self.execute("const e=document.querySelector(arguments[0]); if(!e) throw Error('missing '+arguments[0]); e.scrollIntoView({block:'center',inline:'nearest'});", [selector])
         return self.command('POST', '/element', {'using': 'css selector', 'value': selector})[ELEMENT]
 
@@ -230,17 +232,35 @@ class NativeUI:
         x = max(10, desktop_width - round((width + 16) * ratio)) if right_aligned else round(10 * ratio)
         y = round((16 if right_aligned else 10) * ratio)
         args = ['xdotool']
-        if page != '/micromeet-recorder.html':  # Fixed-size widget, only move it.
+        recorder = page == '/micromeet-recorder.html'
+        if not recorder:  # Fixed-size widget, only move it.
             args.extend(['windowsize', self.xid, str(round(width * ratio)), str(round(height * ratio))])
         subprocess.run([*args, 'windowmove', self.xid, str(x), str(y), 'windowraise', self.xid],
                        check=True, timeout=10)
 
+        requested = {'width': width, 'height': height}
+        sample = {'requestedCss': requested, 'devicePixelRatio': ratio}
         def ready():
             viewport = self.execute('return {width: innerWidth, height: innerHeight}')
-            return abs(viewport['width'] - width) <= 1 and abs(viewport['height'] - height) <= 1
-        self.until(ready)
-        self.geometries.append({'requestedCss': {'width': width, 'height': height}, 'native': self.desktop_rect(),
-                               'devicePixelRatio': ratio, 'viewport': self.execute('return {width: innerWidth, height: innerHeight}')})
+            sample['viewport'] = viewport
+            if not recorder:
+                return all(abs(viewport[k] - requested[k]) <= 1 for k in requested)
+            # A fixed X11 window and its CSS viewport round independently.
+            # Bound both conversions instead of adding their rounding errors.
+            native = self.desktop_rect()
+            sample['native'] = native
+            return all(abs(native[k] - requested[k] * ratio) <= math.ceil(ratio)
+                       and abs(viewport[k] - native[k] / ratio) <= 1
+                       and abs(viewport[k] - requested[k]) <= (2 if ratio % 1 else 1)
+                       for k in requested)
+
+        self.geometries.append(sample)
+        try:
+            self.until(ready, stage='Recorder geometry' if recorder else f'Viewport {page}')
+        except AssertionError as error:
+            raise AssertionError(f'{error}: {sample}') from error
+        if not recorder:
+            sample['native'] = self.desktop_rect()
         self.settle()
 
     def theme(self, theme):
@@ -368,6 +388,23 @@ class NativeUI:
             self.monitor()
             self.screen(f'record-{theme}-empty', ['#capture-app', '#video-frame', '#preview-meta', '#preview-expand-toggle'])
 
+    def reset_meeting_search(self):
+        # WebDriver clear can leave the input-driven, debounced list filtered.
+        # Ctrl+A, release modifiers, Backspace. Wait for the list, not just the field.
+        field = self.element('#mm-search')
+        self.command('POST', f'/element/{field}/value', {'text': '\ue009a\ue000\ue003'})
+        self.until(lambda: self.execute("""return document.querySelector('#mm-search').value === '' &&
+            document.querySelector('.mm-list-empty')?.textContent.includes('Пока нет встреч')"""),
+                   stage='Meeting search reset')
+
+    def close_meeting_models(self):
+        # Scroll captures may already have dismissed this popover.
+        if self.execute("return !document.querySelector('#mm-model-pop').hidden"):
+            self.click('.mm-list-head h2')
+        self.until(lambda: self.execute("""return document.querySelector('#mm-model-pop').hidden &&
+            document.querySelector('#mm-model-toggle').getAttribute('aria-expanded') === 'false'"""),
+                   stage='Closing meeting models')
+
     def meetings(self):
         for theme in ['light', 'dark']:
             self.theme(theme)
@@ -379,16 +416,19 @@ class NativeUI:
             self.fill('#mm-search', 'synthetic-no-results')
             self.until(lambda: self.execute("return document.querySelector('.mm-list-empty')?.textContent.includes('Ничего')"))
             self.screen(f'meet-{theme}-search-empty', ['#mm-search', '.mm-list-empty'])
-            self.fill('#mm-search', '')
+            self.reset_meeting_search()
             self.click('#mm-model-toggle')
+            self.until(lambda: self.execute("return !document.querySelector('#mm-model-pop').hidden"),
+                       stage='Opening meeting models')
             self.screen(f'meet-{theme}-models', ['#mm-model-pop'])
-            self.click('#mm-model-toggle')
+            self.close_meeting_models()
 
     def recorder(self, theme, state, phase=None):
         self.window(['/micromeet-recorder.html'])
         self.size(370, 76, right_aligned=True)
         self.monitor()
-        self.until(lambda: self.execute("return document.querySelector('#micro-meet-recorder')?.dataset.state") == state)
+        self.until(lambda: self.execute("return document.querySelector('#micro-meet-recorder')?.dataset.state") == state,
+                   stage=f'Recorder state {state}')
         name = f'recorder-{theme}-{phase or state}'
         self.screen(name, ['#micro-meet-recorder', '#mm-rw-timer', '#mm-rw-pause', '#mm-rw-stop'])
         if self.desktop:
@@ -405,12 +445,13 @@ class NativeUI:
         if meeting_id:
             self.click(f'.mm-meeting-item[data-id="{meeting_id}"]')
             self.click('.mm-tab[data-tab="transcript"]')
-            self.until(lambda: self.execute("return [...document.querySelectorAll('.mm-audio-track')].filter(e=>e.dataset.trackPath.includes(arguments[0])).length===2", [meeting_id]))
+            self.until(lambda: self.execute("return [...document.querySelectorAll('.mm-audio-track')].filter(e=>e.dataset.trackPath.includes(arguments[0])).length===2", [meeting_id]),
+                       stage='Waiting for two tracks of the selected meeting')
         def ready():
             tracks = self.execute("return [...document.querySelectorAll('audio.mm-audio')].map(e=>({metadata:e.readyState>=1 && Number.isFinite(e.duration) && e.duration>0,error:e.error?.code || 0}))")
             assert not any(track['error'] for track in tracks), f'WAV metadata failed: {tracks}'
             return len(tracks) == 2 and all(track['metadata'] for track in tracks)
-        self.until(ready)
+        self.until(ready, stage='WAV metadata for both tracks')
 
     def transparent_corners(self, screenshot):
         from PIL import Image
