@@ -68,7 +68,15 @@ function windowAction(record, action, value) {
     case 'destroy': return win.destroy();
     case 'unminimize': if (win.isMinimized()) win.restore(); return;
     case 'center': return win.center();
-    case 'set_focus': return win.focus();
+    case 'set_focus':
+      if (['main', 'quick-chat', 'micro-meet', 'micro-capture'].includes(record.label)) {
+        if (win.isMinimized()) win.restore();
+        if (!win.isVisible()) win.show();
+        try { win.moveTop(); } catch { /* The window manager may not support raising. */ }
+      }
+      win.focus();
+      return;
+    case 'is_focused': return win.isFocused();
     case 'is_visible': return win.isVisible();
     case 'set_ignore_cursor_events': return win.setIgnoreMouseEvents(value);
     case 'set_content_protected': return win.setContentProtection(value);

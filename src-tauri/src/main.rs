@@ -13,6 +13,7 @@ mod portable;
 mod private_events;
 mod resource_limits;
 mod settings_store;
+mod snap_preferences;
 mod task_generation;
 
 // Shared by meeting/dictation start and stop to reserve audio sessions atomically.
@@ -268,7 +269,10 @@ fn load_settings(app: AppHandle) -> Result<Value, String> {
     }
     let content =
         fs::read_to_string(path).map_err(|e| format!("Не удалось прочитать настройки: {e}"))?;
-    serde_json::from_str(&content).map_err(|e| format!("Файл настроек повреждён: {e}"))
+    let mut settings: Value =
+        serde_json::from_str(&content).map_err(|e| format!("Файл настроек повреждён: {e}"))?;
+    ai_providers::merge_legacy_providers(&mut settings);
+    Ok(settings)
 }
 
 fn invoke_load_settings(app: AppHandle, window: Window) -> Result<Value, String> {
@@ -285,6 +289,7 @@ fn validate_settings(settings: &Value) -> Result<(), String> {
         "shortcuts",
         "quickChat",
         "microRecord",
+        "microSnap",
         "microMeet",
         "microDictate",
         "commands",
@@ -329,6 +334,7 @@ fn validate_settings(settings: &Value) -> Result<(), String> {
         "systemAudio",
         "microphoneAudio",
         "dimScreen",
+        "dimPercent",
         "recordingsDir",
         "systemAudioDevice",
         "microphoneDevice",
@@ -506,12 +512,25 @@ fn validate_settings(settings: &Value) -> Result<(), String> {
                         ));
                     }
                 }
+                "dimPercent" => {
+                    if !value.as_u64().is_some_and(|v| v <= 100) {
+                        return Err("Некорректная сила затемнения microRecord".into());
+                    }
+                }
                 "recordingsDir" => check_dir(value, "microRecord.recordingsDir")?,
                 // Имя аудиоустройства (friendly name); пустая строка = системное по умолчанию.
                 "systemAudioDevice" | "microphoneDevice" => {
                     check_string(value, 256, &format!("microRecord.{key}"))?
                 }
                 _ => {}
+            }
+        }
+    }
+    if let Some(snap) = settings.get("microSnap") {
+        let obj = snap.as_object().ok_or("Некорректные настройки microSnap")?;
+        for (key, value) in obj {
+            if key != "dimPercent" || !value.as_u64().is_some_and(|v| v <= 100) {
+                return Err("Некорректная сила затемнения microSnap".into());
             }
         }
     }
@@ -584,6 +603,9 @@ fn validate_settings(settings: &Value) -> Result<(), String> {
                 }
                 // Имя микрофона (friendly name); пустая строка = системное по умолчанию.
                 "microphoneDevice" => check_string(value, 256, "microDictate.microphoneDevice")?,
+                "transcriptionModel" => {
+                    check_string(value, 300, "microDictate.transcriptionModel")?
+                }
                 _ => return Err(format!("Неизвестный параметр «microDictate.{key}».")),
             }
         }
@@ -620,7 +642,7 @@ fn validate_settings(settings: &Value) -> Result<(), String> {
         let providers = value
             .as_array()
             .ok_or("Раздел «providers» должен быть списком.")?;
-        if providers.len() > 100 {
+        if providers.len() > 200 {
             return Err("Слишком много ИИ-провайдеров.".into());
         }
         for provider in providers {
@@ -1810,7 +1832,11 @@ fn acknowledge_quick_chat_context(id: u64, state: host::State<'_, QuickChatState
 fn toggle_quick_chat(app: &AppHandle) {
     if let Some(window) = app.get_window("quick-chat") {
         if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
+            if window.is_focused().unwrap_or(false) {
+                let _ = window.hide();
+            } else {
+                let _ = window.set_focus();
+            }
             return;
         }
     }

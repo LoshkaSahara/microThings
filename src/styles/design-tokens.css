@@ -46,7 +46,7 @@
   --product-chat-on: #FFFFFF;
   --product-record-on: #11111B;
   --product-snap-on: #11111B;
-  --product-meet-on: #FFFFFF;
+  --product-meet-on: #11111B;
   --app-accent-secondary: #7287FD;
   --app-accent-hover: color-mix(in srgb, var(--app-accent) 88%, #000000);
   --app-accent-active: color-mix(in srgb, var(--app-accent) 78%, #000000);
@@ -200,7 +200,7 @@
 :root[data-app="micro-meet"], .mm-page, .mm-window,
 .settings-page-layout[data-settings-app="micro-meet"] {
   --app-accent: #179299;
-  --app-on-accent: #FFFFFF;
+  --app-on-accent: #11111B;
 }
 :root[data-app="micro-meet"][data-theme="dark"], :root[data-theme="dark"] .mm-page,
 :root[data-theme="dark"] .mm-window, :root[data-theme="dark"] .settings-page-layout[data-settings-app="micro-meet"] {

@@ -1,4 +1,5 @@
 import { icon } from './ui-icons.js';
+import { normalizeDimPercent as dimPercent } from './settings-validation.js';
 import { listenPrivateEvent } from './private-events.js';
 import { isDesktop, invoke, listen, emit } from './desktop.js';
 import { initMicroMeet } from './micromeet.js';
@@ -23,8 +24,9 @@ const defaults = {
   apps: { aiQuickChat: true, microRecord: false, microMeet: true, microSnap: false },
   shortcuts: { quickChat: 'ctrl+space', microRecord: 'ctrl+shift+f12', microSnap: 'ctrl+alt+1', microMeet: 'ctrl+alt+m', microDictate: 'alt+q' },
   quickChat: { hotkey: 'ctrl+space', openAtCursor: true, freshConversation: true, captureSelection: true, acceptFiles: true, theme: 'system', width: 720, height: 560, enterToSend: true, defaultModel: '', systemPrompt: '', reasoningModes: {} },
-  microRecord: { systemAudio: true, microphoneAudio: false, dimScreen: true, recordingsDir: '', systemAudioDevice: '', microphoneDevice: '' },
-  microMeet: { providers: [], providerId: '', chunkSeconds: 8, language: 'auto', transcriptionMode: 'server', summaryModel: 'GLM-5.3-Flash', systemPrompt: '', transcriptionModel: '', keepRecordings: true, storageDir: '', microphoneDevice: '', systemDevice: '' },
+  microRecord: { systemAudio: true, microphoneAudio: false, dimScreen: true, dimPercent: 72, recordingsDir: '', systemAudioDevice: '', microphoneDevice: '' },
+  microSnap: {},
+  microMeet: { providerId: '', chunkSeconds: 8, language: 'auto', transcriptionMode: 'server', summaryModel: 'GLM-5.3-Flash', systemPrompt: '', transcriptionModel: '', keepRecordings: true, storageDir: '', microphoneDevice: '', systemDevice: '' },
   microDictate: { pushToTalk: false, polishText: false, microphoneDevice: '' },
   commands: defaultCommands,
   deletedPresetCommands: [],
@@ -57,13 +59,16 @@ function mergeSettings(incoming = {}) {
   }
   delete merged.apps.screenCapture;
   merged.microRecord = { ...defaults.microRecord, ...(incoming.microRecord || {}) };
+  merged.microRecord.dimPercent = dimPercent(incoming.microRecord?.dimPercent, incoming.microRecord?.dimScreen === false ? 0 : 72);
+  merged.microRecord.dimScreen = merged.microRecord.dimPercent > 0;
+  merged.microSnap = { ...(incoming.microSnap || {}) };
   merged.microMeet = { ...defaults.microMeet, ...(incoming.microMeet || {}) };
   // Отбрасываем легаси-ключи (microMeet.baseUrl и др.) — строгая валидация бэкенда
   // иначе отклонит сохранение целиком. Живые ключи берём по белому списку.
-  const microMeetKeys = ['providers', 'providerId', 'chunkSeconds', 'language', 'transcriptionMode', 'summaryModel', 'systemPrompt', 'transcriptionModel', 'keepRecordings', 'storageDir', 'microphoneDevice', 'systemDevice'];
+  const microMeetKeys = [ 'providerId', 'chunkSeconds', 'language', 'transcriptionMode', 'summaryModel', 'systemPrompt', 'transcriptionModel', 'keepRecordings', 'storageDir', 'microphoneDevice', 'systemDevice'];
   merged.microMeet = Object.fromEntries(microMeetKeys.filter(key => key in merged.microMeet).map(key => [key, merged.microMeet[key]]));
   merged.microDictate = { ...defaults.microDictate, ...(incoming.microDictate || {}) };
-  const microDictateKeys = ['pushToTalk', 'polishText', 'microphoneDevice'];
+  const microDictateKeys = ['pushToTalk', 'polishText', 'microphoneDevice', 'transcriptionModel'];
   merged.microDictate = Object.fromEntries(microDictateKeys.filter(key => key in merged.microDictate).map(key => [key, merged.microDictate[key]]));
   merged.shortcuts = { ...defaults.shortcuts, ...(incoming.shortcuts || {}) };
   merged.shortcuts.microDictate = incoming.shortcuts?.microDictate || defaults.shortcuts.microDictate;
@@ -173,6 +178,7 @@ function toast(message) {
   }, 2600);
 }
 function esc(value = '') { return String(value).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+function dimSlider(key, value) { return `<div class="dim-control"><input type="range" min="0" max="100" step="1" data-setting="${key}" aria-label="Сила затемнения" value="${value}"><output>${value}%</output></div>`; }
 function switchButton(key, value, label) { return `<button class="switch ${value ? 'on' : ''}" role="switch" aria-checked="${!!value}" aria-label="${esc(label)}" data-setting="${key}"></button>`; }
 function appIcon(app) {
   const assets = {
@@ -205,7 +211,7 @@ function formatShortcutDisplay(value) {
 }
 function keycaps(text) { return `<div class="key-group">${formatShortcutDisplay(text).split('+').map((part, i) => `${i ? '<span class="key-plus">+</span>' : ''}<span class="keycap">${esc(part.trim())}</span>`).join('')}</div>`; }
 function renderOverview() {
-  return `<div class="page-heading"><div><h1>Мини-приложения</h1><p>Выбирай нужный инструмент и управляй его доступностью.</p></div></div>
+  return `<div class="page-heading"><div><h1>Мини-приложения</h1></div></div>
     <section class="apps-grid" aria-label="Мини-приложения">
       ${renderAppRow('chat')}
       ${renderAppRow('capture')}
@@ -216,7 +222,7 @@ function renderOverview() {
       <section class="panel hub-shortcuts-panel">
         <div class="panel-head"><h2>Горячие клавиши</h2><button class="text-link" data-page="shortcuts">Изменить</button></div>
         <div class="hub-shortcut-list">
-          <div class="hub-shortcut-row"><span><button type="button" class="text-link" data-action="open-chat">Открыть microChat</button></span>${keycaps(settings.shortcuts.quickChat)}</div>
+          <div class="hub-shortcut-row"><span>Открыть microChat</span>${keycaps(settings.shortcuts.quickChat)}</div>
           <div class="hub-shortcut-row"><span>Начать запись microRecord</span>${keycaps(settings.shortcuts.microRecord)}</div>
           <div class="hub-shortcut-row"><span>Открыть microMeet</span>${keycaps(settings.shortcuts.microMeet)}</div>
           <div class="hub-shortcut-row"><span>Диктовка: голос в буфер обмена</span>${keycaps(settings.shortcuts.microDictate)}</div>
@@ -373,13 +379,14 @@ function renderSettingsSection() {
     })}
     ${settingGroup('general-appearance', { ic: 'appearance', title: 'Внешний вид', description: 'Единая тема для microThings и мини-приложений; «Системная» следует настройкам ОС.', summary: () => `Тема: ${themeLabel()}`, body:
       settingRow('Тема оформления','Единая тема для microThings и microRecord. «Системная» автоматически следует настройкам операционной системы.',`<select class="select" data-setting="themeMode" aria-label="Тема оформления"><option value="system" ${settings.themeMode==='system'?'selected':''}>Системная</option><option value="light" ${settings.themeMode==='light'?'selected':''}>Светлая — Latte</option><option value="dark" ${settings.themeMode==='dark'?'selected':''}>Тёмная — Mocha</option></select>`)
-    })}`;
+    })}
+    ${settingGroup('general-ai', { ic: 'models-configuration', title: 'Подключение к ИИ', description: 'Общий реестр для microChat, microMeet и диктовки.', open: true, body: renderProviderSettings() })}`;
   return renderChatSettings();
 }
 function renderMicroSnapSettings() {
   const sections = [['behavior', 'sliders', 'Поведение'], ['appearance', 'appearance', 'Внешний вид']];
   return `<div class="chat-settings-header frame-snap-settings-header"><div><h2>microSnap</h2></div></div>
-    <nav class="chat-settings-tabs" aria-label="Настройки microSnap">${sections.map(([id, ic, label]) => `<button type="button" class="chat-settings-tab ${microSnapSettingsSection === id ? 'active' : ''}" data-microsnap-settings-section="${id}" aria-current="${microSnapSettingsSection === id ? 'page' : 'false'}" title="${label}">${icon(ic, 16)}<span>${label}</span></button>`).join('')}</nav>
+    <nav class="chat-settings-tabs" aria-label="Настройки microSnap">${sections.map(([id, ic, label]) => `<button type="button" class="chat-settings-tab ${microSnapSettingsSection === id ? 'active' : ''}" data-microsnap-settings-section="${id}" aria-current="${microSnapSettingsSection === id ? 'page' : 'false'}">${icon(ic, 16)}<span>${label}</span></button>`).join('')}</nav>
     <div class="chat-settings-content">${renderMicroSnapSettingsContent()}</div>`;
 }
 function renderMicroSnapSettingsContent() {
@@ -389,10 +396,13 @@ function renderMicroSnapSettingsContent() {
         <div class="microrecord-preview-app-bar"><span></span><span></span><span></span></div>
         <div class="microrecord-preview-app-content"><div class="microrecord-preview-side"></div><div class="microrecord-preview-lines"><i></i><i></i><i></i><i></i></div></div>
       </div>
+      <div class="microsnap-preview-shade" style="--dim-alpha:${dimPercent(settings.microSnap.dimPercent, settings.darkTheme ? 48 : 42) / 100}"></div>
       <div class="microsnap-preview-selection"></div>
       <div class="microsnap-preview-toolbar"><i></i><i></i><i class="is-accent"></i><i></i></div>
     </div>`;
-  return `<h3>Внешний вид</h3><p class="settings-lead">Оформление microSnap следует общей теме microThings — переключай светлую и тёмную темы в главном окне, предпросмотр обновится сам.</p>
+  const dimmed = dimPercent(settings.microSnap.dimPercent, settings.darkTheme ? 48 : 42);
+  return `<h3>Внешний вид</h3>
+    ${settingGroup('snap-screen', { ic: 'appearance', title: 'Экран', description: 'Затемнение при выборе области.', open: true, body: settingRow('Сила затемнения','0% — без затемнения.',dimSlider('microSnap.dimPercent', dimmed)) })}
     <div class="setting-card frame-snap-settings-card">
       <div class="appearance-preview-stack"><div class="appearance-preview-description"><strong>Предпросмотр</strong><span>Так выглядит выделение области при захвате скриншота.</span></div>
         ${renderAppAppearancePreview({ appName: 'microSnap', scene: previewScene })}
@@ -402,7 +412,7 @@ function renderMicroSnapSettingsContent() {
 function renderMicroMeetSettings() {
   const sections = [['connection','models-configuration','Подключение'], ['recording','sliders','Запись'], ['dictate','mic','Диктовка'], ['appearance','appearance','Внешний вид']];
   return `<div class="chat-settings-header"><div><h2>microMeet</h2></div></div>
-    <nav class="chat-settings-tabs" aria-label="Настройки microMeet">${sections.map(([id, ic, label]) => `<button type="button" class="chat-settings-tab ${microMeetSettingsSection === id ? 'active' : ''}" data-micromeet-settings-section="${id}" aria-current="${microMeetSettingsSection === id ? 'page' : 'false'}" title="${label}">${icon(ic, 16)}<span>${label}</span></button>`).join('')}</nav>
+    <nav class="chat-settings-tabs" aria-label="Настройки microMeet">${sections.map(([id, ic, label]) => `<button type="button" class="chat-settings-tab ${microMeetSettingsSection === id ? 'active' : ''}" data-micromeet-settings-section="${id}" aria-current="${microMeetSettingsSection === id ? 'page' : 'false'}">${icon(ic, 16)}<span>${label}</span></button>`).join('')}</nav>
     <div class="chat-settings-content" id="mm-settings-content">${renderMicroMeetSettingsContent()}</div>`;
 }
 function renderMicroMeetSettingsContent() {
@@ -412,7 +422,7 @@ function renderMicroMeetSettingsContent() {
       .concat(meetProviders.map((provider) => `<option value="${esc(provider.id)}">${esc(provider.name || providerTypes[provider.type]?.label || provider.id)}</option>`))
       .join('');
     return `${settingGroup('mm-recording', { ic: 'sliders', title: 'Запись и расшифровка', description: 'Режим расшифровки, длина чанков и язык распознавания.', summary: () => { const meet = settings.microMeet || {}; const lang = meet.language === 'ru' ? 'русский' : meet.language === 'en' ? 'english' : 'авто'; const devices = (meet.microphoneDevice || meet.systemDevice) ? 'устройства: свои' : 'устройства: по умолчанию'; return `Чанк ${meet.chunkSeconds ?? 8} с · Язык: ${lang} · ${devices}`; }, open: true, body:
-      `${settingRow('Режим расшифровки','Локальный whisper.cpp — в следующих версиях',`<select class="select" id="mm-setting-mode" style="max-width:260px"><option value="server">Удалённый сервер</option><option value="local" disabled title="Недоступно в этой версии">Локально (whisper.cpp) — недоступно</option></select>`)}
+      `${settingRow('Режим расшифровки','Локальный whisper.cpp — в следующих версиях',`<select class="select" id="mm-setting-mode" style="max-width:260px"><option value="server">Сервер API (локальный или удалённый)</option><option value="local" disabled>Локально (whisper.cpp) — недоступно</option></select>`)}
       ${settingRow('Длительность чанка','5–15 секунд; нарезка по паузам в речи',`<input class="input" type="number" id="mm-setting-chunk" min="5" max="15" style="max-width:90px" />`)}
       ${settingRow('Язык встреч','Подсказка для распознавания речи',`<select class="select" id="mm-setting-language" style="max-width:220px"><option value="auto">Автоопределение</option><option value="ru">Русский</option><option value="en">English</option></select>`)}
       ${settingRow('Микрофон','С какого микрофона писать дорожку «Я». По умолчанию — текущее устройство записи системы.',`<select class="select" id="mm-setting-mic" data-device-list="capture" data-device-default-label="Системный микрофон" style="max-width:300px" aria-label="Микрофон встречи">${deviceOptionsHtml(settings.microMeet?.microphoneDevice, 'Системный микрофон')}</select>`)}
@@ -420,7 +430,7 @@ function renderMicroMeetSettingsContent() {
     })}
     ${settingGroup('mm-model', { ic: 'models-configuration', title: 'Модель для microMeet', description: 'Провайдер и модели — общий реестр с microChat.', summary: () => { const meet = settings.microMeet || {}; const provider = providerListOf('meet').find(item => item.id === meet.providerId); return `${provider ? (provider.name || provider.id) : 'Провайдер не выбран'} · ${meet.summaryModel || 'модель не выбрана'}`; }, body:
       `${settingRow('Провайдер','Общий реестр провайдеров — тот же, что и в microChat',`<select class="select" id="mm-setting-provider" style="max-width:280px">${providerOptions}</select>`)}
-      ${settingRow('Модель сводок','Модели выбранного провайдера. Claude не поддерживает расшифровку аудио — для неё нужен OpenAI или OpenAI-format',`<select class="select" id="mm-setting-model" style="max-width:280px"><option value="">Загрузка…</option></select>`)}
+      ${settingRow('Модель сводок','Модели выбранного провайдера. Для распознавания речи сервер должен поддерживать /v1/audio/transcriptions.',`<select class="select" id="mm-setting-model" style="max-width:280px"><option value="">Загрузка…</option></select>`)}
       ${settingRow('Системный промпт сводки','Дополнительная инструкция для AI-сводок. Формат JSON и правила обработки сохраняются.',`<textarea class="input" rows="5" maxlength="3000" id="mm-setting-system-prompt" style="width:100%;max-width:380px;resize:vertical" aria-label="Системный промпт сводки">${esc(settings.microMeet?.systemPrompt || '')}</textarea>`)}
       ${settingRow('Модель расшифровки','Модель ASR (audio/transcriptions) того же провайдера. Если не выбрана — сервер использует модель по умолчанию',`<select class="select" id="mm-setting-transcription-model" style="max-width:280px"><option value="">Загрузка…</option></select>`)}`
     })}
@@ -434,9 +444,10 @@ function renderMicroMeetSettingsContent() {
     return `${settingGroup('mm-dictate', { ic: 'mic', title: 'Режим расшифровки', description: 'Голос в буфер обмена: нажал сочетание — запись у курсора, ещё раз — текст в буфере. По умолчанию быстрый режим — без вычитки.', summary: () => { const dictate = settings.microDictate || {}; return `Зажато: ${onOff(dictate.pushToTalk)} · Улучшение: ${onOff(dictate.polishText)} · Микрофон: ${dictate.microphoneDevice ? 'свой' : 'по умолчанию'}`; }, open: true, body:
       `${settingRow('Запись «пока зажато»','Диктовка идёт, пока удерживаешь сочетание; отпустил — стоп и расшифровка',`<button class="switch" role="switch" aria-checked="false" id="mm-setting-ppt" aria-label="Запись пока зажато"></button>`)}
       ${settingRow('Улучшать текст','После расшифровки модель поправит пунктуацию, заглавные буквы и очевидные ошибки распознавания. Текст будет лучше, но расшифровка займёт заметно больше времени — обычно на несколько секунд. Выкл — быстрая расшифровка как есть.',`<button class="switch" role="switch" aria-checked="false" id="mm-setting-polish" aria-label="Улучшать текст"></button>`)}
+      ${settingRow('Модель диктовки','Отдельная ASR-модель того же провайдера. По умолчанию используется модель встреч.',`<select class="select" id="mm-setting-dictate-model"><option value="">Загрузка…</option></select>`)}
       ${settingRow('Микрофон диктовки','Каким микрофоном записывать голос. По умолчанию — текущее устройство записи системы. Во время встречи диктовка использует микрофон встречи независимо от этой настройки.',`<select class="select" id="mm-setting-dictate-mic" data-device-list="capture" data-device-default-label="Системный микрофон" style="max-width:300px" aria-label="Микрофон диктовки">${deviceOptionsHtml(settings.microDictate?.microphoneDevice, 'Системный микрофон')}</select>`)}`
     })}
-    <div class="info-box">${icon('shield',16)}<span>Во время записи встречи диктовка не включает второй микрофон — она подключается к потоку встречи, и надиктованный текст попадает в её стенограмму. Расшифровка использует провайдера и модель ASR со вкладки «Запись».</span></div>`;
+    <div class="info-box">${icon('shield',16)}<span>Во время записи встречи диктовка не включает второй микрофон — она подключается к потоку встречи, и надиктованный текст попадает в её стенограмму. Провайдер берётся со вкладки «Запись», модель диктовки выбирается отдельно.</span></div>`;
   }
   if (microMeetSettingsSection === 'appearance') {
     const previewScene = `<div class="micromeet-preview-window" aria-hidden="true">
@@ -447,14 +458,14 @@ function renderMicroMeetSettingsContent() {
         <div class="micromeet-preview-live"><i></i>Расшифровка идёт…</div>
       </div>
     </div>`;
-    return `<h3>Внешний вид</h3><p class="settings-lead">Окно microMeet оформляется по общей теме microThings — переключай светлую и тёмную темы в главном окне, предпросмотр обновится сам.</p>
+    return `<h3>Внешний вид</h3>
     <div class="setting-card microrecord-settings-card">
       <div class="appearance-preview-stack"><div class="appearance-preview-description"><strong>Предпросмотр</strong><span>Так выглядит окно microMeet во время встречи: заголовок, индикатор записи и живая расшифровка.</span></div>
         ${renderAppAppearancePreview({ appName: 'microMeet', scene: previewScene })}
       </div>
     </div>`;
   }
-  return `${renderProviderSettings('meet')}`;
+  return sharedProviderLink();
 }
 function wireMicroMeetSettings() {
   const root = $('#mm-settings-content');
@@ -488,9 +499,11 @@ function wireMicroMeetSettings() {
       modelSelect.innerHTML = `<option value="">${provider ? 'Нет включённых моделей — настрой провайдера' : 'Сначала выбери провайдера'}</option>`;
       return;
     }
-    const value = current || models[0].id;
-    modelSelect.innerHTML = models.map(model => `<option value="${esc(model.id)}" ${model.id === value ? 'selected' : ''}>${esc(model.id)}</option>`).join('');
-    if (!models.some(model => model.id === value)) modelSelect.value = models[0].id;
+    const isAsr = selectId === 'mm-setting-transcription-model';
+    const value = current || (isAsr ? '' : models[0].id);
+    modelSelect.innerHTML = (isAsr ? '<option value="">По умолчанию на сервере</option>' : '') + models.map(model => `<option value="${esc(model.id)}" ${model.id === value ? 'selected' : ''}>${esc(model.id)}</option>`).join('');
+    if (value && !models.some(model => model.id === value)) modelSelect.add(new Option(value, value, true, true));
+    modelSelect.value = value;
   };
 
   void (async () => {
@@ -524,6 +537,22 @@ function wireMicroMeetSettings() {
     setDeviceValue('mm-setting-dictate-mic', settings.microDictate?.microphoneDevice || '');
     updateMeetModelOptions(config.providerId || '', config.summaryModel || '', 'mm-setting-model');
     updateMeetModelOptions(config.providerId || '', config.transcriptionModel || '', 'mm-setting-transcription-model');
+    const dictateModel = $('#mm-setting-dictate-model');
+    if (dictateModel) {
+      const current = settings.microDictate?.transcriptionModel || '';
+      const provider = providerListOf('meet').find(item => item.id === config.providerId);
+      const ids = [...new Set([...(provider?.models || []).filter(model => model.enabled).map(model => model.id), ...(current ? [current] : [])])];
+      dictateModel.innerHTML = '<option value="">Как у встреч</option>' + ids.map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
+      dictateModel.value = current;
+      dictateModel.addEventListener('change', async () => {
+        const previous = settings.microDictate.transcriptionModel || '';
+        settings.microDictate.transcriptionModel = dictateModel.value;
+        if (!await saveSettings()) {
+          settings.microDictate.transcriptionModel = previous;
+          dictateModel.value = previous;
+        }
+      });
+    }
     // Хранение записей
     const keep = $('#mm-setting-keep');
     if (keep) {
@@ -561,12 +590,11 @@ function wireMicroMeetSettings() {
   if (provider) {
     provider.addEventListener('change', async () => {
       const providerId = provider.value;
-      await applyPatch({ providerId });
       updateMeetModelOptions(providerId, null, 'mm-setting-model');
       updateMeetModelOptions(providerId, null, 'mm-setting-transcription-model');
-      // Автовыбор первой включённой модели нового провайдера.
-      const modelSelect = $('#mm-setting-model');
-      if (modelSelect?.value) void applyPatch({ summaryModel: modelSelect.value });
+      // Модель ASR выбирается отдельно: текстовая модель не считается распознавателем.
+      const summaryModel = $('#mm-setting-model')?.value || '';
+      await applyPatch({ providerId, summaryModel, transcriptionModel: '' });
     });
   }
   $('#mm-setting-system-prompt')?.addEventListener('change', event => void applyPatch({ systemPrompt: event.target.value }));
@@ -655,7 +683,7 @@ function renderMicroRecordSettings() {
     ['appearance', 'appearance', 'Внешний вид'],
   ];
   return `<div class="chat-settings-header"><div><h2>microRecord</h2></div></div>
-    <nav class="chat-settings-tabs" aria-label="Настройки microRecord">${sections.map(([id, ic, label]) => `<button type="button" class="chat-settings-tab ${microRecordSettingsSection === id ? 'active' : ''}" data-microrecord-settings-section="${id}" aria-current="${microRecordSettingsSection === id ? 'page' : 'false'}" title="${label}">${icon(ic, 16)}<span>${label}</span></button>`).join('')}</nav>
+    <nav class="chat-settings-tabs" aria-label="Настройки microRecord">${sections.map(([id, ic, label]) => `<button type="button" class="chat-settings-tab ${microRecordSettingsSection === id ? 'active' : ''}" data-microrecord-settings-section="${id}" aria-current="${microRecordSettingsSection === id ? 'page' : 'false'}">${icon(ic, 16)}<span>${label}</span></button>`).join('')}</nav>
     <div class="chat-settings-content">${renderMicroRecordSettingsContent()}</div>`;
 }
 function renderMicroRecordSettingsContent() {
@@ -669,17 +697,17 @@ function renderMicroRecordSettingsContent() {
       settingRow('Папка для записей','Где хранить видеозаписи microRecord. По умолчанию — папка данных microThings. Записи сохраняются только в эту папку.',`<div style="display:flex;gap:8px;align-items:center"><input class="input" style="max-width:300px" data-setting="microRecord.recordingsDir" value="${esc(settings.microRecord.recordingsDir || '')}" placeholder="По умолчанию" /><button class="small-button" id="mr-setting-pick">Выбрать…</button><button class="small-button" id="mr-setting-open">Открыть</button></div>`)
     })}`;
 
-  const dimmed = Boolean(settings.microRecord.dimScreen);
+  const dimmed = settings.microRecord.dimPercent;
   const previewScene = `<div class="microrecord-preview-desktop" aria-hidden="true">
       <div class="microrecord-preview-app-window">
         <div class="microrecord-preview-app-bar"><span></span><span></span><span></span></div>
         <div class="microrecord-preview-app-content"><div class="microrecord-preview-side"></div><div class="microrecord-preview-lines"><i></i><i></i><i></i><i></i></div></div>
       </div>
-      <div class="microrecord-preview-shade ${dimmed ? 'is-active' : ''}"></div>
+      <div class="microrecord-preview-shade ${dimmed ? 'is-active' : ''}" style="--dim-alpha:${dimmed / 100}"></div>
       <div class="microrecord-preview-hud"><span class="microrecord-preview-brand">microRecord</span><strong>Выдели область для записи</strong><small>Потяни курсор по экрану</small></div>
     </div>`;
-  return `${settingGroup('mr-screen', { ic: 'appearance', title: 'Экран', description: 'Затемнение экрана при выборе области и во время записи.', summary: () => `Затемнение: ${onOff(settings.microRecord.dimScreen)}`, open: true, body:
-      settingRow('Затемнять экран','',switchButton('microRecord.dimScreen', dimmed, 'Затемнять экран'))
+  return `${settingGroup('mr-screen', { ic: 'appearance', title: 'Экран', description: 'Затемнение экрана при выборе области и во время записи.', summary: () => `Затемнение: ${settings.microRecord.dimPercent}%`, open: true, body:
+      settingRow('Сила затемнения','0% — без затемнения.',dimSlider('microRecord.dimPercent', dimmed))
     })}
     <div class="setting-card microrecord-settings-card microrecord-appearance-card">
       <div class="appearance-preview-stack"><div class="appearance-preview-description"><strong>Предпросмотр</strong><span>Так будет выглядеть экран при начале записи.</span></div>
@@ -697,14 +725,14 @@ function renderChatSettings() {
     ['models','models-configuration','Модели и подключение'],
   ];
   return `<div class="chat-settings-header"><div><h2>microChat</h2></div></div>
-    <nav class="chat-settings-tabs" aria-label="Настройки microChat">${sections.map(([id,ic,label])=>`<button type="button" class="chat-settings-tab ${chatSettingsSection===id?'active':''}" data-chat-settings-section="${id}" aria-current="${chatSettingsSection===id?'page':'false'}" title="${label}">${icon(ic,16)}<span>${label}</span></button>`).join('')}</nav>
+    <nav class="chat-settings-tabs" aria-label="Настройки microChat">${sections.map(([id,ic,label])=>`<button type="button" class="chat-settings-tab ${chatSettingsSection===id?'active':''}" data-chat-settings-section="${id}" aria-current="${chatSettingsSection===id?'page':'false'}">${icon(ic,16)}<span>${label}</span></button>`).join('')}</nav>
     <div class="chat-settings-content">${renderChatSettingsContent()}</div>`;
 }
 function renderChatSettingsContent() {
   if (chatSettingsSection === 'behavior') return `${settingGroup('chat-behavior', { ic: 'sliders', title: 'Поведение окна', description: 'Как открывается и ведёт себя плавающее окно чата.', summary: () => `Курсор: ${onOff(settings.quickChat.openAtCursor)} · Новый диалог: ${onOff(settings.quickChat.freshConversation)} · Enter: ${onOff(settings.quickChat.enterToSend)}`, open: true, body:
       `${settingRow('Открывать рядом с курсором','При вызове окно появляется около текущего положения указателя.',switchButton('quickChat.openAtCursor',settings.quickChat.openAtCursor,'Открывать рядом с курсором'))}
       ${settingRow('Начинать новый диалог','Каждое открытие чата начинает новую переписку.',switchButton('quickChat.freshConversation',settings.quickChat.freshConversation,'Новый диалог при открытии'))}
-      ${settingRow('Системный промпт','Дополнительная системная инструкция для каждого запроса.',`<textarea class="input" rows="5" maxlength="3000" data-setting="quickChat.systemPrompt" style="width:100%;max-width:380px;resize:vertical" aria-label="Системный промпт">${esc(settings.quickChat.systemPrompt || '')}</textarea>`)}
+      ${settingRow('Системный промпт','Дополнительная системная инструкция для каждого запроса.',`<textarea class="input" rows="5" maxlength="3000" data-setting="quickChat.systemPrompt" style="width:100%;min-width:0;min-height:110px;resize:vertical" aria-label="Системный промпт">${esc(settings.quickChat.systemPrompt || '')}</textarea>`)}
       ${settingRow('Enter отправляет сообщение','Shift + Enter добавляет новую строку.',switchButton('quickChat.enterToSend',settings.quickChat.enterToSend,'Отправлять по Enter'))}`
     })}`;
   if (chatSettingsSection === 'context') return `${settingGroup('chat-context', { ic: 'context', title: 'Источники контекста', description: 'Что можно добавить к запросу до отправки сообщения.', summary: () => `Выделенный текст: ${onOff(settings.quickChat.captureSelection)} · Файлы: ${onOff(settings.quickChat.acceptFiles)}`, open: true, body:
@@ -728,42 +756,38 @@ function renderChatSettingsContent() {
       </div></div>`;
   }
   if (chatSettingsSection === 'commands') return renderCommandsSettings();
-  return renderProviderSettings();
+  return sharedProviderLink();
 }
 
 const providerTypes = {
   openai: { label: 'OpenAI', defaultName: 'OpenAI', baseUrl: 'https://api.openai.com/v1', keyRequired: true },
   claude: { label: 'Claude', defaultName: 'Claude', baseUrl: 'https://api.anthropic.com', keyRequired: true },
+  ollama: { label: 'Ollama', defaultName: 'Ollama', baseUrl: 'http://localhost:11434/v1', keyRequired: false },
+  'lm-studio': { label: 'LM Studio', defaultName: 'LM Studio', baseUrl: 'http://localhost:1234/v1', keyRequired: false },
   'openai-format': { label: 'OpenAI-format', defaultName: 'OpenAI Format', baseUrl: 'https://api.example.com/v1', keyRequired: false },
 };
 let providerModalState = null;
 
-// У каждого модуля свой реестр провайдеров: microChat — settings.providers,
-// microMeet — settings.microMeet.providers (ключи в keyring по id провайдера).
-function providerListOf(context) {
-  if (context === 'meet') {
-    if (!Array.isArray(settings.microMeet.providers)) settings.microMeet.providers = [];
-    return settings.microMeet.providers;
-  }
+// A single connection registry; modules keep their own model selections.
+function providerListOf(_context) {
   if (!Array.isArray(settings.providers)) settings.providers = [];
   return settings.providers;
 }
-function currentProviderContext() {
-  return settingsSection === 'microMeet' ? 'meet' : 'chat';
+function currentProviderContext() { return 'chat'; }
+function sharedProviderLink() {
+  return `<div class="setting-card"><h3>Общее подключение к ИИ</h3><p>Провайдеры и ключи настраиваются один раз в разделе «Общие». Модели для записи и диктовки выбираются отдельно.</p><button class="secondary-btn" data-settings-section="general">Открыть общие настройки</button></div>`;
 }
 
 function renderProviderSettings(context = 'chat') {
   const providers = providerListOf(context);
-  const lead = context === 'meet'
-    ? 'Подключи провайдера, проверь доступ и выбери модель: расшифровка и сводки microMeet будут работать через него.'
-    : 'Подключи провайдера, проверь доступ и выбери модели, которые будут доступны в microChat.';
-  return `<div class="provider-settings-head"><div><h3>Модели и подключение</h3><p class="settings-lead">${lead}</p></div></div>
+  return `<div class="provider-settings-head"><div><h3>Модели и подключение</h3></div></div>
     <div class="provider-add-grid">
       <button class="provider-add-card" data-action="add-provider" data-provider-type="openai"><span class="provider-add-mark openai-mark">${icon('provider-openai',22)}</span><span><strong>OpenAI</strong><small>Официальный API</small></span><span class="provider-add-plus" aria-hidden="true">${icon('plus',22)}</span></button>
       <button class="provider-add-card" data-action="add-provider" data-provider-type="claude"><span class="provider-add-mark claude-mark">${icon('provider-claude',22)}</span><span><strong>Claude</strong><small>Anthropic API</small></span><span class="provider-add-plus" aria-hidden="true">${icon('plus',22)}</span></button>
       <button class="provider-add-card" data-action="add-provider" data-provider-type="openai-format"><span class="provider-add-mark format-mark">${icon('provider-openai-format',22)}</span><span><strong>OpenAI-format</strong><small>Совместимый API</small></span><span class="provider-add-plus" aria-hidden="true">${icon('plus',22)}</span></button>
+      ${['ollama','lm-studio'].map(type => `<button class="provider-add-card" data-action="add-provider" data-provider-type="${type}"><span class="provider-add-mark format-mark">${icon('provider-openai-format',22)}</span><span><strong>${providerTypes[type].label}</strong><small>Локальный API</small></span><span class="provider-add-plus" aria-hidden="true">${icon('plus',22)}</span></button>`).join('')}
     </div>
-    <div class="provider-list">${providers.length ? providers.map(renderProviderCard).join('') : `<div class="provider-empty"><span class="provider-empty-icon">${icon('models-configuration',22)}</span><strong>Провайдеры ещё не добавлены</strong><span>Добавь OpenAI, Claude или совместимый OpenAI-format endpoint.</span></div>`}</div>
+    <div class="provider-list">${providers.length ? providers.map(renderProviderCard).join('') : `<div class="provider-empty"><span class="provider-empty-icon">${icon('models-configuration',22)}</span><strong>Провайдеры ещё не добавлены</strong><span>Добавь облачный или локальный AI-провайдер.</span></div>`}</div>
     <div class="info-box provider-security-note">${icon('shield',16)}<span>API-ключи сохраняются в защищённом хранилище операционной системы. CORS не требуется: запросы выполняются из нативной части microThings.</span></div>`;
 }
 
@@ -771,7 +795,7 @@ function renderProviderCard(provider) {
   const type = providerTypes[provider.type] || providerTypes['openai-format'];
   const models = Array.isArray(provider.models) ? provider.models : [];
   const enabledCount = models.filter(model => model.enabled).length;
-  const connectionLabel = provider.hasApiKey ? 'API-ключ сохранён' : provider.type === 'openai-format' ? 'Ключ не указан' : 'Требуется API-ключ';
+  const connectionLabel = provider.hasApiKey ? 'API-ключ сохранён' : !type.keyRequired ? 'Ключ не указан' : 'Требуется API-ключ';
   return `<article class="provider-card" data-provider-id="${esc(provider.id)}">
     <div class="provider-card-main"><span class="provider-add-mark ${provider.type==='openai'?'openai-mark':provider.type==='claude'?'claude-mark':'format-mark'}">${icon(provider.type==='openai'?'provider-openai':provider.type==='claude'?'provider-claude':'provider-openai-format',22)}</span><div class="provider-card-copy"><strong>${esc(provider.name || type.label)}</strong><span>${esc(type.label)} · ${esc(provider.baseUrl || type.baseUrl)}</span><small>${esc(connectionLabel)} · ${enabledCount} из ${models.length} моделей включено</small></div></div>
     <div class="provider-card-actions"><button class="secondary-btn" data-action="edit-provider" data-id="${esc(provider.id)}">Настроить</button><button class="small-button danger icon-only" data-action="remove-provider" data-id="${esc(provider.id)}" title="Удалить провайдера" aria-label="Удалить провайдера">${icon('trash',14)}</button></div>
@@ -779,7 +803,7 @@ function renderProviderCard(provider) {
 }
 function renderCommandsSettings() {
   const removedPresets = settings.deletedPresetCommands.length;
-  return `<div class="settings-title-row"><div><h2>Команды</h2><p class="settings-lead">Управляй предустановленными и собственными промптами. Команды доступны в списке рядом с выбором модели.</p></div><div class="commands-toolbar">${removedPresets ? `<button class="secondary-btn" data-action="restore-deleted-presets">${icon('reset',14)} Вернуть удалённые (${removedPresets})</button>` : ''}<button class="primary-btn" data-action="new-command">${icon('plus',22)} Новая команда</button></div></div>
+  return `<div class="settings-title-row"><div><h2>Команды</h2></div><div class="commands-toolbar">${removedPresets ? `<button class="secondary-btn" data-action="restore-deleted-presets">${icon('reset',14)} Вернуть удалённые (${removedPresets})</button>` : ''}<button class="primary-btn" data-action="new-command">${icon('plus',22)} Новая команда</button></div></div>
     <div class="command-list">${settings.commands.map(cmd=>`<article class="command-item"><div><strong>${esc(cmd.name)} <span class="pill ${cmd.preset?'preset':''}">${cmd.preset?'Предустановленная':'Пользовательская'}</span></strong><p>${esc(cmd.prompt)}</p><p>Применение: ${cmd.scope==='context'?'К контексту':cmd.scope==='message'?'К сообщению':'К контексту и сообщению'}</p></div><div class="command-actions"><button class="small-button" type="button" data-action="edit-command" data-id="${esc(cmd.id)}">Изменить</button>${cmd.preset ? `<button class="small-button icon-only" type="button" data-action="reset-command" data-id="${esc(cmd.id)}" ${cmd.customized?'':'disabled'} title="Восстановить исходную команду" aria-label="Восстановить исходную команду">${icon('reset',14)}</button>` : ''}<button class="small-button danger icon-only" type="button" data-action="delete-command" data-id="${esc(cmd.id)}" title="Удалить команду" aria-label="Удалить команду">${icon('trash',14)}</button></div></article>`).join('') || `<div class="empty-list">Команд пока нет. Создай новую команду или верни удалённые предустановленные.</div>`}</div>`;
 }
 function renderPage({ transition = false, transitionScope = 'page' } = {}) {
@@ -933,7 +957,8 @@ function updateSettingInPlace(path, value) {
     updateSwitchInPlace(path, Boolean(value));
   }
   const controls = $$('[data-setting]', content).filter(control => control.dataset.setting === path && !control.classList.contains('switch'));
-  controls.forEach(control => { control.value = String(value); });
+  controls.forEach(control => { control.value = String(value ?? (path.endsWith('.dimPercent') ? dimPercent(undefined, settings.darkTheme ? 48 : 42) : '')); });
+  if (path.endsWith('.dimPercent')) updateDimPreview(path, dimPercent(value, settings.darkTheme ? 48 : 42));
   if (path === 'quickChat.theme' || path === 'themeMode' || path === 'darkTheme') updateAppearancePreviewInPlace();
   refreshSettingGroupSummaries();
 }
@@ -966,7 +991,7 @@ async function applySetting(path, value) {
   const scrollSnapshot = pendingSettingsScrollSnapshot || captureSettingsScroll();
   scrollSnapshot.activeElement = document.activeElement;
   pendingSettingsScrollSnapshot = null;
-  const previousValue = path.startsWith('apps.') ? settings.apps[path.split('.')[1]] : path.startsWith('quickChat.') ? settings.quickChat[path.split('.')[1]] : path.startsWith('microRecord.') ? settings.microRecord[path.split('.')[1]] : settings[path];
+  const previousValue = path.split('.').reduce((value, key) => value?.[key], settings);
 
   // Enabling/disabling MicroRecord also controls native shortcut registration and its renderers.
   if (path === 'apps.microRecord' && isDesktop) {
@@ -983,6 +1008,7 @@ async function applySetting(path, value) {
   }
 
   setNested(settings, path, value);
+  if (path === 'microRecord.dimPercent') settings.microRecord.dimScreen = value > 0;
   const appearanceChanged = path === 'themeMode' || path === 'darkTheme' || path === 'quickChat.theme';
   if (path === 'themeMode' || path === 'darkTheme') applyHubTheme();
   if (path === 'autostart' && isDesktop) {
@@ -1019,6 +1045,7 @@ async function applySetting(path, value) {
   const saved = await saveSettings();
   if (!saved) {
     setNested(settings, path, previousValue);
+    if (path === 'microRecord.dimPercent') settings.microRecord.dimScreen = previousValue > 0;
     if (path === 'themeMode' || path === 'darkTheme') applyHubTheme();
     if (path === 'showTray' && isDesktop) invoke('set_tray_visible', { visible: Boolean(previousValue) }).catch(() => {});
     if (path === 'autostart' && isDesktop) { try { await invoke('set_autostart_enabled', { enabled: Boolean(previousValue) }); } catch (error) { console.error('Не удалось восстановить состояние автозапуска:', error); } }
@@ -1041,7 +1068,6 @@ function showModal(content, modalClass = '') {
     dialog.setAttribute('aria-labelledby', title.id);
   }
   dialog?.focus();
-  $('.modal-backdrop').addEventListener('click', e => { if (e.target.classList.contains('modal-backdrop')) closeModal(); });
 }
 function closeModal() {
   const backdrop = $('.modal-backdrop');
@@ -1086,7 +1112,7 @@ function providerModalHtml() {
   const keyHint = draft.hasApiKey ? 'Ключ уже сохранён. Оставь поле пустым, чтобы не менять его.' : info.keyRequired ? 'API-ключ обязателен для этого провайдера.' : 'Ключ необязателен для некоторых совместимых endpoint.';
   const modelsDescription = isMeet
     ? 'Укажи credentials и выбери модели — они будут доступны microMeet.'
-    : 'Укажи credentials и выбери модели, доступные в microChat.';
+    : 'Укажи подключение и выбери модели для всех AI-модулей. Для распознавания нужен сервер с поддержкой /v1/audio/transcriptions.';
   const defaultModelHint = isMeet ? '' : '<p class="provider-default-model-hint">Отметь одну включённую модель, которую microChat будет выбирать автоматически при каждом открытии.</p>';
   return `<div class="modal-head"><div><h2>${title}</h2><p class="modal-description">${modelsDescription}</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Закрыть">${icon('close',16)}</button></div>
     <form id="provider-form" class="provider-config-form">
@@ -1271,9 +1297,12 @@ async function removeProvider(providerIdToRemove, context = 'chat') {
     if (index >= 0) providers.splice(index, 1);
     if (context === 'chat') {
       if ((settings.quickChat.defaultModel || '').startsWith(`${provider.id}::`)) settings.quickChat.defaultModel = '';
-    } else if (settings.microMeet?.providerId === provider.id) {
+    }
+    if (settings.microMeet?.providerId === provider.id) {
       settings.microMeet.providerId = '';
       settings.microMeet.summaryModel = '';
+      settings.microMeet.transcriptionModel = '';
+      settings.microDictate.transcriptionModel = '';
     }
     if (!await saveSettings()) return;
     if (isDesktop) await emit('ai-providers-updated', { providerId: provider.id, removed: true });
@@ -1566,10 +1595,22 @@ $('#page-content').addEventListener('click', async (event) => {
   }
   if (action === 'close-modal') closeModal();
 });
+function updateDimPreview(path, value) {
+  const control = $(`[data-setting="${path}"]`);
+  const output = control?.parentElement.querySelector('output');
+  if (output) output.textContent = `${value}%`;
+  const preview = $(path === 'microRecord.dimPercent' ? '.microrecord-preview-shade' : '.microsnap-preview-shade');
+  preview?.style.setProperty('--dim-alpha', String(value / 100));
+  if (path === 'microRecord.dimPercent') preview?.classList.toggle('is-active', value > 0);
+}
+$('#page-content').addEventListener('input', event => {
+  const el = event.target.closest('input[type="range"][data-setting]');
+  if (el?.dataset.setting.endsWith('.dimPercent')) updateDimPreview(el.dataset.setting, Number(el.value));
+});
 $('#page-content').addEventListener('change', async (event) => {
   const el = event.target.closest('[data-setting]'); if (!el) return;
   let value = el.value;
-  if (el.type === 'number') value = Math.max(Number(el.min || 0), Math.min(Number(el.max || 9999), Number(value)));
+  if (el.type === 'number' || el.type === 'range') value = Math.max(Number(el.min || 0), Math.min(Number(el.max || 9999), Number(value)));
   await applySetting(el.dataset.setting, value);
 });
 // App launch controls are native buttons, so Enter/Space work without a custom row handler.
@@ -1614,7 +1655,7 @@ async function init() {
         settingsSection = payload.settingsSection || 'quick';
         chatSettingsSection = payload.chatSettingsSection || 'behavior';
       } else if (payload === 'quick-models') {
-        settingsSection = 'quick';
+        settingsSection = 'general';
         chatSettingsSection = 'models';
       } else {
         settingsSection = payload || 'quick';

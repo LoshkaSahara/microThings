@@ -157,7 +157,7 @@ pub fn delete_provider_api_key(
 
 fn validate_provider_type(provider_type: &str) -> Result<(), String> {
     match provider_type {
-        "openai" | "claude" | "openai-format" => Ok(()),
+        "openai" | "claude" | "openai-format" | "ollama" | "lm-studio" => Ok(()),
         _ => Err("Неподдерживаемый тип AI-провайдера".into()),
     }
 }
@@ -194,7 +194,7 @@ pub(crate) fn validate_api_base(base_url: &str) -> Result<reqwest::Url, String> 
     Ok(parsed)
 }
 
-fn api_endpoint(base_url: &str, api_path: &str) -> Result<String, String> {
+pub(crate) fn api_endpoint(base_url: &str, api_path: &str) -> Result<String, String> {
     let base = base_url.trim().trim_end_matches('/');
     if base.is_empty() {
         return Err("Укажи Base URL провайдера".into());
@@ -385,7 +385,30 @@ pub async fn test_ai_provider_connection(
     validate_provider_type(&provider.provider_type)?;
     validate_provider_id(&provider.id)?;
 
-    let key = resolve_api_key(&provider.id, api_key)?;
+    let key = if matches!(provider.provider_type.as_str(), "ollama" | "lm-studio")
+        && api_key.as_deref().map(str::trim).unwrap_or("").is_empty()
+    {
+        let settings = read_settings(window.app_handle())?;
+        let saved = settings
+            .get("providers")
+            .and_then(Value::as_array)
+            .and_then(|items| {
+                items.iter().find(|item| {
+                    item.get("id").and_then(Value::as_str) == Some(provider.id.as_str())
+                })
+            });
+        if saved
+            .and_then(|item| item.get("hasApiKey"))
+            .and_then(Value::as_bool)
+            == Some(true)
+        {
+            load_api_key(&provider.id)?
+        } else {
+            None
+        }
+    } else {
+        resolve_api_key(&provider.id, api_key)?
+    };
     if matches!(provider.provider_type.as_str(), "openai" | "claude") && key.is_none() {
         return Err("Для этого провайдера требуется API-ключ".into());
     }
@@ -426,7 +449,7 @@ pub async fn test_ai_provider_connection(
                         )
                         .await?;
                     }
-                    "openai" | "openai-format" => {
+                    "openai" | "openai-format" | "ollama" | "lm-studio" => {
                         test_chat_completion(&client, &provider.base_url, key.as_deref(), model_id)
                             .await?;
                     }
@@ -467,7 +490,7 @@ pub async fn test_ai_provider_connection(
                 )
                 .await?;
             }
-            "openai" | "openai-format" => {
+            "openai" | "openai-format" | "ollama" | "lm-studio" => {
                 test_chat_completion(&client, &provider.base_url, key.as_deref(), model_id).await?;
             }
             _ => unreachable!(),
@@ -485,14 +508,7 @@ pub async fn test_ai_provider_connection(
 }
 
 fn read_settings(app: &AppHandle) -> Result<Value, String> {
-    let path = crate::portable::config_dir(app)?.join("settings.json");
-    if !path.exists() {
-        return Ok(json!({}));
-    }
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| format!("Не удалось прочитать настройки microThings: {error}"))?;
-    serde_json::from_str(&text)
-        .map_err(|error| format!("Настройки microThings повреждены: {error}"))
+    crate::load_settings(app.clone())
 }
 
 fn message_content_to_text(value: &Value) -> String {
@@ -2135,7 +2151,7 @@ pub async fn stream_ai_response(
         return Err("Эта модель не включена в настройках провайдера.".into());
     }
 
-    let api_key = load_api_key(&provider_id)?;
+    let api_key = configured_api_key(&provider_id, provider)?;
     if matches!(provider_type, "openai" | "claude") && api_key.is_none() {
         return Err("API-ключ не найден в защищённом хранилище. Открой настройки провайдера и сохрани ключ заново.".into());
     }
@@ -2173,16 +2189,123 @@ pub async fn stream_ai_response(
     }
 }
 
-/// Список провайдеров по области: у каждого модуля свой реестр —
-/// microChat читает settings.providers, microMeet — settings.microMeet.providers.
-fn providers_array<'a>(settings: &'a Value, scope: &str) -> Option<&'a Vec<Value>> {
-    if scope == "meet" {
-        settings
-            .pointer("/microMeet/providers")
-            .and_then(Value::as_array)
-    } else {
-        settings.get("providers").and_then(Value::as_array)
+/// Migrate the former meeting registry without copying or exposing credentials.
+/// Conflicting IDs must never silently redirect a meeting to another connection.
+pub(crate) fn merge_legacy_providers(settings: &mut Value) {
+    let legacy = settings
+        .get_mut("microMeet")
+        .and_then(Value::as_object_mut)
+        .and_then(|meet| meet.remove("providers"));
+    let Some(Value::Array(legacy)) = legacy else {
+        return;
+    };
+    if !settings.get("providers").is_some_and(Value::is_array) {
+        settings["providers"] = json!([]);
     }
+    let selected = settings
+        .pointer("/microMeet/providerId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let mut renamed = None;
+    let providers = settings["providers"]
+        .as_array_mut()
+        .expect("provider array");
+    let reserved_ids: std::collections::HashSet<String> = legacy
+        .iter()
+        .filter_map(|p| p.get("id").and_then(Value::as_str).map(str::to_owned))
+        .collect();
+    for mut provider in legacy {
+        // Only provider metadata may cross from the old meeting-only scope.
+        if let Some(fields) = provider.as_object_mut() {
+            fields.retain(|k, _| {
+                matches!(
+                    k.as_str(),
+                    "id" | "type"
+                        | "name"
+                        | "baseUrl"
+                        | "hasApiKey"
+                        | "models"
+                        | "lastTestSucceeded"
+                        | "lastTestMessage"
+                )
+            });
+            if let Some(models) = fields.get_mut("models").and_then(Value::as_array_mut) {
+                for model in models {
+                    if let Some(fields) = model.as_object_mut() {
+                        fields.retain(|k, _| matches!(k.as_str(), "id" | "enabled" | "source"));
+                    }
+                }
+            }
+        }
+        let Some(id) = provider
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        if let Some(index) = providers
+            .iter()
+            .position(|p| p.get("id").and_then(Value::as_str) == Some(id.as_str()))
+        {
+            let existing = &mut providers[index];
+            if existing.get("type") == provider.get("type")
+                && existing.get("baseUrl") == provider.get("baseUrl")
+            {
+                if !existing.get("models").is_some_and(Value::is_array) {
+                    existing["models"] = json!([]);
+                }
+                let models = existing["models"].as_array_mut().expect("model array");
+                if let Some(legacy_models) = provider.get("models").and_then(Value::as_array) {
+                    for model in legacy_models {
+                        if !models.iter().any(|m| m.get("id") == model.get("id")) {
+                            models.push(model.clone());
+                        }
+                    }
+                }
+                continue;
+            }
+            // Different endpoints cannot safely share one keyring identifier.
+            let prefix: String = id
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                .take(75)
+                .collect();
+            let mut n = 1;
+            let new_id = loop {
+                let candidate = format!("{prefix}-meet-{n}");
+                if !reserved_ids.contains(&candidate)
+                    && !providers
+                        .iter()
+                        .any(|p| p.get("id").and_then(Value::as_str) == Some(candidate.as_str()))
+                {
+                    break candidate;
+                }
+                n += 1;
+            };
+            if selected == id {
+                renamed = Some(new_id.clone());
+            }
+            provider["id"] = json!(new_id);
+            provider["hasApiKey"] = json!(false);
+            provider["lastTestSucceeded"] = json!(false);
+            provider["lastTestMessage"] =
+                json!("После объединения подключений проверь ключ этого провайдера заново.");
+        }
+        providers.push(provider);
+    }
+    if let Some(id) = renamed {
+        settings["microMeet"]["providerId"] = json!(id);
+    }
+}
+
+fn providers_array<'a>(settings: &'a Value, _scope: &str) -> Option<&'a Vec<Value>> {
+    settings.get("providers").and_then(Value::as_array)
+}
+
+pub(crate) fn provider_requires_key(provider_type: &str) -> bool {
+    matches!(provider_type, "openai" | "claude")
 }
 
 pub async fn generate_ai_response(
@@ -2243,7 +2366,7 @@ pub async fn generate_ai_response(
         return Err("Эта модель не включена в настройках провайдера.".into());
     }
 
-    let api_key = load_api_key(&provider_id)?;
+    let api_key = configured_api_key(&provider_id, provider)?;
     if matches!(provider_type, "openai" | "claude") && api_key.is_none() {
         return Err("API-ключ не найден в защищённом хранилище. Открой настройки провайдера и сохрани ключ заново.".into());
     }
@@ -2273,7 +2396,29 @@ pub async fn generate_ai_response(
 }
 
 /// Ключ провайдера для внутренних модулей (microMeet использует общий реестр провайдеров).
+fn configured_api_key(provider_id: &str, provider: &Value) -> Result<Option<String>, String> {
+    let kind = provider.get("type").and_then(Value::as_str).unwrap_or("");
+    if matches!(kind, "ollama" | "lm-studio")
+        && provider.get("hasApiKey").and_then(Value::as_bool) != Some(true)
+    {
+        return Ok(None);
+    }
+    load_api_key(provider_id)
+}
+
 pub fn provider_api_key(provider_id: &str) -> Result<Option<String>, String> {
+    let settings = read_settings(&AppHandle)?;
+    if let Some(provider) = settings
+        .get("providers")
+        .and_then(Value::as_array)
+        .and_then(|items| {
+            items
+                .iter()
+                .find(|item| item.get("id").and_then(Value::as_str) == Some(provider_id))
+        })
+    {
+        return configured_api_key(provider_id, provider);
+    }
     load_api_key(provider_id)
 }
 
@@ -2354,11 +2499,71 @@ mod security_tests {
     }
 
     #[test]
+    fn shared_registry_migrates_existing_ids_without_copying_keys() {
+        let mut settings = json!({"providers":[{"id":"shared","type":"openai-format","baseUrl":"https://api.example.com/v1","models":[{"id":"chat"}]}],"microMeet":{"providerId":"shared","providers":[{"id":"shared","type":"openai-format","baseUrl":"https://api.example.com/v1","models":[{"id":"asr"}]},{"id":"local","type":"ollama","baseUrl":"http://localhost:11434/v1","models":[]}]}});
+        merge_legacy_providers(&mut settings);
+        assert_eq!(settings["microMeet"]["providerId"], "shared");
+        assert!(settings["microMeet"].get("providers").is_none());
+        assert_eq!(settings["providers"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            settings["providers"][0]["models"].as_array().unwrap().len(),
+            2
+        );
+        let once = settings.clone();
+        merge_legacy_providers(&mut settings);
+        assert_eq!(settings, once);
+    }
+
+    #[test]
+    fn shared_registry_renames_conflicting_endpoint_instead_of_reusing_key() {
+        let mut settings = json!({"providers":[{"id":"shared","type":"openai-format","baseUrl":"https://a.example.com/v1"}],"microMeet":{"providerId":"shared","providers":[{"id":"shared","type":"openai-format","baseUrl":"https://b.example.com/v1","hasApiKey":true}]}});
+        merge_legacy_providers(&mut settings);
+        assert_eq!(settings["providers"][0]["id"], "shared");
+        assert_eq!(settings["providers"][1]["id"], "shared-meet-1");
+        assert_eq!(settings["providers"][1]["hasApiKey"], false);
+        assert_eq!(settings["microMeet"]["providerId"], "shared-meet-1");
+    }
+
+    #[test]
+    fn local_provider_types_use_openai_compatible_endpoints() {
+        for (kind, base) in [
+            ("ollama", "http://localhost:11434/v1"),
+            ("lm-studio", "http://localhost:1234/v1"),
+        ] {
+            assert!(validate_provider_type(kind).is_ok());
+            assert!(!provider_requires_key(kind));
+            assert_eq!(
+                api_endpoint(base, "v1/models").unwrap(),
+                format!("{base}/models")
+            );
+            assert_eq!(
+                api_endpoint(base, "v1/chat/completions").unwrap(),
+                format!("{base}/chat/completions")
+            );
+        }
+    }
+
+    #[test]
     fn endpoint_keeps_existing_v1_prefix() {
         assert_eq!(
             api_endpoint("https://api.example.com/v1/", "v1/models").unwrap(),
             "https://api.example.com/v1/models"
         );
+    }
+
+    #[test]
+    fn transcription_endpoint_accepts_root_and_versioned_base() {
+        for base in [
+            "https://api.example.com",
+            "https://api.example.com/",
+            "https://api.example.com/v1",
+            "https://api.example.com/v1/",
+        ] {
+            assert_eq!(
+                api_endpoint(base, "v1/audio/transcriptions").unwrap(),
+                "https://api.example.com/v1/audio/transcriptions"
+            );
+        }
     }
 
     fn has_redirect_canary(mut reader: impl Read) -> std::io::Result<bool> {

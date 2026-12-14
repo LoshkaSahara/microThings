@@ -48,7 +48,6 @@ function resetControlsUi() {
   pauseButton.classList.remove('is-paused');
   panel.classList.remove('is-paused', 'is-busy');
   pauseLabel.textContent = 'Пауза';
-  pauseButton.title = 'Поставить запись на паузу';
   if (recordingIndicatorLabel) recordingIndicatorLabel.textContent = 'REC';
   setRecordingStatus('Запись');
   updateTimer();
@@ -84,7 +83,6 @@ pauseButton.addEventListener('click', async () => {
       activeMilliseconds += performance.now() - lastResumeAt;
       paused = true;
       pauseLabel.textContent = 'Продолжить';
-      pauseButton.title = 'Продолжить запись';
       panel.classList.add('is-paused');
       if (recordingIndicatorLabel) recordingIndicatorLabel.textContent = 'PAUSE';
       setRecordingStatus('Пауза', true);
@@ -92,7 +90,6 @@ pauseButton.addEventListener('click', async () => {
       paused = false;
       lastResumeAt = performance.now();
       pauseLabel.textContent = 'Пауза';
-      pauseButton.title = 'Поставить запись на паузу';
       panel.classList.remove('is-paused');
       if (recordingIndicatorLabel) recordingIndicatorLabel.textContent = 'REC';
       setRecordingStatus('Запись');

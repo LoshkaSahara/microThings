@@ -68,7 +68,7 @@ function toast(message) {
 }
 
 // ===== Модалка подтверждения (вместо window.confirm) =====
-// Возвращает null (отмена/Esc/клик мимо) или { checkbox } при подтверждении.
+// Возвращает null (отмена/Esc) или { checkbox } при подтверждении.
 function showConfirmModal({ title, description = '', checkboxLabel = null, checkboxChecked = false, confirmLabel = 'Удалить' }) {
   return new Promise((resolve) => {
     const root = $('#mm-modal-root');
@@ -100,7 +100,6 @@ function showConfirmModal({ title, description = '', checkboxLabel = null, check
     };
     const onKey = (event) => { if (event.key === 'Escape') finish(null); };
     document.addEventListener('keydown', onKey);
-    backdrop.addEventListener('click', (event) => { if (event.target === backdrop) finish(null); });
     // Крестик и кнопка «Отмена» — оба data-mm-action="cancel", вешаем на все.
     $$('[data-mm-action="cancel"]', root).forEach((btn) => btn.addEventListener('click', () => finish(null)));
     $('[data-mm-action="confirm"]', root)?.addEventListener('click', () => {
@@ -114,10 +113,18 @@ function initials(name) {
   return value === 'Я' ? 'Я' : value.slice(0, 1).toUpperCase() || '?';
 }
 
-function personColor(name) {
+function personStyle(name) {
   let h = 0;
   for (const c of String(name)) h = (h * 31 + c.codePointAt(0)) % 360;
-  return `hsl(${h} 45% 52%)`;
+  // Preserve the person's existing hue; choose black/white by relative luminance.
+  const channel = n => {
+    const k = (n + h / 30) % 12;
+    const rgb = .52 - .45 * .48 * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return rgb <= .04045 ? rgb / 12.92 : ((rgb + .055) / 1.055) ** 2.4;
+  };
+  const luminance = .2126 * channel(0) + .7152 * channel(8) + .0722 * channel(4);
+  const ink = (luminance + .05) / .05 >= 1.05 / (luminance + .05) ? '#000000' : '#FFFFFF';
+  return `background:hsl(${h} 45% 52%);--avatar-ink:${ink}`;
 }
 
 function formatClock(totalSeconds) {
@@ -393,7 +400,7 @@ function meetingItemHtml(m) {
       <span class="mm-mi-meta"><span>${formatTimeOfDay(m.startedAtMs)}</span><span>${m.durationSec > 0 ? formatDuration(m.durationSec) : '—'}</span>
         <span class="mm-mi-status ${badgeClass}">${icon(badgeIcon, 10)}${esc(badgeText)}</span></span>
       ${m.tags.length ? `<span class="mm-mi-tags">${tags.map((t) => `<span class="mm-mi-tag">${esc(t)}</span>`).join('')}${moreTags > 0 ? `<span class="mm-mi-more">+${moreTags}</span>` : ''}</span>` : ''}
-      ${m.people.length ? `<span class="mm-mi-people">${people.map((p) => `<span class="mm-mi-person"><span class="mm-avatar-mini" style="background:${personColor(p)}">${esc(initials(p))}</span>${esc(p)}</span>`).join('')}${morePeople > 0 ? `<span class="mm-mi-more">+${morePeople}</span>` : ''}</span>` : ''}
+      ${m.people.length ? `<span class="mm-mi-people">${people.map((p) => `<span class="mm-mi-person"><span class="mm-avatar-mini" style="${personStyle(p)}">${esc(initials(p))}</span>${esc(p)}</span>`).join('')}${morePeople > 0 ? `<span class="mm-mi-more">+${morePeople}</span>` : ''}</span>` : ''}
     </button>`;
 }
 
@@ -427,7 +434,7 @@ async function renderMeetingView() {
           <div style="flex:1;min-width:0"><input class="mm-title-input" id="mm-title-input" value="${esc(detail.title)}" title="${esc(detail.title)}" ${recordingNow ? 'readonly' : ''} aria-label="Название встречи" /></div>
           ${recordingNow ? '' : `<div class="mm-meeting-actions">
             <button class="mm-btn mm-btn-quiet" id="mm-export-btn" title="Сохранить встречу в Markdown">${icon('download', 15)}<span>Экспорт .md</span></button>
-            <button class="mm-btn mm-btn-quiet mm-btn-danger" id="mm-delete-btn" title="Удалить встречу">${icon('trash', 15)}<span>Удалить</span></button>
+            <button class="mm-btn mm-btn-quiet mm-btn-danger" id="mm-delete-btn">${icon('trash', 15)}<span>Удалить</span></button>
           </div>`}
         </div>
         <div class="mm-meeting-meta">
@@ -548,7 +555,7 @@ function chipRow(type, items) {
       <div class="mm-chips" data-type="${type}">
         ${items.map((value) => isTag
           ? `<span class="mm-chip tag">${esc(value)}<button class="mm-chip-remove" data-rm="${esc(value)}" title="Убрать тег" aria-label="Убрать тег ${esc(value)}">${icon('close', 12)}</button></span>`
-          : `<span class="mm-chip person"><span class="mm-avatar" style="background:${personColor(value)}">${esc(initials(value))}</span>${esc(value)}<button class="mm-chip-remove" data-rm="${esc(value)}" title="Убрать участника" aria-label="Убрать участника ${esc(value)}">${icon('close', 12)}</button></span>`).join('')}
+          : `<span class="mm-chip person"><span class="mm-avatar" style="${personStyle(value)}">${esc(initials(value))}</span>${esc(value)}<button class="mm-chip-remove" data-rm="${esc(value)}" title="Убрать участника" aria-label="Убрать участника ${esc(value)}">${icon('close', 12)}</button></span>`).join('')}
         <button class="mm-chip-add" data-add="${type}">${icon('plus', 13)} ${isTag ? 'Добавить тег' : 'Добавить участника'}</button>
       </div>
     </div>`;
@@ -752,7 +759,7 @@ function transcriptLineHtml(line) {
   const t = Number(line.tStartSec ?? line.t);
   return `
     <div class="mm-msg ${line.speaker === 'me' ? 'me' : ''}">
-      <span class="mm-avatar" style="background:${personColor(who)}">${esc(initials(who))}</span>
+      <span class="mm-avatar" style="${personStyle(who)}">${esc(initials(who))}</span>
       <div class="mm-msg-body">
         <span class="mm-msg-meta">${esc(who)}${Number.isFinite(t) ? `<span class="mm-msg-time">${formatClock(t)}</span>` : ''}</span>
         <div class="mm-bubble">${esc(line.text)}</div>
@@ -828,7 +835,7 @@ function renderAudioPlayersCard(detail) {
       <div class="mm-audio-track-head">
         <div class="mm-audio-track-source">${icon(track.kind === 'me' || track.kind === 'microphone' ? 'mic' : 'speaker', 16)}<span><strong>${esc(trackLabel(track.kind))}</strong><small>${esc(trackFileName(track.path))}</small></span></div>
         <span class="mm-audio-time" data-role="time">--:-- / --:--</span>
-        <button class="mm-audio-open" data-role="open" title="Открыть аудиофайл">${icon('folder', 17)}<span>Открыть файл</span></button>
+        <button class="mm-audio-open" data-role="open">${icon('folder', 17)}<span>Открыть файл</span></button>
       </div>
       <div class="mm-audio-track-body">
         <button class="mm-audio-play" data-role="play" title="Прослушать" aria-label="Воспроизвести">${icon('play', 16)}</button>
@@ -1297,7 +1304,7 @@ async function refreshConnectBanner() {
   let connected = null;
   try {
     const config = await invoke('micromeet_get_config');
-    connected = Boolean(config?.hasProvider && config?.hasApiKey);
+    connected = Boolean(config?.hasProvider && (config?.hasConnection ?? config?.hasApiKey));
   }
   catch { return; }
   const existing = $('#mm-connect-banner');
@@ -1307,7 +1314,7 @@ async function refreshConnectBanner() {
     banner.id = 'mm-connect-banner';
     banner.innerHTML = `
       <span class="mm-connect-icon" aria-hidden="true">${icon('sparkles', 20)}</span>
-      <div class="mm-connect-copy"><strong>Подключи провайдера ИИ</strong><span>Без провайдера с ключом расшифровка и сводки недоступны — аудио при этом записывается локально.</span></div>
+      <div class="mm-connect-copy"><strong>Подключи провайдера ИИ</strong><span>Без настроенного провайдера расшифровка и сводки недоступны — аудио при этом записывается локально.</span></div>
       <div class="mm-connect-actions"><button class="mm-btn mm-btn-quiet" id="mm-connect-open">Настроить</button></div>`;
     root.prepend(banner);
     $('#mm-connect-open').addEventListener('click', async () => {
@@ -1355,6 +1362,7 @@ async function initMicroMeetWindow() {
   }
   if (isDesktop) {
     try {
+      await listen('ai-providers-updated', () => void refreshConnectBanner());
       await listen('utility-hub-theme-changed', (event) => {
         const mode = event.payload?.themeMode;
         if (['system', 'light', 'dark'].includes(mode) && window.__MICROTHINGS_SET_THEME_MODE__) {

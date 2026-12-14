@@ -1057,7 +1057,7 @@ html {
 .microrecord-preview-lines i:nth-child(2) { width:91%; }
 .microrecord-preview-lines i:nth-child(3) { width:77%; }
 .microrecord-preview-lines i:nth-child(4) { width:85%; }
-.microrecord-preview-shade { position:absolute; inset:0; z-index:1; background:rgba(13,14,23,.72); backdrop-filter:blur(1px); opacity:0; transition:opacity .2s ease; }
+.microrecord-preview-shade { position:absolute; inset:0; z-index:1; background:rgba(13,14,23,var(--dim-alpha,.72)); backdrop-filter:blur(1px); opacity:0; }
 .microrecord-preview-shade.is-active { opacity:1; }
 .microrecord-preview-hud { position:absolute; z-index:2; top:9%; left:50%; width:56%; min-height:47%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:10px 12px; transform:translateX(-50%); border:1px solid #45475A; border-radius:8px; background:#1E1E2E; color:#CDD6F4; box-shadow:0 5px 15px #0005; text-align:center; }
 .microrecord-preview-brand { color:#CDD6F4; font-size:11px; font-weight:700; }
@@ -1777,3 +1777,26 @@ html[data-theme="dark"] .app-card.frame-snap { --card-accent: #FAB387; }
 .settings-body .setting-group-chip { width: 34px; height: 34px; flex-basis: 34px; }
 html[data-theme="dark"] .setting-group-head:hover { background: color-mix(in srgb, var(--app-accent, #89B4FA) 10%, var(--ui-panel)); }
 html[data-theme="dark"] .setting-group-state { background: var(--ui-surface-muted); }
+
+/* Hub navigation is one compact group, without category labels. */
+.sidebar > .nav-list { margin-top: 20px; gap: 5px; }
+.app-card :is(.app-brand-copy strong, .app-brand-copy small, .app-shortcut-label, .keycap, .key-plus, .app-card-open-hint) { transition-property: none !important; }
+.setting-group:not(.open) .setting-group-body { border-top-width: 0; }
+.setting-row:has(textarea[data-setting="quickChat.systemPrompt"]) { grid-template-columns: minmax(0, 1fr) minmax(200px, 1.35fr); }
+.setting-row:has(textarea[data-setting="quickChat.systemPrompt"]) .setting-control { min-width: 0; }
+/* Consistent right-side controls on the MicroMeet recording tab. */
+#mm-settings-content #mm-setting-mode, #mm-settings-content #mm-setting-language,
+#mm-settings-content #mm-setting-mic, #mm-settings-content #mm-setting-sys,
+#mm-settings-content #mm-setting-provider, #mm-settings-content #mm-setting-model,
+#mm-settings-content #mm-setting-transcription-model { width: 100%; max-width: none !important; }
+
+
+/* Fill colors stay identical in both themes; use foregrounds matched to them. */
+.app-card { --card-on: #FFFFFF; }
+.app-card:is(.record, .meet, .frame-snap) { --card-on: #11111B; }
+.app-card:not(.is-disabled):hover :is(.app-brand-copy strong, .app-brand-copy small, .app-shortcut-label, .keycap, .key-plus, .app-card-open-hint) { color: var(--card-on); }
+
+.dim-control { display:flex; align-items:center; gap:12px; width:min(240px,100%); }
+.dim-control input { min-width:0; flex:1; }
+.dim-control output { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums; }
+.microsnap-preview-shade { position:absolute; inset:0; border-radius:inherit; background:rgba(13,14,23,var(--dim-alpha,.42)); clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,22% 24%,22% 82%,84% 82%,84% 24%,22% 24%); pointer-events:none; }

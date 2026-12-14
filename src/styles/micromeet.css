@@ -647,3 +647,9 @@ body.mm-app-page { margin: 0; height: 100vh; overflow: hidden; background: trans
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+.mm-brand-icon img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.mm-brand-icon .mm-logo-mocha, html[data-theme="dark"] .mm-brand-icon .mm-logo-latte { display: none; }
+html[data-theme="dark"] .mm-brand-icon .mm-logo-mocha { display: block; }
+
+html[data-theme="dark"] .mm-brand-icon { background: var(--ui-panel); border-color: var(--ui-border); }

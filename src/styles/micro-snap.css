@@ -7,7 +7,7 @@
   --app-accent-soft: #FFF0E7;
   --app-accent-border: #F7C6A5;
   --app-on-accent: #FFFFFF;
-  --snap-dim: rgba(21, 18, 18, .42);
+  --snap-dim: rgba(21, 18, 18, var(--snap-alpha, .42));
 }
 :root[data-app="micro-snap"][data-theme="dark"] {
   --app-accent: #FAB387;
@@ -17,7 +17,7 @@
   --app-accent-soft: #49352D;
   --app-accent-border: #79513C;
   --app-on-accent: #1E1E2E;
-  --snap-dim: rgba(8, 8, 12, .48);
+  --snap-dim: rgba(8, 8, 12, var(--snap-alpha, .48));
 }
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; min-width: 0 !important; min-height: 0 !important; margin: 0; overflow: hidden; }
@@ -351,7 +351,7 @@ button { cursor: pointer; }
 [hidden] { display: none !important; }
 @media (max-width: 560px) {
   #snap-root .snap-toolbar-surface { gap: 4px; padding: 6px; }
-  #snap-root .snap-tool-grid { gap: 2px; }
+  #snap-root .snap-tool-grid { gap: 2px; flex-wrap: wrap; }
   #snap-root .snap-tool-button { width: 36px; height: 38px; min-width: 36px; min-height: 38px; }
   #snap-root .snap-tool-button .tool-icon { width: 28px; height: 28px; flex-basis: 28px; }
   #snap-root .snap-property-popover { width: min(340px, calc(100vw - 20px)); }
@@ -957,3 +957,10 @@ button { cursor: pointer; }
 .region-resize-handle[data-region-resize="w"] { left: 0; top: 50%; cursor: ew-resize; }
 #screen-crop-preview { position: absolute; z-index: 5; border: 2px dashed #1E66F5; background: rgba(30,102,245,.13); pointer-events: none; box-sizing: border-box; }
 #screen-crop-preview[hidden] { display: none; }
+
+.screen-shade { animation: none !important; transition: none !important; }
+/* The ready frame and its dim layer become visible together, without a fade. */
+#snap-root, #snap-root .visual-layer, #snap-root .screen-shade {
+  animation: none !important;
+  transition: none !important;
+}

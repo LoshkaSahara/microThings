@@ -31,7 +31,7 @@ function checkSender(record, event) {
 
 function recipients(label, event) {
   if (label === 'main' && event === 'utility-hub-theme-changed') return () => true;
-  if (label === 'main' && event === 'ai-providers-updated') return target => target === 'quick-chat';
+  if (label === 'main' && event === 'ai-providers-updated') return target => ['quick-chat', 'micro-meet'].includes(target);
   if (label === 'micro-meet' && event === 'micromeet-config-updated') return target => target === 'main';
   if (isOverlay(label) && event === 'capture-audio-options-changed') return isOverlay;
   throw new Error('Событие недоступно из этого окна');

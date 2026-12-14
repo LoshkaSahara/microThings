@@ -911,7 +911,7 @@ fn micro_record_audio_devices(app: &AppHandle) -> (String, String) {
     (read("systemAudioDevice"), read("microphoneDevice"))
 }
 
-fn capture_theme_initialization(app: &AppHandle) -> (serde_json::Value, bool, bool, bool) {
+fn capture_theme_initialization(app: &AppHandle) -> (serde_json::Value, bool, bool, u64) {
     let settings = app
         .path()
         .app_config_dir()
@@ -948,9 +948,20 @@ fn capture_theme_initialization(app: &AppHandle) -> (serde_json::Value, bool, bo
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
     let dim_screen = settings
-        .pointer("/microRecord/dimScreen")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(true);
+        .pointer("/microRecord/dimPercent")
+        .and_then(serde_json::Value::as_u64)
+        .filter(|value| *value <= 100)
+        .unwrap_or_else(|| {
+            if settings
+                .pointer("/microRecord/dimScreen")
+                .and_then(serde_json::Value::as_bool)
+                == Some(false)
+            {
+                0
+            } else {
+                72
+            }
+        });
     let init = serde_json::json!({"__MICROCAPTURE_THEME_MODE__": theme_mode,"__MICROCAPTURE_INITIAL_THEME__": if dark { "dark" } else { "light" }});
     (init, system_audio, microphone_audio, dim_screen)
 }
@@ -1149,7 +1160,8 @@ pub fn open_capture_overlay(app: &AppHandle) -> Result<(), String> {
             "showHud": show_hud,
             "systemAudio": system_audio,
             "microphoneAudio": microphone_audio,
-            "dimScreen": dim_screen,
+            "dimScreen": dim_screen > 0,
+            "dimPercent": dim_screen,
             "position": { "x": position.x, "y": position.y },
             "size": { "width": size.width, "height": size.height },
             "scaleFactor": scale,
@@ -1417,7 +1429,8 @@ pub fn capture_overlay_webview_ready(app: AppHandle, overlay_label: String) -> R
         "showHud": show_hud,
         "systemAudio": system_audio,
         "microphoneAudio": microphone_audio,
-        "dimScreen": dim_screen,
+        "dimScreen": dim_screen > 0,
+            "dimPercent": dim_screen,
         "position": { "x": position.x, "y": position.y },
         "size": { "width": size.width, "height": size.height },
         "scaleFactor": scale,

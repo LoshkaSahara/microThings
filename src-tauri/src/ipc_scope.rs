@@ -150,6 +150,7 @@ pub fn command_allowed(command: &str, window: &str) -> bool {
         | "copy_micro_snap_frame"
         | "close_micro_snap"
         | "micro_snap_overlay_ready"
+        | "save_micro_snap_preferences"
         | "micro_snap_session_ready" => matches!(role, "micro-snap-*"),
         "cancel_capture_selection" => matches!(role, "capture-controls" | "capture-overlay-*"),
         "list_capture_monitors"
@@ -255,6 +256,15 @@ mod tests {
         assert!(!command_allowed("generate_ai_response", "micro-capture"));
         assert!(!command_allowed("microdictate_start", "micro-snap-overlay"));
         assert!(!command_allowed("future_command", "main"));
+        assert!(!command_allowed(
+            "save_micro_snap_preferences",
+            "quick-chat"
+        ));
+        assert!(!command_allowed("save_micro_snap_preferences", "main"));
+        assert!(command_allowed(
+            "save_micro_snap_preferences",
+            "micro-snap-overlay-display2"
+        ));
         assert!(!command_allowed("load_settings", "unknown"));
         for (command, caller) in [
             ("start_region_recording", "capture-overlay-DISPLAY2"),

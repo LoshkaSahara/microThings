@@ -10,7 +10,7 @@ const boundedInteger = (value, min, max, fallback) => {
 };
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 const SAFE_PROVIDER_ID = /^[A-Za-z0-9_-]{1,100}$/;
-const PROVIDER_TYPES = new Set(['openai', 'claude', 'openai-format']);
+const PROVIDER_TYPES = new Set(['openai', 'claude', 'openai-format', 'ollama', 'lm-studio']);
 const COMMAND_SCOPES = new Set(['context', 'message', 'both']);
 const PRESET_COMMAND_IDS = new Set(['simple', 'longer', 'proofread', 'rewrite', 'summary', 'translate']);
 
@@ -41,7 +41,7 @@ export function sanitizeProviderList(value) {
   if (!Array.isArray(value)) return [];
   const seen = new Set();
   const result = [];
-  for (const item of value.slice(0, 50)) {
+  for (const item of value.slice(0, 200)) {
     if (!isRecord(item)) continue;
     const id = boundedString(item.id, 100);
     const type = item.type;
@@ -160,4 +160,9 @@ export function sanitizeSettingsForChat(incoming, defaults = {}) {
     },
     quickChat: sanitizeQuickChatSettings(source.quickChat, safeDefaults.quickChat),
   };
+}
+
+// Persist integer percentages; retain the old toggle's 0/72 default.
+export function normalizeDimPercent(value, fallback = 42) {
+  return Number.isInteger(value) ? Math.min(100, Math.max(0, value)) : fallback;
 }

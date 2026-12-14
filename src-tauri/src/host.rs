@@ -144,6 +144,9 @@ impl Window {
     pub fn set_focus(&self) -> Result<(), String> {
         self.action("set_focus", ()).map(drop)
     }
+    pub fn is_focused(&self) -> Result<bool, String> {
+        decode(self.action("is_focused", ())?)
+    }
     pub fn is_visible(&self) -> Result<bool, String> {
         decode(self.action("is_visible", ())?)
     }

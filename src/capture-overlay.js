@@ -59,8 +59,10 @@ let audioOptions = {
   microphoneAudio: initialOverlay.microphoneAudio ?? false,
 };
 
-function applyDimmingOption(enabled) {
-  dimScreen = enabled !== false;
+function applyDimmingOption(enabled, percent) {
+  const value = Number.isInteger(percent) ? Math.max(0, Math.min(100, percent)) : (enabled === false ? 0 : 72);
+  document.documentElement.style.setProperty('--dim-alpha', String(value / 100));
+  dimScreen = value > 0;
   shade?.classList.toggle('is-active', dimScreen);
   box?.classList.toggle('is-dimmed', dimScreen);
 }
@@ -78,7 +80,7 @@ async function logOverlayDiagnostic(message) {
 }
 
 applyAudioOptions(audioOptions);
-applyDimmingOption(initialOverlay.dimScreen !== false);
+applyDimmingOption(initialOverlay.dimScreen, initialOverlay.dimPercent);
 
 function showError(message) {
   errorLabel.textContent = message;
@@ -167,7 +169,7 @@ async function resetSelectionUi(payload = initialOverlay, options = {}) {
     systemAudio: payload?.systemAudio ?? initialOverlay.systemAudio ?? true,
     microphoneAudio: payload?.microphoneAudio ?? initialOverlay.microphoneAudio ?? false,
   });
-  applyDimmingOption(payload?.dimScreen ?? initialOverlay.dimScreen ?? true);
+  applyDimmingOption(payload?.dimScreen ?? initialOverlay.dimScreen ?? true, payload?.dimPercent ?? initialOverlay.dimPercent);
 
   // Release a stale pointer capture as well as clearing the rectangle. This is
   // important for reused secondary-monitor renderers, which keep their own DOM

@@ -27,6 +27,10 @@ pub async fn dispatch(
             close_micro_snap(window)?;
             Ok(Value::Null)
         }
+        "save_micro_snap_preferences" => {
+            snap_preferences::save(window, arg(&mut args, "tool")?, arg(&mut args, "patch")?)?;
+            Ok(Value::Null)
+        }
         "micro_snap_overlay_ready" => {
             micro_snap_overlay_ready(window)?;
             Ok(Value::Null)

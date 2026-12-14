@@ -1,6 +1,7 @@
 import { invoke, listen } from './desktop.js';
 import { applyMicroCaptureIcons } from './microcapture-icons.js';
-import { resizeRegion, translateAnnotation, boundedScreenRect } from './snap-geometry.js';
+import { visualPreferencePatch, mergeToolPreferences, applyToolPreferences } from './snap-preferences.js';
+import { resizeRegion, translateAnnotation, boundedScreenRect, distanceToSegment, strokeSegment } from './snap-geometry.js';
 
 const init = window.__MICROSNAP_INIT__ || {};
 const root = document.getElementById('snap-root');
@@ -34,6 +35,31 @@ let regionResize = null;
 const screenCropPreview = document.getElementById('screen-crop-preview');
 let activeDraw = null;
 let activeTool = 'select';
+let toolPreferences = {};
+let preferenceTimer;
+let preferenceWrites = Promise.resolve();
+const pendingPreferences = new Map();
+function rememberToolProperties(item, patch) {
+  const visual = visualPreferencePatch(patch);
+  if (!Object.keys(visual).length) return;
+  const tool = item.preferenceTool || item.type;
+  toolPreferences = mergeToolPreferences(toolPreferences, tool, visual);
+  pendingPreferences.set(tool, {...pendingPreferences.get(tool), ...visual});
+  clearTimeout(preferenceTimer);
+  preferenceTimer = setTimeout(flushToolPreferences, 150);
+}
+function flushToolPreferences() {
+  clearTimeout(preferenceTimer);
+  const pending = [...pendingPreferences];
+  pendingPreferences.clear();
+  for (const [tool, patch] of pending) {
+    preferenceWrites = preferenceWrites.then(() => invoke('save_micro_snap_preferences', {tool, patch})).catch(error => {
+      showError('Не удалось сохранить параметры инструмента.');
+      console.warn('[microSnap] preferences save failed:', error);
+    });
+  }
+  return preferenceWrites;
+}
 let annotationTransform = null;
 let annotations = [];
 let selectedAnnotationIndex = -1;
@@ -57,6 +83,7 @@ const MAX_UNDO_STEPS = 100;
 const TOOL_META = {
   select: { label: 'Выбор', icon: 'cursor', color: '#1E66F5' },
   text: { label: 'Текст', icon: 'text', color: '#000000' },
+  line: { label: 'Линия', icon: 'minus', color: '#e5484d' },
   arrow: { label: 'Стрелка', icon: 'arrowUpRight', color: '#e5484d' },
   shape: { label: 'Фигура', icon: 'figure', color: '#e5484d' },
   blur: { label: 'Размытие', icon: 'blur', color: '#e5484d' },
@@ -71,13 +98,13 @@ const TOOL_META = {
 const TOOL_SHORTCUTS = new Map();
 document.querySelectorAll('.snap-tool-button[data-tool]').forEach((button, index) => {
   // Десятая кнопка получает хоткей «0» (клавиши «10» не существует).
-  const key = index === 9 ? '0' : String(index + 1);
+  const key = button.dataset.tool === 'line' ? 'l' : index === 9 ? '0' : String(index + 1);
   TOOL_SHORTCUTS.set(key, button.dataset.tool);
-  button.setAttribute('aria-keyshortcuts', key);
+  button.setAttribute('aria-keyshortcuts', key.toUpperCase());
   const badge = button.querySelector('.snap-shortcut');
-  if (badge) badge.textContent = key;
+  if (badge) badge.textContent = key.toUpperCase();
   const label = TOOL_META[button.dataset.tool]?.label || button.dataset.tool;
-  button.title = `${label} (${key})`;
+  button.title = `${label} (${key.toUpperCase()})`;
 });
 
 
@@ -406,11 +433,13 @@ function drawAnnotation(context, item) {
         context.strokeStyle = color; context.lineWidth = Math.max(1, size / 18); context.setLineDash([]); context.stroke();
       }
     });
-  } else if (item.type === 'arrow') {
-    context.beginPath(); context.moveTo(item.x1, item.y1); context.lineTo(item.x2, item.y2); context.stroke();
-    const head = Math.max(15, Math.min(32, context.canvas.width * .025, lineWidth * 4));
-    drawArrowHead(context, item.x1, item.y1, item.x2, item.y2, item.endCap || 'arrow', head);
-    if (item.startCap && item.startCap !== 'none') drawArrowHead(context, item.x2, item.y2, item.x1, item.y1, item.startCap, head);
+  } else if (item.type === 'arrow' || item.type === 'line') {
+    strokeSegment(context, item);
+    if (item.type === 'arrow') {
+      const head = Math.max(15, Math.min(32, context.canvas.width * .025, lineWidth * 4));
+      drawArrowHead(context, item.x1, item.y1, item.x2, item.y2, item.endCap || 'arrow', head);
+      if (item.startCap && item.startCap !== 'none') drawArrowHead(context, item.x2, item.y2, item.x1, item.y1, item.startCap, head);
+    }
   } else if (item.type === 'shape') {
     traceShape(context, item);
     if (item.fillEnabled ?? item.fillMode === 'colored') {
@@ -640,10 +669,8 @@ function findAnnotationAtPoint(point) {
   const context = annotationCanvas.getContext('2d');
   for (let index = annotations.length - 1; index >= 0; index -= 1) {
     const item = annotations[index]; const bounds = annotationBounds(item, context); const padding = Math.max(9, (Number(item.lineWidth) || 3) + 5);
-    if (item.type === 'arrow') {
-      const dx = item.x2 - item.x1, dy = item.y2 - item.y1, lengthSquared = dx * dx + dy * dy || 1;
-      const t = clamp(((point.x - item.x1) * dx + (point.y - item.y1) * dy) / lengthSquared, 0, 1);
-      if (Math.hypot(point.x - (item.x1 + t * dx), point.y - (item.y1 + t * dy)) <= padding * 1.6) return index;
+    if (item.type === 'arrow' || item.type === 'line') {
+      if (distanceToSegment(point, item) <= padding * 1.6) return index;
     } else if (point.x >= bounds.left - padding && point.x <= bounds.right + padding && point.y >= bounds.top - padding && point.y <= bounds.bottom + padding) return index;
   }
   return -1;
@@ -876,6 +903,7 @@ function updateSelectedAnnotation(patch, historyKey = 'property') {
   if (!item) return;
   pushUndoState(historyKey);
   Object.assign(item, patch);
+  rememberToolProperties(item, patch);
   syncInspectorChoices(item);
   renderAnnotations();
 }
@@ -911,7 +939,7 @@ function saveTextEntry() {
     openPropertyPopover();
     setTool('select');
   } else if (text && pendingText) {
-    const item = { type: 'text', x: pendingText.x, y: pendingText.y, text, color: '#000000', fontFamily: 'Arial, sans-serif', fontSize: Math.max(22, Math.round(annotationCanvas.width / 32)), bold: true, italic: false, underline: false, textAlign: 'center', textVerticalAlign: 'middle', backgroundEnabled: false, backgroundColor: '#E9D5FF', backgroundOpacity: .86, backgroundFillStyle: 'solid', opacity: 100 };
+    const item = applyToolPreferences({ type: 'text', x: pendingText.x, y: pendingText.y, text, color: '#000000', fontFamily: 'Arial, sans-serif', fontSize: Math.max(22, Math.round(annotationCanvas.width / 32)), bold: true, italic: false, underline: false, textAlign: 'center', textVerticalAlign: 'middle', backgroundEnabled: false, backgroundColor: '#E9D5FF', backgroundOpacity: .86, backgroundFillStyle: 'solid', opacity: 100 }, toolPreferences);
     pushUndoState('create-text', true); annotations.push(item); selectedAnnotationIndex = annotations.length - 1; renderAnnotations(); updatePropertyPanel();
     // ShareX behavior: new element's properties show immediately.
     openPropertyPopover();
@@ -920,7 +948,7 @@ function saveTextEntry() {
   }
   closeTextEntry();
 }
-function newDrawItem(tool, point) {
+function defaultDrawItem(tool, point) {
   const meta = TOOL_META[tool];
   const paintColor = '#e5484d';
   const baseWidth = tool === 'highlight' ? 14 : Math.max(2, Math.round(annotationCanvas.width / 650));
@@ -933,9 +961,13 @@ function newDrawItem(tool, point) {
   return base;
 }
 
+function newDrawItem(tool, point) {
+  return applyToolPreferences(defaultDrawItem(tool, point), toolPreferences, tool);
+}
+
 // Общий конструктор элемента-картинки (из буфера или вырезанной с экрана).
-function makeImageItem(x1, y1, x2, y2, src) {
-  return { type: 'image', x1, y1, x2, y2, src, color: '#e5484d', strokeColor: '#e5484d', borderColor: '#e5484d', borderEnabled: false, borderWidth: 3, borderStyle: 'solid', lineWidth: 3, lineStyle: 'solid', opacity: 100, fillEnabled: false, fillColor: '#E9D5FF', fillOpacity: .18, fillStyle: 'solid', backgroundEnabled: false, backgroundColor: '#E9D5FF', backgroundOpacity: .86, backgroundFillStyle: 'solid', strokeEnabled: true, shapeType: 'rectangle', radius: 0, blurShape: 'rectangle', blurType: 'blur' };
+function makeImageItem(x1, y1, x2, y2, src, preferenceTool = 'image') {
+  return applyToolPreferences({ preferenceTool, type: 'image', x1, y1, x2, y2, src, color: '#e5484d', strokeColor: '#e5484d', borderColor: '#e5484d', borderEnabled: false, borderWidth: 3, borderStyle: 'solid', lineWidth: 3, lineStyle: 'solid', opacity: 100, fillEnabled: false, fillColor: '#E9D5FF', fillOpacity: .18, fillStyle: 'solid', backgroundEnabled: false, backgroundColor: '#E9D5FF', backgroundOpacity: .86, backgroundFillStyle: 'solid', strokeEnabled: true, shapeType: 'rectangle', radius: 0, blurShape: 'rectangle', blurType: 'blur' }, toolPreferences, preferenceTool);
 }
 // Вырезает выбранную область в картинку-элемент. Координаты области —
 // экранные (screenX*), относительно видимого снимка: область можно тянуть
@@ -959,7 +991,7 @@ function commitScreenImageCrop(drawItem) {
   const placeHeight = Math.max(1, Math.round(crop.height * placeScale));
   const x1 = clamp(crop.left - origin.left, 0, Math.max(0, annotationCanvas.width - placeWidth));
   const y1 = clamp(crop.top - origin.top, 0, Math.max(0, annotationCanvas.height - placeHeight));
-  const item = makeImageItem(x1, y1, x1 + placeWidth, y1 + placeHeight, cropped.toDataURL('image/png'));
+  const item = makeImageItem(x1, y1, x1 + placeWidth, y1 + placeHeight, cropped.toDataURL('image/png'), 'screen-image');
   pushUndoState('create-screen-image', true);
   annotations.push(item);
   selectedAnnotationIndex = annotations.length - 1;
@@ -1554,7 +1586,7 @@ document.getElementById('annotation-underline').addEventListener('click', event 
 });
 propertyColor.addEventListener('input', event => {
   const item = annotations[selectedAnnotationIndex]; if (!item) return;
-  const patch = item.type === 'arrow'
+  const patch = ['arrow','line'].includes(item.type)
     ? { color: event.target.value, borderColor: event.target.value, borderEnabled: true }
     : { color: event.target.value };
   document.getElementById('annotation-color-value').textContent = event.target.value.toUpperCase();
@@ -1563,7 +1595,7 @@ propertyColor.addEventListener('input', event => {
 document.getElementById('annotation-border-color').addEventListener('input', event => {
   document.getElementById('annotation-border-enabled').checked = true;
   const item = annotations[selectedAnnotationIndex];
-  const patch = item?.type === 'arrow'
+  const patch = ['arrow','line'].includes(item?.type)
     ? { color: event.target.value, borderColor: event.target.value, borderEnabled: true }
     : { borderColor: event.target.value, borderEnabled: true };
   updateSelectedAnnotation(patch, 'border-color');
@@ -1667,6 +1699,9 @@ propertyPanel.querySelectorAll('[data-border-style]').forEach(button => button.a
   updateSelectedAnnotation({ borderStyle: style, borderEnabled: true }, 'border-style');
 }));
 initializeInspectorSelectMenus();
+propertyPanel.addEventListener('change', () => { void flushToolPreferences(); });
+propertyPanel.addEventListener('click', () => { void flushToolPreferences(); });
+propertyPanel.addEventListener('pointerup', () => { void flushToolPreferences(); });
 
 function deleteSelectedAnnotation() {
   if (selectedAnnotationIndex < 0 || !annotations[selectedAnnotationIndex]) return;
@@ -1679,7 +1714,7 @@ document.getElementById('property-delete').addEventListener('click', deleteSelec
 async function cancelCapture() {
   if (copyInProgress) return; closeTextEntry();
   root.style.visibility = 'hidden';
-  try { await invoke('close_micro_snap'); } catch (error) { root.style.visibility = 'visible'; showError(`Не удалось закрыть microSnap: ${error}`); }
+  try { await flushToolPreferences(); await invoke('close_micro_snap'); } catch (error) { root.style.visibility = 'visible'; showError(`Не удалось закрыть microSnap: ${error}`); }
 }
 async function copyCapture() {
   if (copyInProgress || !selection || region.hidden || !revealCanvas.width || !revealCanvas.height) return;
@@ -1712,6 +1747,7 @@ async function copyCapture() {
     const ipcMs = performance.now() - ipcStarted;
     console.info(`[microSnap][COPY] clipboard-ipc=${ipcMs.toFixed(1)}ms total=${(performance.now() - totalStarted).toFixed(1)}ms`);
     root.style.visibility = 'hidden';
+    await flushToolPreferences();
     await invoke('close_micro_snap');
   } catch (error) {
     copyInProgress = false; elementsPanel.style.pointerEvents = ''; propertyPanel.style.pointerEvents = '';
@@ -1728,7 +1764,8 @@ window.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !editing) { event.preventDefault(); copyCapture(); return; }
   const deleteEditing = active?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(active?.tagName);
   if (!deleteEditing && ['Delete', 'Backspace'].includes(event.key) && selectedAnnotationIndex >= 0) { event.preventDefault(); deleteSelectedAnnotation(); return; }
-  if (!editing && TOOL_SHORTCUTS.has(event.key)) setTool(TOOL_SHORTCUTS.get(event.key));
+  const shortcut = event.code === 'KeyL' ? 'l' : event.key.toLowerCase();
+  if (!editing && !event.ctrlKey && !event.metaKey && !event.altKey && TOOL_SHORTCUTS.has(shortcut)) setTool(TOOL_SHORTCUTS.get(shortcut));
 });
 root.addEventListener('pointercancel', () => {
   if (regionResize?.changed) undoLastAction();
@@ -1799,6 +1836,11 @@ function loadLegacyScreenshot(dataUrl) {
 
 function startSession(nextInit = {}) {
   sessionSequence += 1;
+  // Native snapshot contains preferences shared by all display-specific renderers.
+  // Pending local changes win if a new session arrives before the debounce expires.
+  toolPreferences = nextInit.toolPreferences || {};
+  for (const [tool, patch] of pendingPreferences) toolPreferences = mergeToolPreferences(toolPreferences, tool, patch);
+  void flushToolPreferences();
   clipboardImageCache.clear();
   sourceReadySequence = -1;
   sessionAckSequence = -1;
@@ -1808,6 +1850,8 @@ function startSession(nextInit = {}) {
   // screenshot has decoded.
   root.style.visibility = 'hidden';
   console.info('[microSnap][WEBVIEW] startSession received; preparing screenshot frame');
+  if (Number.isInteger(nextInit.dimPercent)) document.documentElement.style.setProperty('--snap-alpha', String(clamp(nextInit.dimPercent, 0, 100) / 100));
+  else document.documentElement.style.removeProperty('--snap-alpha');
   mode = nextInit.mode === 'editor' ? 'editor' : 'select'; selection = null; dragStart = null; regionResize = null; screenCropPreview.hidden = true; activeDraw = null; annotationTransform = null; annotations = []; undoStack.length = 0; lastUndoKey = ''; lastUndoAt = 0; selectedAnnotationIndex = -1; pendingText = null; copyInProgress = false; stepCounter = 1; sourceRect = null;
   closeTextEntry(); root.classList.toggle('editor-mode', mode === 'editor'); root.classList.toggle('select-mode', mode === 'select');
   editorHeader.hidden = mode !== 'editor'; document.querySelector('.screen-shade').hidden = mode === 'editor'; selectionHint.hidden = mode === 'editor';

@@ -37,7 +37,7 @@ function formatSeconds(total) {
 /** Сообщить бэкенду фактическую ширину пилюли — нужно для зеркалирования у края экрана. */
 function reportLayout() {
   if (!isDesktop) return;
-  const width = Math.ceil(widget.getBoundingClientRect().width);
+  const width = Math.ceil(widget.offsetWidth);
   invoke('microdictate_report_layout', { width }).catch(() => {});
 }
 

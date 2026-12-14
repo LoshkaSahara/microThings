@@ -95,6 +95,21 @@ fn run(target: ShortcutTarget, pressed: bool) -> Result<(), String> {
         return Ok(());
     }
     let app = AppHandle;
+    let enabled = match target {
+        ShortcutTarget::QuickChat => setting_bool(&app, "/apps/aiQuickChat", true),
+        ShortcutTarget::MicroRecord => micro_record_enabled(&app),
+        ShortcutTarget::MicroMeet | ShortcutTarget::MicroDictate => {
+            setting_bool(&app, "/apps/microMeet", true)
+        }
+        ShortcutTarget::MicroSnap => setting_bool(&app, "/apps/microSnap", false),
+    };
+    if !enabled {
+        // A release may still need to finish a dictation started before disabling Meet.
+        if target == ShortcutTarget::MicroDictate && !pressed && micro_dictate::is_active(&app) {
+            return micro_dictate::microdictate_finish(app);
+        }
+        return Ok(());
+    }
     match target {
         ShortcutTarget::MicroSnap if pressed => micro_snap::open_micro_snap(&app),
         ShortcutTarget::MicroDictate if stored_micro_dictate_push_to_talk(&app) => {

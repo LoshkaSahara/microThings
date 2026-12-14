@@ -48,11 +48,7 @@ fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn load_settings_value(app: &AppHandle) -> Value {
-    settings_path(app)
-        .ok()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_else(|| json!({}))
+    crate::load_settings(app.clone()).unwrap_or_else(|_| json!({}))
 }
 
 fn meet_settings_value(app: &AppHandle) -> Value {
@@ -130,11 +126,11 @@ fn read_meet_settings(app: &AppHandle) -> MeetSettings {
 
 // ===== Провайдеры ИИ (общий реестр с microChat) =====
 
-/// Найти провайдера в собственном реестре microMeet (settings.microMeet.providers).
+/// Найти провайдера в общем реестре settings.providers.
 /// Возвращает (тип, base_url).
 fn resolve_provider(app: &AppHandle, provider_id: &str) -> Result<(String, String), String> {
-    let meet = meet_settings_value(app);
-    let provider = meet
+    let shared = load_settings_value(app);
+    let provider = shared
         .get("providers")
         .and_then(Value::as_array)
         .and_then(|items| {
@@ -143,7 +139,7 @@ fn resolve_provider(app: &AppHandle, provider_id: &str) -> Result<(String, Strin
                 .find(|item| item.get("id").and_then(Value::as_str) == Some(provider_id))
         })
         .ok_or_else(|| {
-            "Провайдер не найден. Выбери его в Настройки → microMeet → Подключение.".to_string()
+            "Провайдер не найден. Добавь его в Настройки → Общие и выбери на вкладке microMeet → Запись.".to_string()
         })?;
     let provider_type = provider
         .get("type")
@@ -167,7 +163,7 @@ fn transcription_ready(app: &AppHandle, settings: &MeetSettings) -> bool {
     match resolve_provider(app, &settings.provider_id) {
         Ok((provider_type, _)) if provider_type != "claude" => {
             ai_providers::provider_api_key(&settings.provider_id)
-                .map(|key| key.is_some())
+                .map(|key| key.is_some() || !ai_providers::provider_requires_key(&provider_type))
                 .unwrap_or(false)
         }
         _ => false,
@@ -854,7 +850,7 @@ pub(crate) struct TranscribeConfig {
     pub model: String,
 }
 
-/// Конфигурация расшифровки для диктовки: тот же провайдер и модель ASR, что у встреч.
+/// Конфигурация расшифровки для диктовки: общий провайдер, отдельная ASR-модель с fallback на встречи.
 pub(crate) fn dictate_transcribe_config(app: &AppHandle) -> Result<TranscribeConfig, String> {
     let settings = read_meet_settings(app);
     if settings.transcription_mode != "server" || settings.provider_id.is_empty() {
@@ -866,19 +862,29 @@ pub(crate) fn dictate_transcribe_config(app: &AppHandle) -> Result<TranscribeCon
     let (provider_type, base_url) = resolve_provider(app, &settings.provider_id)?;
     if provider_type == "claude" {
         return Err(
-            "Провайдер Claude не принимает аудио. Для диктовки выбери OpenAI или OpenAI-format."
+            "Провайдер Claude не принимает аудио. Выбери провайдера с поддержкой /v1/audio/transcriptions."
                 .into(),
         );
     }
     let api_key = ai_providers::provider_api_key(&settings.provider_id)
         .map_err(|error| format!("Не удалось прочитать ключ провайдера: {error}"))?
-        .ok_or_else(|| "У провайдера нет ключа API — добавь его в настройках.".to_string())?;
+        .unwrap_or_default();
+    if api_key.is_empty() && ai_providers::provider_requires_key(&provider_type) {
+        return Err("У провайдера нет ключа API — добавь его в общих настройках.".into());
+    }
+    let model = load_settings_value(app)
+        .pointer("/microDictate/transcriptionModel")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+        .unwrap_or(settings.transcription_model);
     Ok(TranscribeConfig {
         client: ai_providers::http_client()?,
         base_url,
         api_key,
         language: settings.language,
-        model: settings.transcription_model,
+        model,
     })
 }
 
@@ -1192,7 +1198,7 @@ pub(crate) async fn transcribe_chunk_request(
     wav: Vec<u8>,
 ) -> Result<String, String> {
     let _request_permit = crate::resource_limits::request_permit()?;
-    ai_providers::validate_api_base(base_url)?;
+    let url = ai_providers::api_endpoint(base_url, "v1/audio/transcriptions")?;
     let part = reqwest::multipart::Part::bytes(wav)
         .file_name("chunk.wav")
         .mime_str("audio/wav")
@@ -1210,23 +1216,27 @@ pub(crate) async fn transcribe_chunk_request(
     if let Some(prompt) = prompt.map(str::trim).filter(|prompt| !prompt.is_empty()) {
         form = form.text("prompt", prompt.to_string());
     }
-    let url = format!("{}/audio/transcriptions", base_url);
-    let response = client
-        .post(&url)
-        .bearer_auth(api_key)
-        .multipart(form)
-        .send()
-        .await
-        .map_err(|_| {
-            "Не удалось подключиться к серверу расшифровки. Проверь адрес, сеть и сертификат HTTPS."
-                .to_string()
-        })?;
+    let request = client.post(&url);
+    let request = if api_key.is_empty() {
+        request
+    } else {
+        request.bearer_auth(api_key)
+    };
+    let response = request.multipart(form).send().await.map_err(|_| {
+        "Не удалось подключиться к серверу расшифровки. Проверь адрес, сеть и сертификат HTTPS."
+            .to_string()
+    })?;
     let status = response.status();
     let body = crate::resource_limits::response_text(response).await?;
     if !status.is_success() {
         return Err(format!(
-            "Сервер расшифровки вернул HTTP {}",
-            status.as_u16()
+            "Сервер расшифровки вернул HTTP {}{}",
+            status.as_u16(),
+            if status.as_u16() == 404 {
+                ". Проверь Base URL и поддержку /v1/audio/transcriptions выбранным сервером."
+            } else {
+                ""
+            }
         ));
     }
     let parsed: Value = serde_json::from_str(&body)
@@ -1278,8 +1288,11 @@ fn spawn_transcription_workers(app: AppHandle, queue: Arc<TranscribeQueue>, work
                             } else {
                                 ai_providers::provider_api_key(&settings.provider_id)
                                     .ok()
-                                    .flatten()
-                                    .map(|key| (base_url, key))
+                                    .and_then(|key| {
+                                        if key.is_some() || !ai_providers::provider_requires_key(&provider_type) {
+                                            Some((base_url, key.unwrap_or_default()))
+                                        } else { None }
+                                    })
                             }
                         })
                     };
@@ -1596,7 +1609,10 @@ async fn generate_summary(app: AppHandle, meeting_id: String) -> Result<(), Stri
         set_summary_failed(&app, &meeting_id, &error);
         return Err(error);
     }
-    if ai_providers::provider_api_key(&settings.provider_id)?.is_none() {
+    let (provider_type, _) = resolve_provider(&app, &settings.provider_id)?;
+    if ai_providers::provider_requires_key(&provider_type)
+        && ai_providers::provider_api_key(&settings.provider_id)?.is_none()
+    {
         let error = "Не задан ключ API провайдера (Настройки → Подключение).".to_string();
         set_summary_failed(&app, &meeting_id, &error);
         return Err(error);
@@ -3107,10 +3123,16 @@ pub fn micromeet_get_config(app: AppHandle) -> Result<Value, String> {
     } else {
         ai_providers::provider_api_key(&settings.provider_id)?.is_some()
     };
-    // Реестр провайдеров microMeet хранится в settings.json (settings.microMeet.providers);
-    // отдаём его фронту, чтобы селекты моделей работали в любом окне (хаб и microMeet).
+    let has_connection = if settings.provider_id.is_empty() {
+        false
+    } else {
+        resolve_provider(&app, &settings.provider_id)
+            .map(|(kind, _)| has_api_key || !ai_providers::provider_requires_key(&kind))
+            .unwrap_or(false)
+    };
+    // Общий реестр, только метаданные (без ключей).
     let mut providers = Vec::new();
-    if let Some(items) = meet_settings_value(&app)
+    if let Some(items) = load_settings_value(&app)
         .get("providers")
         .and_then(Value::as_array)
     {
@@ -3158,6 +3180,7 @@ pub fn micromeet_get_config(app: AppHandle) -> Result<Value, String> {
             .unwrap_or_default(),
         "hasProvider": !settings.provider_id.is_empty(),
         "hasApiKey": has_api_key,
+        "hasConnection": has_connection,
         "providers": providers,
     }))
 }
@@ -3362,7 +3385,7 @@ mod summary_batching_tests {
                 }
             }
             let text = String::from_utf8_lossy(&request);
-            assert!(text.starts_with("POST /audio/transcriptions HTTP/1.1"));
+            assert!(text.starts_with("POST /v1/audio/transcriptions HTTP/1.1"));
             assert!(text.contains("audio/wav"));
             assert!(request.windows(4).any(|part| part == b"RIFF"));
             let body = r#"{"text":"Synthetic ASR sentence"}"#;

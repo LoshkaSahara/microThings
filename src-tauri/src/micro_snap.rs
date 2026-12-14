@@ -284,6 +284,9 @@ fn hide_other_micro_snap_windows(app: &AppHandle, keep_label: &str) {
 /// on key-down from a worker thread so D-Bus selection or window updates cannot
 /// block the event loop.
 pub fn open_micro_snap(app: &AppHandle) -> Result<(), String> {
+    if !crate::setting_bool(app, "/apps/microSnap", false) {
+        return Err("microSnap отключён в настройках мини-приложений".into());
+    }
     let open_started = Instant::now();
     eprintln!("[microSnap][OPEN] hotkey worker entered");
     if MICRO_SNAP_ACTIVE
@@ -404,10 +407,18 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
         store_frame(label.as_str(), rgba);
         frames.push((index, name, position, size, scale, label));
     }
+    let dim_percent = crate::load_settings(app.clone()).ok().and_then(|settings| {
+        settings
+            .pointer("/microSnap/dimPercent")
+            .and_then(serde_json::Value::as_u64)
+    });
+    let tool_preferences = crate::snap_preferences::load(app);
     let mut prepared = Vec::with_capacity(frames.len());
     for (index, name, position, size, scale, label) in frames {
         let payload = json!({
             "mode": "select",
+            "dimPercent": dim_percent,
+            "toolPreferences": &tool_preferences,
             "frame": true,
             "frameWidth": size.width,
             "frameHeight": size.height,
@@ -782,7 +793,7 @@ fn open_editor_window(app: &AppHandle, png: &[u8]) -> Result<(), String> {
     let label = "micro-snap-editor";
     let image = decode_gnome_png(png)?;
     let (width, height) = image.dimensions();
-    let payload = json!({"mode":"editor","frame":true,"frameWidth":width,"frameHeight":height,"windowLabel":label});
+    let payload = json!({"mode":"editor","toolPreferences":crate::snap_preferences::load(app),"frame":true,"frameWidth":width,"frameHeight":height,"windowLabel":label});
     store_frame(label, image.into_raw());
     hide_other_micro_snap_windows(app, label);
     reset_session_ready(label);

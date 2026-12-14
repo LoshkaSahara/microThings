@@ -21,3 +21,17 @@ export function boundedScreenRect(start, end, width, height) {
   const y1 = clamp(start.y, 0, height), y2 = clamp(end.y, 0, height);
   return { left: Math.min(x1, x2), top: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
 }
+
+// Segment hit-testing works for horizontal, vertical, diagonal and zero-length segments.
+export function distanceToSegment(point, item) {
+  const dx = item.x2 - item.x1, dy = item.y2 - item.y1;
+  const t = clamp(((point.x - item.x1) * dx + (point.y - item.y1) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(point.x - (item.x1 + t * dx), point.y - (item.y1 + t * dy));
+}
+
+export function strokeSegment(context, item) {
+  context.beginPath();
+  context.moveTo(item.x1, item.y1);
+  context.lineTo(item.x2, item.y2);
+  context.stroke();
+}

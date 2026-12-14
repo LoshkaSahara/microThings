@@ -556,7 +556,6 @@ function createAssistantAction(action, label, svgName, turnId) {
   button.dataset.messageAction = action;
   button.dataset.turnId = String(turnId);
   button.setAttribute('aria-label', label);
-  button.title = label;
   button.innerHTML = `<span class="message-action-icon">${icon(svgName)}</span><span>${label}</span>`;
   return button;
 }

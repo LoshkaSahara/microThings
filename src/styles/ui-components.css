@@ -261,7 +261,7 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
 :root:root .mm-meeting-item:is(:hover, .active) .mm-mi-person span { color: var(--ui-text) !important; }
 :root:root .mm-meeting-item:is(:hover, .active) .mm-mi-status,
 :root:root .mm-meeting-item:is(:hover, .active) .mm-mi-status :is(span, svg) { color: var(--ui-text) !important; }
-:root:root .mm-meeting-item:is(:hover, .active) .mm-mi-person .mm-avatar-mini { color: #fff !important; }
+:root:root:root :is(.mm-avatar, .mm-avatar-mini) { color: var(--avatar-ink, #FFFFFF) !important; }
 /* Hard stops paint a solid filled portion and solid neutral remainder. */
 :root:root #snap-root .pslider input[type="range"]::-webkit-slider-runnable-track {
   background: linear-gradient(to right, var(--app-accent) 0 var(--ui-range-progress, 0%), var(--ui-border) var(--ui-range-progress, 0%) 100%);
@@ -297,3 +297,116 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
   --app-accent-hover: var(--app-accent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--app-accent) 24%, transparent);
 }
+
+/* Preserve the selected Snap tool after hover; the renderer uses .selected. */
+:root:root #snap-root .snap-tool-button.selected:not(:disabled) {
+  background: var(--app-accent) !important; border-color: var(--app-accent) !important; color: var(--app-on-accent) !important;
+}
+:root:root #snap-root .snap-tool-button.selected :is(svg, .snap-shortcut) { color: inherit !important; }
+/* Product-specific settings menu hover/active, independent of the current pane. */
+:root:root .settings-menu button[data-settings-section="general"] { --app-accent: var(--product-hub, #8839EF); --app-on-accent: #FFFFFF; }
+:root:root[data-theme="dark"] .settings-menu button[data-settings-section="general"] { --app-accent: #CBA6F7; --app-on-accent: #1E1E2E; }
+:root:root .settings-menu button[data-settings-section="quick"] { --app-accent: var(--product-chat); --app-on-accent: var(--product-chat-on); }
+:root:root .settings-menu button[data-settings-section="microRecord"] { --app-accent: var(--product-record); --app-on-accent: var(--product-record-on); }
+:root:root .settings-menu button[data-settings-section="microMeet"] { --app-accent: var(--product-meet); --app-on-accent: var(--product-meet-on); }
+:root:root .settings-menu button[data-settings-section="frameSnap"] { --app-accent: var(--product-snap); --app-on-accent: var(--product-snap-on); }
+:root:root[data-theme="dark"] .settings-menu button:not(.active):not(:hover) { color: var(--ui-text) !important; }
+:root:root .thinking-mode-menu button:is(:hover, .selected):not(:disabled) :is(span, small),
+:root:root .command-menu-option:is(:hover, [aria-checked="true"]) :is(span, small) { color: inherit !important; }
+:root:root :is(.small-button, .secondary-btn, .provider-delete-button).danger:hover:not(:disabled) {
+  background: var(--status-error) !important; border-color: var(--status-error) !important; color: #FFFFFF !important;
+}
+:root:root[data-theme="dark"] :is(.small-button, .secondary-btn, .provider-delete-button).danger:hover:not(:disabled) { color: #11111B !important; }
+:root:root :is(.chat-window-actions .window-action, .mm-titlebar-actions .mm-icon-button, .titlebar-actions .window-action) { width: 35px; height: 35px; flex: 0 0 35px; min-height: 35px; }
+:root:root .composer-left .command-menu-button { width: 35px; height: 35px; min-height: 35px; }
+
+
+/* Chromium's customizable native picker keeps keyboard and accessibility semantics. */
+@supports (appearance: base-select) {
+  :root:root select:not([hidden]):not([multiple]):not([size]):not(.sr-only):not(.control-compat-hidden):not(.inspector-select select) {
+    appearance: base-select !important;
+    -webkit-appearance: base-select !important;
+  }
+  :root:root select::picker(select) {
+    appearance: base-select;
+    background: var(--ui-surface); color: var(--ui-text);
+    border: 1px solid var(--ui-border); border-radius: var(--radius-control);
+    padding: 4px; max-height: 280px; overflow: auto;
+  }
+  :root:root select option { padding: 7px 9px; border-radius: var(--radius-control); }
+  :root:root select option:is(:hover, :checked):not(:disabled) {
+    background: var(--app-accent); color: var(--app-on-accent);
+  }
+  :root:root select option:disabled { color: var(--ui-text-muted); }
+  :root:root .select-wrap select::picker-icon { display: none; }
+}
+
+/* Legacy Meet scopes re-declare the foreground; use the approved product pair. */
+:root:root[data-app="micro-meet"], :root:root .mm-page, :root:root .mm-window, :root:root .mm-rw,
+:root:root .settings-page-layout[data-settings-app="micro-meet"] {
+  --app-on-accent: var(--product-meet-on);
+  --app-accent-contrast: var(--product-meet-on);
+}
+
+/* Cross-window design audit: complete states for existing menu controls.
+   No editor data, native lifecycle, track colors or user swatches are changed. */
+:root:root :is(.mm-model-toggle, .mm-filter-btn, .mm-audio-open, .mm-chip-add,
+  .mm-jump-end, .mm-ac-pop .ac-item, .mm-filter-pop .pop-item,
+  .alignment-matrix button, .fill-mode-segmented button, .audio-track-mute,
+  .pdel):not(:disabled):not([aria-disabled="true"]):hover,
+:root:root :is(.mm-model-toggle[aria-expanded="true"], .mm-filter-btn.set,
+  .alignment-matrix button.is-active, .fill-mode-segmented button.is-active):not(:disabled) {
+  background: var(--app-accent) !important;
+  border-color: var(--app-accent) !important;
+  color: var(--app-on-accent) !important;
+}
+:root:root :is(.mm-ac-pop .ac-item, .mm-filter-pop .pop-item):hover :is(.new, .cnt),
+:root:root .mm-filter-btn:is(:hover, .set) :is(.filter-value, .clear-filter),
+:root:root .mm-meeting-item:is(:hover, .active) :is(.mm-mi-title, .mm-mi-meta, .mm-mi-more),
+:root:root .thinking-mode-menu button[aria-checked="true"] :is(span, small),
+:root:root .command-menu-option.selected :is(span, small) { color: inherit !important; }
+:root:root .mm-filter-btn:is(:hover, .set) .clear-filter { opacity: 1; }
+:root:root .mm-meeting-item:is(:hover, .active) .mm-mi-tag {
+  color: inherit !important; background: transparent; border-color: currentColor;
+}
+/* Status badges keep semantic colors on a neutral surface, including hover. */
+:root:root:root .mm-mi-status,
+:root:root:root .mm-meeting-item:is(:hover, .active) .mm-mi-status {
+  background: var(--ui-surface); color: var(--ui-text) !important;
+}
+:root:root .mm-mi-status.progress { animation: none; }
+:root:root .mm-mi-status.progress svg { animation: mm-status-pulse 1.6s ease-in-out infinite; }
+:root:root .mm-mi-status.done svg { color: var(--status-success) !important; }
+:root:root .mm-mi-status.progress svg { color: var(--status-warning) !important; }
+:root:root .mm-mi-status.error svg { color: var(--status-error) !important; }
+:root:root :is(.mm-model-pop-footer > span, .mm-date-count, .mm-msg-time) { color: var(--ui-text-2); }
+:root:root .mm-search::placeholder { color: var(--ui-text-2); }
+:root:root .nav-item:is(:hover, .active) .nav-count { background: transparent; color: inherit !important; transform: none; }
+/* Keep shortcut badges neutral in rest state, matched to selected/hover ink. */
+:root:root #snap-root .snap-tool-button:is(:hover, .selected):not(:disabled) .snap-shortcut {
+  color: inherit !important; background: transparent; box-shadow: none;
+}
+:root:root .mm-rw-source-mini:not(:disabled):hover { opacity: 1; }
+/* The stop/delete actions are semantic, not generic primary actions. */
+:root:root { --ui-on-error: #FFFFFF; }
+:root:root[data-theme="dark"] { --ui-on-error: #11111B; }
+:root:root:root :is(.mm-record-btn.recording, .mm-rw-stop, .finish-button, .mm-confirm-danger):not(:disabled):not([aria-disabled="true"]),
+:root:root:root :is(.mm-record-btn.recording, .mm-rw-stop, .finish-button, .mm-confirm-danger,
+  .mm-btn-danger, .pdel, .inspector-delete, .provider-model-remove.danger):not(:disabled):not([aria-disabled="true"]):hover {
+  background: var(--status-error) !important; border-color: var(--status-error) !important;
+  color: var(--ui-on-error) !important; filter: none;
+}
+:root:root .mm-record-btn.recording .mm-record-dot { background: currentColor; }
+:root:root .audio-switch input:checked + .audio-switch-track::after { background: var(--app-on-accent); }
+:root:root .toast { background: var(--ui-text); color: var(--ui-bg); }
+/* An ordinary selected control that becomes disabled must not stay accented. */
+:root:root :is(.mm-model-toggle, .mm-filter-btn, .thinking-mode-menu button, .command-menu-option,
+  .tool-card[data-tool], .snap-tool-button, .timeline-tool, .format-toggle,
+  .mp4-quality-option, .pc, .pseg button, .ppat button):is(:disabled, [aria-disabled="true"]) {
+  background: var(--ui-panel) !important; border-color: var(--ui-border) !important;
+  color: var(--ui-text-muted) !important; opacity: .5;
+}
+
+/* Keep semantic status colors; use deeper text shades on Latte. */
+:root:root:not([data-theme="dark"]) :is(.provider-test-status[data-state="success"], .status-chip.is-enabled, .status-enabled) { color: #26751B; }
+:root:root:not([data-theme="dark"]) .recording-controls.is-paused .recording-status { color: #80500C; }
