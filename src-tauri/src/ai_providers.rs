@@ -2361,6 +2361,36 @@ mod security_tests {
         );
     }
 
+    fn has_redirect_canary(mut reader: impl Read) -> std::io::Result<bool> {
+        let mut request = [0; 4096];
+        let mut used = 0;
+        while used < request.len() {
+            let count = reader.read(&mut request[used..])?;
+            if count == 0 {
+                break;
+            }
+            used += count;
+            // This fixture sends a GET with no body.
+            if request[..used].ends_with(b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&request[..used]);
+                return Ok(headers
+                    .lines()
+                    .any(|line| line.eq_ignore_ascii_case("x-api-key: audit-canary")));
+            }
+        }
+        Ok(false)
+    }
+
+    #[test]
+    fn redirect_fixture_requires_complete_bounded_headers() {
+        let head = &b"GET / HTTP/1.1\r\nx-api-key: audit-canary\r\n\r"[..];
+        assert!(has_redirect_canary(head.chain(&b"\n"[..])).unwrap());
+        assert!(!has_redirect_canary(head).unwrap());
+        assert!(!has_redirect_canary(&b"GET / HTTP/1.1\r\n\r\n"[..]).unwrap());
+        let oversized = head.chain(std::io::repeat(b'x').take(4096));
+        assert!(!has_redirect_canary(oversized.chain(&b"\r\n\r\n"[..])).unwrap());
+    }
+
     #[test]
     fn redirect_never_sends_custom_credentials_to_another_origin() {
         let source = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2383,12 +2413,13 @@ mod security_tests {
                     Err(error) => panic!("loopback connection unavailable: {error}"),
                 }
             };
+            // Windows can inherit the listener's nonblocking mode before
+            // the first request bytes arrive. Only accept needs polling.
+            stream.set_nonblocking(false).unwrap();
             stream
                 .set_read_timeout(Some(Duration::from_secs(3)))
                 .unwrap();
-            let mut request = [0; 4096];
-            let bytes_read = stream.read(&mut request).unwrap();
-            assert!(bytes_read > 0);
+            assert!(has_redirect_canary(&mut stream).unwrap());
             write!(stream, "HTTP/1.1 307 Temporary Redirect\r\nLocation: {target_url}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
         });
         let response = crate::runtime::block_on(async {
