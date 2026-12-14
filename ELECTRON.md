@@ -1,6 +1,6 @@
-# Electron experiment
+# Electron desktop architecture
 
-The comparison point is main at `323428f`, version 1.0.0. This branch is for evaluation. Keep the stable installation and its profile separate. Development defaults to `test-results/dev-profile`. Use a disposable OS account for packaged tests because installed builds retain the application directory identifiers, OS keyring and login settings. A portable build uses the adjacent data folder but still uses the OS keyring. Never run this experiment against live credentials, recordings or a shared database.
+Electron is the default runtime on `main` starting after `323428f`. Keep the stable installation and its profile separate. Development defaults to `test-results/dev-profile`. Use a disposable OS account for packaged tests because installed builds retain the application directory identifiers, OS keyring and login settings. A portable build uses the adjacent data folder but still uses the OS keyring. Never run development tests against live credentials, recordings or a shared database.
 
 ## What changed
 
