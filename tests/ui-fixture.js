@@ -7,6 +7,7 @@ const monitor = { name:'fixture', scaleFactor:devicePixelRatio,
 const overlay = {monitorName:monitor.name, overlayLabel:'capture-overlay', sessionId:1, showHud:true};
 expose('__UTILITY_HUB_THEME_MODE__', themeMode);
 expose('__MICROCAPTURE_THEME_MODE__', themeMode);
+expose('__MICROCAPTURE_INITIAL_THEME__', themeMode);
 expose('__MICROCAPTURE_OVERLAY_INIT__', overlay);
 expose('__MICROSNAP_INIT__', {mode:'prewarm'});
 let chatRequests = 0;

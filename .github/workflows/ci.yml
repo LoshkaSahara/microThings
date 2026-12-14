@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      uiRetry:
+        description: 'Retest both renderer jobs and Windows integration with security'
+        type: boolean
+        default: false
       desktop:
         description: 'Windows and Debian only, including renderer checks and security'
         type: boolean
@@ -36,7 +40,7 @@ env:
 
 jobs:
   debian:
-    if: ${{ !inputs.failed-only }}
+    if: ${{ !inputs.failed-only && !inputs.uiRetry }}
     name: Debian 13 build and tests
     runs-on: ubuntu-24.04
     container: debian:13-slim
@@ -218,7 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((inputs.failed-only || inputs.desktop) && '[{"name":"Windows","os":"windows-2022"}]' || '[{"name":"Ubuntu","os":"ubuntu-24.04"},{"name":"Windows","os":"windows-2022"},{"name":"macOS","os":"macos-15"}]') }}
+        include: ${{ fromJSON((inputs.failed-only || inputs.desktop || inputs.uiRetry) && '[{"name":"Windows","os":"windows-2022"}]' || '[{"name":"Ubuntu","os":"ubuntu-24.04"},{"name":"Windows","os":"windows-2022"},{"name":"macOS","os":"macos-15"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:

@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import http from 'node:http';
-import { app, BrowserWindow, clipboard, globalShortcut } from 'electron';
+import { app, BrowserWindow, clipboard, globalShortcut, nativeImage } from 'electron';
 
 assert.ok(!app.isPackaged && process.platform === 'win32');
 const checkout = path.resolve(import.meta.dirname, '..');
@@ -123,7 +123,15 @@ try {
         await check('Snap recovery: ' + keyCode, async () => {
           const {win} = snap;
           assert.ok(win.isFocusable());
-          const screenshot = await snap.eval("document.createElement('canvas').toDataURL()");
+          const screenshot = await snap.eval(`(() => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 300;
+            canvas.height = 150;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#123456';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL();
+          })()`);
           try {
             snap.event('snap-start', {mode:keyCode === 'Enter' ? 'editor' : 'select', screenshot});
             win.show();
@@ -136,12 +144,20 @@ try {
             await until(() => snap.eval("document.hasFocus() && document.querySelector('#snap-root').style.visibility === 'visible'"), 'Snap did not receive focus');
             if (keyCode === 'Enter') {
               await until(() => snap.eval("!document.querySelector('#selection-region').hidden"), 'Missing selection');
-              clipboard.clear();
+              await clipboard.clear();
             }
             win.webContents.sendInputEvent({type:'keyDown', keyCode});
             win.webContents.sendInputEvent({type:'keyUp', keyCode});
             await until(() => !win.isVisible(), 'Snap stayed open after ' + keyCode);
-            if (keyCode === 'Enter') assert.deepEqual(clipboard.readImage().getSize(), {width:300,height:150});
+            if (keyCode === 'Enter') {
+              const item = (await clipboard.read()).find(entry => entry.types.includes('image/png'));
+              assert.ok(item, 'Snap did not place an image on the clipboard');
+              const png = await item.getType('image/png');
+              const image = nativeImage.createFromBuffer(Buffer.from(await png.arrayBuffer()));
+              assert.deepEqual(image.getSize(), {width:300,height:150});
+              // Windows nativeImage bitmaps use BGRA byte order.
+              assert.deepEqual([...image.toBitmap().subarray(0, 4)], [0x56, 0x34, 0x12, 0xff]);
+            }
           } finally { win.hide(); main.win.show(); }
         });
       }

@@ -91,3 +91,5 @@ Select CI with `desktop=true` to run Windows, Debian (all installed scales and W
 The renderer jobs load all nine built pages in both themes, one window per case. They use sandboxed Electron sessions and a synthetic test preload with no native commands. The Debian job runs as an unprivileged user in a Debian 13 container. The Windows job also checks foreground Ctrl+Space handling. These are layout and interaction checks. They do not prove physical recording, global key ownership or shell taskbar behavior.
 
 Inspect the renderer-ui-Windows and renderer-ui-Debian artifacts for PNGs and results.json. A failed page or timeout is recorded before advancing. Independent jobs continue and the final status remains failed. Installed Linux evidence and the windows-regression status list are separate. A failed build, sandbox check or session startup blocks checks that require it.
+
+For renderer and Windows integration regressions, dispatch CI with only `uiRetry=true`. This runs both renderer jobs, Windows native checks and security. It skips the Debian package build and installed UI matrix. Use the desktop dispatch when installed behavior also needs verification.
