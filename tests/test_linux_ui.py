@@ -103,10 +103,12 @@ class HarnessTests(unittest.TestCase):
         ui.desktop_rect = lambda: dict(bounds)
         with patch('linux_ui.subprocess.check_output', return_value='42\n'), \
                 patch('linux_ui.subprocess.run') as run:
-            ui.size(370, 76, right_aligned=True)
-            self.assertNotIn('windowsize', run.call_args.args[0])
-            self.assertEqual(ui.geometries[-1]['native'], bounds)
-            for native, css in [(557, 380), (600, 400), (600, 370)]:
+            for native in (557, 558):
+                bounds['width'] = native
+                ui.size(370, 76, right_aligned=True)
+                self.assertNotIn('windowsize', run.call_args.args[0])
+                self.assertEqual(ui.geometries[-1]['native'], bounds)
+            for native, css in [(557, 380), (558, 371), (559, 372), (600, 400), (600, 370)]:
                 bounds['width'] = native
                 viewport['width'] = css
                 with self.subTest(native=native, css=css), \

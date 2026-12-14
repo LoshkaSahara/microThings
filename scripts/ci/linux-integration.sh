@@ -38,7 +38,14 @@ cleanup() {
   if [ -n "$compositor_pid" ]; then kill "$compositor_pid" 2>/dev/null || true; wait "$compositor_pid" 2>/dev/null || true; fi
   if [ -n "$wm_pid" ]; then kill "$wm_pid" 2>/dev/null || true; wait "$wm_pid" 2>/dev/null || true; fi
   pulseaudio --kill 2>/dev/null || true
-  rm -rf "$profile"
+  # Desktop services can still write XDG files briefly after shutdown.
+  # Keep the original test status on success and fail on persistent errors.
+  local delay
+  for delay in 0.1 0.3 0.6; do
+    if rm -rf -- "$profile"; then return 0; fi
+    sleep "$delay"
+  done
+  rm -rf -- "$profile"
 }
 trap cleanup EXIT
 run_integration() {

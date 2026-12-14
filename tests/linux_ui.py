@@ -245,11 +245,12 @@ class NativeUI:
             sample['viewport'] = viewport
             if not recorder:
                 return all(abs(viewport[k] - requested[k]) <= 1 for k in requested)
-            # A fixed X11 window and its CSS viewport round independently.
-            # Bound both conversions instead of adding their rounding errors.
+            # At 1.5x, the allowed 372 CSS px viewport can occupy exactly
+            # 558 physical px. Accept that edge only when both readings agree.
             native = self.desktop_rect()
             sample['native'] = native
-            return all(abs(native[k] - requested[k] * ratio) <= math.ceil(ratio)
+            return all((abs(native[k] - requested[k] * ratio) <= math.ceil(ratio)
+                        or native[k] == viewport[k] * ratio)
                        and abs(viewport[k] - native[k] / ratio) <= 1
                        and abs(viewport[k] - requested[k]) <= (2 if ratio % 1 else 1)
                        for k in requested)
