@@ -216,7 +216,7 @@ function renderOverview() {
       <section class="panel hub-shortcuts-panel">
         <div class="panel-head"><h2>Горячие клавиши</h2><button class="text-link" data-page="shortcuts">Изменить</button></div>
         <div class="hub-shortcut-list">
-          <div class="hub-shortcut-row"><span>Открыть microChat</span>${keycaps(settings.shortcuts.quickChat)}</div>
+          <div class="hub-shortcut-row"><span><button type="button" class="text-link" data-action="open-chat">Открыть microChat</button></span>${keycaps(settings.shortcuts.quickChat)}</div>
           <div class="hub-shortcut-row"><span>Начать запись microRecord</span>${keycaps(settings.shortcuts.microRecord)}</div>
           <div class="hub-shortcut-row"><span>Открыть microMeet</span>${keycaps(settings.shortcuts.microMeet)}</div>
           <div class="hub-shortcut-row"><span>Диктовка: голос в буфер обмена</span>${keycaps(settings.shortcuts.microDictate)}</div>
@@ -268,7 +268,8 @@ function renderShortcutAction(target) {
   return `<button class="secondary-btn shortcut-change" data-action="${action}">Изменить</button>`;
 }
 function renderShortcuts() {
-  return `<div class="page-heading"><div><h1>Горячие клавиши</h1><p>Сочетания для быстрого вызова мини-приложений.</p></div></div>
+  const spaceHint = navigator.userAgent.includes('Windows') && settings.shortcuts.quickChat === 'ctrl+space';
+  return `<div class="page-heading"><div><h1>Горячие клавиши</h1><p>${spaceHint ? 'Если Ctrl + Space открывает предпросмотр файла, измени сочетание для microChat или отключи его в программе предпросмотра.' : 'Сочетания для быстрого вызова мини-приложений.'}</p></div></div>
     <section class="panel"><div class="panel-head"><h2>Назначенные сочетания</h2></div><table class="shortcut-table"><colgroup><col class="shortcut-col-name"><col class="shortcut-col-key"><col class="shortcut-col-action"></colgroup><thead><tr><th>Мини-приложение</th><th>Сочетание</th><th>Управление</th></tr></thead><tbody>
       <tr><td>Открыть microChat</td><td class="shortcut-key-cell">${renderShortcutControl('quickChat', settings.shortcuts.quickChat)}</td><td class="shortcut-action-cell">${renderShortcutAction('quickChat')}</td></tr>
       <tr><td>Начать запись microRecord</td><td class="shortcut-key-cell">${renderShortcutControl('microRecord', settings.shortcuts.microRecord)}</td><td class="shortcut-action-cell">${renderShortcutAction('microRecord')}</td></tr>
@@ -1403,6 +1404,16 @@ async function captureShortcutKeydown(event) {
 }
 window.addEventListener('keydown', captureShortcutKeydown, true);
 
+// Only handle keys that Windows actually delivers to the focused hub.
+window.addEventListener('keydown', event => {
+  if (!isDesktop || !navigator.userAgent.includes('Windows') || recordingShortcut || event.defaultPrevented ||
+      event.repeat || event.isComposing || event.code !== 'Space' || !event.ctrlKey || event.shiftKey ||
+      event.metaKey || event.altKey || settings.shortcuts.quickChat !== 'ctrl+space' ||
+      $('.modal-backdrop') || event.target.closest?.('input,textarea,select,[contenteditable]')) return;
+  event.preventDefault();
+  void openQuickChat();
+});
+
 // Capture scroll before a native select opens or a switch receives focus. Some Chromium
 // builds can adjust a nested overflow container while committing a form control value.
 $('#page-content').addEventListener('pointerdown', event => {
@@ -1572,6 +1583,9 @@ function hydrateStaticIcons() {
 async function init() {
   hydrateStaticIcons();
   await loadSettings();
+  if (window.__MICROCHAT_SPACE_UNAVAILABLE__ && settings.apps.aiQuickChat && settings.shortcuts.quickChat === 'ctrl+space') {
+    toast('Ctrl + Space недоступно. Выбери другое сочетание для microChat в разделе «Горячие клавиши».');
+  }
   applyHubTheme();
   // Prewarmed windows have separate storage partitions.
   await broadcastTheme();

@@ -96,7 +96,7 @@ try:
         # No X11 server in this session. A complete application window,
         # non-flat screenshot and backend read all require a working stack.
         smoke = NativeUI(command, execute, window, results, Path("test-results/linux-wayland"), desktop=False)
-        for theme in ["light", "dark"]:
+        def wayland_theme(theme):
             smoke.theme(theme)
             smoke.current = "hub-" + theme
             smoke.audit([".settings-menu", ".setting-group-head"])
@@ -104,9 +104,11 @@ try:
             from PIL import Image, ImageStat
             with Image.open(smoke.output / (smoke.current + ".png")) as frame:
                 assert max(ImageStat.Stat(frame.convert("RGB")).stddev) > 2, "Blank Wayland renderer"
-        assert invoke("load_settings")["providers"][0]["id"] == "synthetic-ci"
-        invoke("micromeet_list_meetings", denied=True)
-        results.append({"name": "Native Wayland Electron hub, themes and IPC", "status": "passed"})
+        for theme in ["light", "dark"]:
+            check("Wayland " + theme, lambda: wayland_theme(theme))
+        check("Wayland synthetic settings", lambda: expect(
+            invoke("load_settings")["providers"][0]["id"] == "synthetic-ci", "wrong profile"))
+        check("Wayland IPC denial", lambda: invoke("micromeet_list_meetings", denied=True))
         sys.exit(0)
     ui = NativeUI(command, execute, window, results)
 
@@ -151,17 +153,23 @@ try:
         assert subprocess.check_output(["xclip", "-selection", "clipboard", "-o"]) == b"synthetic-ci-clipboard"
     check("X11 clipboard infrastructure and denied frontend access", clipboard_boundary)
 
-    command("POST", "/window", {"handle": main})
-    invoke("set_quick_chat_shortcut", {"shortcut": "ctrl+space"})
-    invoke("open_micro_meet")
-    window(["/micromeet.html"])
-    check("native meeting empty display states", ui.meetings)
-    check("native Record editor empty display states", lambda: ui.record(invoke))
-    window(["/micromeet.html"])
-    check("synthetic meeting database and query", lambda: expect(
-        invoke("micromeet_list_meetings") == [] and invoke("micromeet_search", {"query": "' OR 1=1 --"}) == [], "unexpected meeting data"))
+    def from_hub(action):
+        command("POST", "/window", {"handle": main})
+        action()
+
+    check("restore shortcut", lambda: from_hub(lambda: invoke("set_quick_chat_shortcut", {"shortcut": "ctrl+space"})))
+    check("launch meeting window", lambda: from_hub(lambda: invoke("open_micro_meet")))
+    check("native meeting empty display states", lambda: from_hub(ui.meetings))
+    check("native Record editor empty display states", lambda: from_hub(lambda: ui.record(invoke)))
+    def meeting_query():
+        window(["/micromeet.html"])
+        expect(invoke("micromeet_list_meetings") == [] and
+               invoke("micromeet_search", {"query": "' OR 1=1 --"}) == [], "unexpected meeting data")
+    check("synthetic meeting database and query", meeting_query)
 
     def synthetic_audio():
+        from_hub(lambda: ui.theme(recording_theme))
+        window(["/micromeet.html"])
         meeting = invoke("micromeet_start_recording")
         try:
             assert invoke("micromeet_recording_status")["recording"]
@@ -185,8 +193,6 @@ try:
                 assert wav.getnframes() > 0
         ui.audio_metadata(meeting['id'])
     for recording_theme in ['light', 'dark']:
-        ui.theme(recording_theme)
-        window(['/micromeet.html'])
         check(f"PulseAudio virtual capture/WAV and recorder UI ({recording_theme})", synthetic_audio)
     check("native populated meeting display states", ui.populated_meetings)
     check("native chat missing-credential display states", lambda: ui.chat_error(invoke))

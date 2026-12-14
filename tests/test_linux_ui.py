@@ -269,6 +269,19 @@ class HarnessTests(unittest.TestCase):
                       results, Path(directory.name), desktop=False)
         return ui, results
 
+    def test_failed_viewport_does_not_cancel_next_size_or_theme(self):
+        ui, results = self.harness()
+        sizes = []
+        ui.theme = lambda theme: None
+        ui.monitor = lambda: None
+        def fail_size(width, height):
+            sizes.append(width)
+            raise AssertionError('fixture resize')
+        ui.size = fail_size
+        ui.hub()
+        self.assertEqual(sizes, [1200, 1400, 1600] * 2)
+        self.assertEqual([r['status'] for r in results], ['failed'] * 6)
+
     def test_failed_assertion_still_collects_screenshot_and_failed_result(self):
         ui, results = self.harness(execute=lambda *args: {"issues": ["hidden #primary"]})
         ui.case('hidden-control', lambda: ui.audit(['#primary']))

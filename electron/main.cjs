@@ -9,6 +9,7 @@ const { profiles, autostart, displayInfo, windowAction, pick, handleClipboard, h
 
 const profile = profiles();
 const windows = new Map();
+const onWindows = process.platform === 'win32';
 const senders = new Map();
 let child;
 let backend;
@@ -40,6 +41,40 @@ async function notify(system, args) {
   catch { console.warn('Не удалось выполнить системное действие', system); }
 }
 
+// A frozen or unfocused topmost capture must not trap the Windows desktop.
+// Hide locally first, even if the native process cannot reply immediately.
+function dismissSnap() {
+  for (const {win, label} of windows.values()) {
+    if (isSnap(label) && !win.isDestroyed() && win.isVisible()) win.hide();
+  }
+  void notify('closeSnap');
+}
+
+function guardSnap(win) {
+  let timer;
+  const cancel = () => clearTimeout(timer);
+  const checkFocus = () => {
+    cancel();
+    timer = setTimeout(() => {
+      if (win.isDestroyed() || !win.isVisible()) return;
+      // Focus can legitimately move between displays.
+      if (![...windows.values()].some(w => isSnap(w.label) && !w.win.isDestroyed() && w.win.isFocused())) {
+        dismissSnap();
+      }
+    }, 1500);
+  };
+  win.on('show', checkFocus);
+  win.on('blur', checkFocus);
+  win.on('focus', () => win.webContents.focus());
+  win.on('hide', cancel);
+  win.once('closed', cancel);
+  const failed = () => {
+    if (!win.isDestroyed() && win.isVisible()) dismissSnap();
+  };
+  win.on('unresponsive', failed);
+  win.webContents.on('render-process-gone', failed);
+}
+
 async function createWindow(options) {
   const { label, init = {}, focused, center } = options;
   const page = pageFor(label);
@@ -63,6 +98,11 @@ async function createWindow(options) {
     show: false, center, useContentSize: true, transparent: options.transparent,
     resizable: options.resizable, focusable: options.focusable, hasShadow: options.shadow,
     skipTaskbar: options.skipTaskbar, alwaysOnTop: options.alwaysOnTop, autoHideMenuBar: true,
+    // On Windows a non-focusable window is also removed from the taskbar.
+    ...(onWindows && label === 'main' ? {
+      movable: true, resizable: true, focusable: true, skipTaskbar: false, hasShadow: true,
+    } : {}),
+    ...(onWindows && (isSnap(label) || label === 'quick-chat') ? { focusable: true } : {}),
     ...(label === 'micro-meet-recorder' ? { maximizable: false, minimizable: false } : {}),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'), session: partition,
@@ -71,6 +111,10 @@ async function createWindow(options) {
     },
   });
   const wc = win.webContents;
+  if (onWindows && isSnap(label)) guardSnap(win);
+  if (onWindows && label === 'main') {
+    init.__MICROCHAT_SPACE_UNAVAILABLE__ = !globalShortcut.isRegistered('Ctrl+Space');
+  }
   if (isSnap(label) || label === 'micro-dictate') init.__UTILITY_HUB_THEME_MODE__ = themeMode;
   const record = { win, label, init, focused, media: new Set(), streams: new Map() };
   windows.set(label, record);
@@ -95,7 +139,8 @@ async function createWindow(options) {
       else app.quit();
     } else if (isSnap(label)) {
       event.preventDefault();
-      void notify('closeSnap');
+      if (onWindows) dismissSnap();
+      else void notify('closeSnap');
     }
   });
   win.once('closed', () => {

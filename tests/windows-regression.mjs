@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import http from 'node:http';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, clipboard, globalShortcut } from 'electron';
 
 assert.ok(!app.isPackaged && process.platform === 'win32');
 const checkout = path.resolve(import.meta.dirname, '..');
@@ -36,6 +36,7 @@ async function page(suffix) {
     if(win && !win.webContents.isLoading()){
       const wc=win.webContents;
       const client={
+        win,
         eval: expression=>wc.executeJavaScript(expression),
         event: (name,payload)=>wc.send('desktop:event',name,payload),
         invoke(command,args={}) {return this.eval(`window.microThings.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);}
@@ -46,9 +47,27 @@ async function page(suffix) {
   }while(Date.now()<deadline);
   throw new Error('Missing test page: '+suffix);
 }
+async function until(predicate, description) {
+  const deadline = Date.now() + 4000;
+  do {
+    if (await predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  } while (Date.now() < deadline);
+  throw new Error(description);
+}
 async function check(name, run) {
-  try { const detail = await run(); results.push({name, status:'passed', detail}); }
-  catch(error) { results.push({name,status:'failed',error:String(error)}); }
+  try { const detail = await run(); results.push({name, status:'passed', detail}); return detail; }
+  catch(error) { results.push({name,status:'failed',error:String(error)}); console.error('FAIL',name,String(error)); }
+}
+async function openPage(suffix, prepare = async () => {}) {
+  let client;
+  await check('Open ' + suffix, async () => {
+    await prepare();
+    client = await page(suffix);
+  });
+  if (client) return client;
+  const unavailable = () => { throw new Error('Prerequisite failed: ' + suffix); };
+  return {eval:unavailable, invoke:unavailable, event:unavailable, get win() { return unavailable(); }};
 }
 async function denied(client, command, args={}) {
   await assert.rejects(client.invoke(command,args), /Операция недоступна/);
@@ -88,14 +107,52 @@ try {
   } else {
     await check('portable settings use the synthetic profile',async()=>assert.equal((await main.invoke('load_settings')).providers[0].id,'audit-synthetic-chat'));
     await check('main cannot read meetings or use media export',async()=>{await denied(main,'micromeet_list_meetings');await denied(main,'create_export_session');});
-    const snap = await page('/micro-snap.html');
-    const dictate = await page('/dictate.html');
+    const snap = await openPage('/micro-snap.html');
+    const dictate = await openPage('/dictate.html');
     await check('overlays cannot access keys, meetings, settings or audio',async()=>{
       for(const client of [snap,dictate]) for(const command of ['store_provider_api_key','micromeet_list_meetings','save_settings','microdictate_start','create_export_session']) await denied(client,command);
     });
     await check('raw snapshot protocol rejects other mini-apps',async()=>denied(main,'micro_snap_frame'));
-    await main.invoke('open_quick_chat');
-    const chat = await page('/chat.html');
+    await check('Windows hub accepts focus and native movement', async () => {
+      assert.ok(main.win.isFocusable() && main.win.isMovable() && main.win.isResizable());
+      assert.equal(dictate.win.isFocusable(), false);
+      assert.ok(globalShortcut.isRegistered(settings.shortcuts.quickChat));
+    });
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      for (const keyCode of ['Escape', 'Enter', 'unresponsive']) {
+        await check('Snap recovery: ' + keyCode, async () => {
+          const {win} = snap;
+          assert.ok(win.isFocusable());
+          const screenshot = await snap.eval("document.createElement('canvas').toDataURL()");
+          try {
+            snap.event('snap-start', {mode:keyCode === 'Enter' ? 'editor' : 'select', screenshot});
+            win.show();
+            if (keyCode === 'unresponsive') {
+              win.emit('unresponsive');
+              assert.equal(win.isVisible(), false);
+              return;
+            }
+            win.focus();
+            await until(() => snap.eval("document.hasFocus() && document.querySelector('#snap-root').style.visibility === 'visible'"), 'Snap did not receive focus');
+            if (keyCode === 'Enter') {
+              await until(() => snap.eval("!document.querySelector('#selection-region').hidden"), 'Missing selection');
+              clipboard.clear();
+            }
+            win.webContents.sendInputEvent({type:'keyDown', keyCode});
+            win.webContents.sendInputEvent({type:'keyUp', keyCode});
+            await until(() => !win.isVisible(), 'Snap stayed open after ' + keyCode);
+            if (keyCode === 'Enter') assert.deepEqual(clipboard.readImage().getSize(), {width:300,height:150});
+          } finally { win.hide(); main.win.show(); }
+        });
+      }
+    }
+    const chat = await openPage('/chat.html', async () => {
+      await until(() => main.eval("!!document.querySelector('[data-action=open-chat]')"), 'Missing chat launcher');
+      await main.eval("document.querySelector('[data-action=open-chat]').click()");
+    });
+    await check('direct chat launch is focusable and visible', async () => {
+      await until(() => chat.win.isVisible() && chat.win.isFocusable(), 'Chat stayed hidden');
+    });
     await check('chat cannot read meeting data or export media',async()=>{await denied(chat,'micromeet_list_meetings');await denied(chat,'create_export_session');await denied(chat,'store_provider_api_key');});
     await check('chat cannot replace provider settings',async()=>{
       const next = structuredClone(settings);next.providers=[];next.quickChat.defaultModel='audit-model';
@@ -146,8 +203,7 @@ try {
       await assert.rejects(chat.invoke('drop',{paths:[path.join(root,'unselected.png')]}));
       await assert.rejects(chat.invoke('get_image_preview',{path:path.join(root,'unselected.png')}),/Отказано/);
     });
-    await main.invoke('open_micro_meet');
-    const meet=await page('/micromeet.html');
+    const meet = await openPage('/micromeet.html', () => main.invoke('open_micro_meet'));
     await check('MicroMeet empty synthetic database and search',async()=>{assert.deepEqual(await meet.invoke('micromeet_list_meetings'),[]);assert.deepEqual(await meet.invoke('micromeet_search',{query:"' OR 1=1 --"}),[]);});
     await check('MicroMeet cannot change keys, storage or capture',async()=>{
       await denied(meet,'store_provider_api_key'); await denied(meet,'start_region_recording');
@@ -175,8 +231,7 @@ try {
       assert.equal(await main.invoke('set_quick_chat_shortcut',{shortcut:settings.shortcuts.quickChat}),settings.shortcuts.quickChat);
     });
     await check('unknown command fails closed',async()=>await denied(main,'unregistered_security_probe'));
-    await check('microRecord editor starts',async()=>{await main.invoke('open_micro_capture'); await page('/microcapture.html');});
-    const record = await page('/microcapture.html');
+    const record = await openPage('/microcapture.html', () => main.invoke('open_micro_capture'));
     await check('renderer isolation and cross-window theme updates', async()=>{
       const clients = [chat, meet, record, snap];
       for (const client of [main, dictate, ...clients]) {
@@ -196,7 +251,8 @@ try {
       assert.equal(new Set(ids).size,20);
       for(const sessionId of ids) await record.invoke('discard_export_session',{sessionId});
     });
-    const frames=await record.eval(`(()=>{const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;const ctx=canvas.getContext('2d');const jpg=[],png=[];for(let i=0;i<6;i++){ctx.fillStyle=['#ffffff','#dd3333','#33aa33','#3333dd','#dddd33','#33dddd'][i];ctx.fillRect(0,0,320,240);ctx.fillStyle='#111111';ctx.fillText('Synthetic frame '+i,20,40);jpg.push(canvas.toDataURL('image/jpeg',.9).split(',')[1]);png.push(canvas.toDataURL('image/png').split(',')[1]);}return{jpg,png};})()`);
+    let frames;
+    await check('Synthetic video frames', async () => { frames = await record.eval(`(()=>{const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;const ctx=canvas.getContext('2d');const jpg=[],png=[];for(let i=0;i<6;i++){ctx.fillStyle=['#ffffff','#dd3333','#33aa33','#3333dd','#dddd33','#33dddd'][i];ctx.fillRect(0,0,320,240);ctx.fillStyle='#111111';ctx.fillText('Synthetic frame '+i,20,40);jpg.push(canvas.toDataURL('image/jpeg',.9).split(',')[1]);png.push(canvas.toDataURL('image/png').split(',')[1]);}return{jpg,png};})()`); });
     const mp4=path.join(root,'data/recordings/native-fixture.mp4');
     await check('MP4 export through native Media Foundation',async()=>{
       await fs.mkdir(path.dirname(mp4),{recursive:true});
@@ -265,6 +321,7 @@ try {
     });
     console.log(JSON.stringify(results,null,2));
     await fs.writeFile(path.join(root,'regression-results.json'),JSON.stringify(results,null,2));
+    await fs.writeFile(path.join(dir,'windows-regression.json'),JSON.stringify(results.map(({name,status})=>({name,status})),null,2));
     if(results.some(r=>r.status==='failed')) process.exitCode=1;
   }
 } catch(error){console.error(error);process.exitCode=1;} finally { server.close();app.quit(); }

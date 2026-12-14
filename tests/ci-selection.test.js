@@ -16,8 +16,8 @@ function expression(line, context) {
     .replaceAll('needs.debian.outputs.package-id', 'needs.debian.outputs.packageId'),
   { fromJSON: JSON.parse, ...context });
 }
-function selected(failedOnly, { cancelled = false, packageId = 'built', sourceRunId = '48124275164', debianOnly = false } = {}) {
-  const context = { inputs: { failedOnly, sourceRunId, debianOnly }, needs: { debian: { outputs: { packageId } } },
+function selected(failedOnly, { cancelled = false, packageId = 'built', sourceRunId = '48124275164', debianOnly = false, desktop = false } = {}) {
+  const context = { inputs: { failedOnly, sourceRunId, debianOnly, desktop }, needs: { debian: { outputs: { packageId } } },
     github: { run_id: 123 }, cancelled: () => cancelled };
   const field = (name, pattern) => expression(job(name).match(pattern)[0], context);
   return {
@@ -86,4 +86,25 @@ test('Debian UI keeps the build isolated and runs Weston even on X11 failure', (
     assert.doesNotMatch(fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8'),
       /--no-sandbox|--disable-(?:setuid|seccomp-filter|namespace|gpu)-sandbox|ELECTRON_DISABLE_SANDBOX/);
   }
+});
+
+test('UI failures survive subsequent successful cases and do not stop the matrix', async () => {
+  const {runCases} = await import('./ui-cases.mjs');
+  const progress = [];
+  const run = async item => { if (item.name === 'first') throw new Error('injected failure'); };
+  const code = await runCases([{name:'first'}, {name:'second'}], run, rows => progress.push(rows.at(-1)));
+  assert.equal(code, 1);
+  assert.deepEqual(progress.map(r => r.status), ['failed','passed']);
+  assert.match(progress[0].message, /injected failure/);
+  assert.equal(await runCases([{name:'second'}], run, () => {}), 0);
+  assert.match(job('renderer-ui'), /fail-fast: false/);
+  assert.match(job('renderer-ui'), /!cancelled\(\)/);
+  assert.doesNotMatch(job('renderer-ui'), /continue-on-error/);
+});
+
+test('desktop dispatch keeps Debian, Windows, all scales and security', () => {
+  const result = selected(false, {desktop:true});
+  assert.deepEqual(Array.from(result.platforms), ['Windows']);
+  assert.deepEqual(Array.from(result.scales), ['1','1.5','2']);
+  assert.ok(result.debian && result.install && result.native && result.security);
 });

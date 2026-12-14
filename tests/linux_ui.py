@@ -1,5 +1,6 @@
 """Display-state journeys for native Debian Electron; never modifies app code."""
 import base64
+from contextlib import contextmanager
 import html
 import json
 import math
@@ -170,6 +171,15 @@ class NativeUI:
             finally:
                 self.execute("document.querySelector('[data-ci-scroll=\"'+arguments[0]+'\"]').scrollTop=arguments[1]", [scroller['id'], scroller['top']])
 
+    @contextmanager
+    def journey(self, name):
+        # A failed interaction invalidates its dependent steps, not the next viewport.
+        try:
+            yield
+        except Exception as error:
+            self.results.append({'name': name, 'status': 'failed', 'error': str(error)})
+            print(f'FAIL {name}: {error}', flush=True)
+
     def case(self, name, run):
         self.current = name
         errors = []
@@ -335,59 +345,64 @@ class NativeUI:
         self.window(['/', '/index.html'])
         self.monitor()
         for theme in ['light', 'dark']:
-            self.theme(theme)
-            for width, height in [(1200, 650), (1400, 790), (1600, 1000)]:
-                prefix = f'hub-{theme}-{width}x{height}'
-                self.size(width, height)
-                for page in ['overview', 'shortcuts', 'settings']:
-                    self.click(f'.nav-item[data-page="{page}"]')
-                    self.screen(f'{prefix}-{page}', ['.sidebar', '#page-content h1', '.nav-item.active'])
-                sections = self.execute("return [...document.querySelectorAll('[data-settings-section]')].map(e=>e.dataset.settingsSection)")
-                assert len(sections) == 5, f'Unexpected settings sections: {sections}'
-                for section in sections:
-                    self.click(f'[data-settings-section="{section}"]')
-                    self.screen(f'{prefix}-{section}', ['.settings-menu', '.settings-body h2'])
-                    tabs = self.execute("return [...document.querySelectorAll('.chat-settings-tab')].map(e=>({attribute:[...e.attributes].find(a=>a.name.startsWith('data-')).name,value:[...e.attributes].find(a=>a.name.startsWith('data-')).value}))")
-                    assert len(tabs) >= INVENTORY['minimumSettingsTabs'][section], f'Missing settings tabs for {section}'
-                    if not tabs:
-                        self.groups(f'{prefix}-{section}')
-                    for tab in tabs:
-                        self.click(f'[{tab["attribute"]}="{tab["value"]}"]')
-                        state = f'{prefix}-{section}-{tab["value"]}'
-                        self.screen(state, [f'.chat-settings-tab.active[{tab["attribute"]}="{tab["value"]}"]', '.chat-settings-content'])
-                        self.groups(state)
-                        self.dialogs(state)
+            with self.journey(f'hub-{theme}'):
+                self.theme(theme)
+                for width, height in [(1200, 650), (1400, 790), (1600, 1000)]:
+                    with self.journey(f'hub-{theme}-{width}x{height}'):
+                        prefix = f'hub-{theme}-{width}x{height}'
+                        self.size(width, height)
+                        for page in ['overview', 'shortcuts', 'settings']:
+                            self.click(f'.nav-item[data-page="{page}"]')
+                            self.screen(f'{prefix}-{page}', ['.sidebar', '#page-content h1', '.nav-item.active'])
+                        sections = self.execute("return [...document.querySelectorAll('[data-settings-section]')].map(e=>e.dataset.settingsSection)")
+                        assert len(sections) == 5, f'Unexpected settings sections: {sections}'
+                        for section in sections:
+                            self.click(f'[data-settings-section="{section}"]')
+                            self.screen(f'{prefix}-{section}', ['.settings-menu', '.settings-body h2'])
+                            tabs = self.execute("return [...document.querySelectorAll('.chat-settings-tab')].map(e=>({attribute:[...e.attributes].find(a=>a.name.startsWith('data-')).name,value:[...e.attributes].find(a=>a.name.startsWith('data-')).value}))")
+                            assert len(tabs) >= INVENTORY['minimumSettingsTabs'][section], f'Missing settings tabs for {section}'
+                            if not tabs:
+                                self.groups(f'{prefix}-{section}')
+                            for tab in tabs:
+                                self.click(f'[{tab["attribute"]}="{tab["value"]}"]')
+                                state = f'{prefix}-{section}-{tab["value"]}'
+                                self.screen(state, [f'.chat-settings-tab.active[{tab["attribute"]}="{tab["value"]}"]', '.chat-settings-content'])
+                                self.groups(state)
+                                self.dialogs(state)
 
     def chat(self):
         for theme in ['light', 'dark']:
-            self.theme(theme)
-            self.window(['/chat.html'])
-            self.monitor()
-            self.until(lambda: self.execute('return document.documentElement.dataset.theme') == theme)
-            for width, height in [(620, 380), (720, 560), (900, 900)]:
-                self.size(width, height)
-                prefix = f'chat-{theme}-{width}x{height}'
-                self.screen(prefix + '-empty', ['#quick-chat', '#chat-no-model', '#add-first-model', '#user-message', '#send-message', '#chat-settings'])
-                self.fill('#user-message', ('Синтетический вопрос, Unicode, длинная строка. ' * 25) + '\nВторая строка')
-                self.screen(prefix + '-long-draft', ['#user-message', '#send-message'])
-                self.click('#command-menu-button')
-                self.screen(prefix + '-commands', ['#command-menu', '#command-menu [data-command-id]'])
-                self.click('#command-menu [data-command-id]:not([data-command-id=""])')
-                self.screen(prefix + '-command-prompt', ['#command-prompt-dialog[open]', '#command-prompt-edit'])
-                self.fill('#command-prompt-edit', 'Синтетический тестовый промпт')
-                self.click('#command-prompt-form button[type="submit"]')
-                self.screen(prefix + '-selected-command', ['#active-command-row', '#clear-command-selection', '#edit-active-command'])
-                self.click('#clear-command-selection')
-                self.fill('#user-message', '')
+            with self.journey(f'chat-{theme}'):
+                self.theme(theme)
+                self.window(['/chat.html'])
+                self.monitor()
+                self.until(lambda: self.execute('return document.documentElement.dataset.theme') == theme)
+                for width, height in [(620, 380), (720, 560), (900, 900)]:
+                    with self.journey(f'chat-{theme}-{width}x{height}'):
+                        self.size(width, height)
+                        prefix = f'chat-{theme}-{width}x{height}'
+                        self.screen(prefix + '-empty', ['#quick-chat', '#chat-no-model', '#add-first-model', '#user-message', '#send-message', '#chat-settings'])
+                        self.fill('#user-message', ('Синтетический вопрос, Unicode, длинная строка. ' * 25) + '\nВторая строка')
+                        self.screen(prefix + '-long-draft', ['#user-message', '#send-message'])
+                        self.click('#command-menu-button')
+                        self.screen(prefix + '-commands', ['#command-menu', '#command-menu [data-command-id]'])
+                        self.click('#command-menu [data-command-id]:not([data-command-id=""])')
+                        self.screen(prefix + '-command-prompt', ['#command-prompt-dialog[open]', '#command-prompt-edit'])
+                        self.fill('#command-prompt-edit', 'Синтетический тестовый промпт')
+                        self.click('#command-prompt-form button[type="submit"]')
+                        self.screen(prefix + '-selected-command', ['#active-command-row', '#clear-command-selection', '#edit-active-command'])
+                        self.click('#clear-command-selection')
+                        self.fill('#user-message', '')
 
     def record(self, invoke):
         for theme in ['light', 'dark']:
-            self.theme(theme)
-            invoke('open_micro_capture')
-            self.window(['/microcapture.html'])
-            self.size(1400, 900)
-            self.monitor()
-            self.screen(f'record-{theme}-empty', ['#capture-app', '#video-frame', '#preview-meta', '#preview-expand-toggle'])
+            with self.journey(f'record-{theme}'):
+                self.theme(theme)
+                invoke('open_micro_capture')
+                self.window(['/microcapture.html'])
+                self.size(1400, 900)
+                self.monitor()
+                self.screen(f'record-{theme}-empty', ['#capture-app', '#video-frame', '#preview-meta', '#preview-expand-toggle'])
 
     def reset_meeting_search(self):
         # WebDriver clear can leave the input-driven, debounced list filtered.
@@ -408,21 +423,22 @@ class NativeUI:
 
     def meetings(self):
         for theme in ['light', 'dark']:
-            self.theme(theme)
-            self.window(['/micromeet.html'])
-            self.size(1400, 920)
-            self.monitor()
-            self.until(lambda: self.execute('return document.documentElement.dataset.theme') == theme)
-            self.screen(f'meet-{theme}-empty', ['#mm-record-btn', '#mm-search', '.mm-list-empty', '#mm-view-col'])
-            self.fill('#mm-search', 'synthetic-no-results')
-            self.until(lambda: self.execute("return document.querySelector('.mm-list-empty')?.textContent.includes('Ничего')"))
-            self.screen(f'meet-{theme}-search-empty', ['#mm-search', '.mm-list-empty'])
-            self.reset_meeting_search()
-            self.click('#mm-model-toggle')
-            self.until(lambda: self.execute("return !document.querySelector('#mm-model-pop').hidden"),
-                       stage='Opening meeting models')
-            self.screen(f'meet-{theme}-models', ['#mm-model-pop'])
-            self.close_meeting_models()
+            with self.journey(f'meetings-{theme}'):
+                self.theme(theme)
+                self.window(['/micromeet.html'])
+                self.size(1400, 920)
+                self.monitor()
+                self.until(lambda: self.execute('return document.documentElement.dataset.theme') == theme)
+                self.screen(f'meet-{theme}-empty', ['#mm-record-btn', '#mm-search', '.mm-list-empty', '#mm-view-col'])
+                self.fill('#mm-search', 'synthetic-no-results')
+                self.until(lambda: self.execute("return document.querySelector('.mm-list-empty')?.textContent.includes('Ничего')"))
+                self.screen(f'meet-{theme}-search-empty', ['#mm-search', '.mm-list-empty'])
+                self.reset_meeting_search()
+                self.click('#mm-model-toggle')
+                self.until(lambda: self.execute("return !document.querySelector('#mm-model-pop').hidden"),
+                           stage='Opening meeting models')
+                self.screen(f'meet-{theme}-models', ['#mm-model-pop'])
+                self.close_meeting_models()
 
     def recorder(self, theme, state, phase=None):
         self.window(['/micromeet-recorder.html'])
@@ -491,25 +507,26 @@ class NativeUI:
                     db.execute('INSERT INTO transcript_lines (meeting_id,t_start_sec,speaker,text) VALUES (?,?,?,?)',
                                (ident, line * .1, 'Я' if line % 2 else 'Собеседник', 'Синтетическая реплика ' * (30 if name == 'long' else 2)))
         for theme in ['light', 'dark']:
-            self.theme(theme)
-            self.window(['/micromeet.html'])
-            self.command('POST', '/refresh', {})
-            self.size(1400, 920)
-            self.until(lambda: self.execute('return !!document.querySelector("[data-id=ci-ui-long]")'))
-            self.monitor()
-            for name, *_ in fixtures:
-                self.click(f'.mm-meeting-item[data-id="ci-ui-{name}"]')
-                self.until(lambda: self.execute('return !!document.querySelector("#mm-title-input")'))
-                for tab in ['transcript', 'summary']:
-                    self.click(f'.mm-tab[data-tab="{tab}"]')
-                    self.screen(f'meet-{theme}-{name}-{tab}', ['#mm-title-input', '#mm-tab-body', '.mm-tab.active'])
-                if name == 'long':
-                    self.fill('#mm-step-input', 'Синтетическая заметка ' * 15)
-                    self.click('#mm-step-form button[type="submit"]')
-                    self.screen(f'meet-{theme}-personal-note', ['#mm-step-form', '.mm-step'])
-                self.click('#mm-delete-btn')
-                self.screen(f'meet-{theme}-{name}-delete-dialog', ['#mm-confirm-title', '[data-mm-action="cancel"]'])
-                self.click('[data-mm-action="cancel"]')
+            with self.journey(f'populated_meetings-{theme}'):
+                self.theme(theme)
+                self.window(['/micromeet.html'])
+                self.command('POST', '/refresh', {})
+                self.size(1400, 920)
+                self.until(lambda: self.execute('return !!document.querySelector("[data-id=ci-ui-long]")'))
+                self.monitor()
+                for name, *_ in fixtures:
+                    self.click(f'.mm-meeting-item[data-id="ci-ui-{name}"]')
+                    self.until(lambda: self.execute('return !!document.querySelector("#mm-title-input")'))
+                    for tab in ['transcript', 'summary']:
+                        self.click(f'.mm-tab[data-tab="{tab}"]')
+                        self.screen(f'meet-{theme}-{name}-{tab}', ['#mm-title-input', '#mm-tab-body', '.mm-tab.active'])
+                    if name == 'long':
+                        self.fill('#mm-step-input', 'Синтетическая заметка ' * 15)
+                        self.click('#mm-step-form button[type="submit"]')
+                        self.screen(f'meet-{theme}-personal-note', ['#mm-step-form', '.mm-step'])
+                    self.click('#mm-delete-btn')
+                    self.screen(f'meet-{theme}-{name}-delete-dialog', ['#mm-confirm-title', '[data-mm-action="cancel"]'])
+                    self.click('[data-mm-action="cancel"]')
 
     def chat_error(self, invoke):
         self.window(['/', '/index.html'])
@@ -522,11 +539,12 @@ class NativeUI:
         self.until(lambda: self.execute('return !!document.querySelector("#page-content h1")'))
         self.monitor()
         for theme in ['light', 'dark']:
-            self.theme(theme)
-            invoke('open_quick_chat')
-            self.window(['/chat.html'])
-            self.until(lambda: self.execute("return document.querySelector('#model-select')?.options.length > 1"))
-            self.fill('#user-message', 'Синтетический вопрос без API-ключа')
-            self.click('#send-message')
-            self.until(lambda: self.execute("return document.querySelector('#messages')?.textContent.includes('Не удалось получить ответ')"), timeout=30)
-            self.screen(f'chat-{theme}-missing-key-error', ['#messages', '#user-message', '#send-message'])
+            with self.journey(f'chat_error-{theme}'):
+                self.theme(theme)
+                invoke('open_quick_chat')
+                self.window(['/chat.html'])
+                self.until(lambda: self.execute("return document.querySelector('#model-select')?.options.length > 1"))
+                self.fill('#user-message', 'Синтетический вопрос без API-ключа')
+                self.click('#send-message')
+                self.until(lambda: self.execute("return document.querySelector('#messages')?.textContent.includes('Не удалось получить ответ')"), timeout=30)
+                self.screen(f'chat-{theme}-missing-key-error', ['#messages', '#user-message', '#send-message'])

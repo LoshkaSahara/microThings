@@ -83,3 +83,11 @@ Debian 13 installs the runtime under `/opt/microThings` and exposes `/usr/bin/mi
 The macOS DMG contains an Electron universal app merged from Intel and Apple Silicon distributions with their corresponding Rust binaries. Verification checks both architectures in the launcher and backend. The existing icon supplies the ICNS. Ad-hoc signing does not establish notarization or Gatekeeper acceptance.
 
 Release publication requires an explicit all-platform opt-in on main, successful platform and security jobs and verified assets. The experimental branch cannot run that job. Leave publishing and macOS artifact reuse disabled for this experiment.
+
+## Windows and Debian UI dispatch
+
+Select CI with `desktop=true` to run Windows, Debian (all installed scales and Weston), the isolated renderer jobs and security. Leave the other selectors off. Ordinary CI keeps the Ubuntu and macOS native jobs as well.
+
+The renderer jobs load all nine built pages in both themes, one window per case. They use sandboxed Electron sessions and a synthetic test preload with no native commands. The Debian job runs as an unprivileged user in a Debian 13 container. The Windows job also checks foreground Ctrl+Space handling. These are layout and interaction checks. They do not prove physical recording, global key ownership or shell taskbar behavior.
+
+Inspect the renderer-ui-Windows and renderer-ui-Debian artifacts for PNGs and results.json. A failed page or timeout is recorded before advancing. Independent jobs continue and the final status remains failed. Installed Linux evidence and the windows-regression status list are separate. A failed build, sandbox check or session startup blocks checks that require it.
