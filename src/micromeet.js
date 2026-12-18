@@ -5,6 +5,7 @@ import { listenPrivateEvent } from './private-events.js';
 
 import { isDesktop, invoke, listen, emit, convertFileSrc } from './desktop.js';
 import { icon } from './meet-icons.js';
+import { icon as uiIcon } from './ui-icons.js';
 
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -1342,7 +1343,7 @@ async function initMicroMeetWindow() {
 
   const settingsBtn = $('#mm-open-settings');
   if (settingsBtn) {
-    settingsBtn.innerHTML = icon('settings', 20);
+    settingsBtn.innerHTML = uiIcon('settings');
     settingsBtn.addEventListener('click', async () => {
       if (isDesktop) {
         try { await invoke('open_main_settings', { section: 'microMeet' }); }
@@ -1352,7 +1353,7 @@ async function initMicroMeetWindow() {
   }
   const closeBtn = $('#mm-close');
   if (closeBtn) {
-    closeBtn.innerHTML = icon('close', 17);
+    closeBtn.innerHTML = uiIcon('close');
     closeBtn.addEventListener('click', async () => {
       if (isDesktop) {
         try { await window.microThings.close(); }

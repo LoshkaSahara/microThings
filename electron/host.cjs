@@ -63,6 +63,10 @@ function windowAction(record, action, value) {
   const display = () => screen.getDisplayMatching(win.getBounds());
   switch (action) {
     case 'show': return record.focused === false ? win.showInactive() : win.show();
+    case 'show_inactive': return win.showInactive();
+    case 'set_snap_bounds':
+      if (!windows || !record.label.startsWith('micro-snap-overlay')) throw new Error('Недопустимое окно захвата');
+      return win.setBounds(screen.screenToDipRect(null, value));
     case 'hide': return win.hide();
     case 'close': return win.close();
     case 'destroy': return win.destroy();

@@ -129,6 +129,22 @@ impl Window {
     pub fn show(&self) -> Result<(), String> {
         self.action("show", ()).map(drop)
     }
+    #[cfg(target_os = "windows")]
+    pub fn show_inactive(&self) -> Result<(), String> {
+        self.action("show_inactive", ()).map(drop)
+    }
+    #[cfg(target_os = "windows")]
+    pub fn set_snap_bounds(
+        &self,
+        position: PhysicalPosition,
+        size: PhysicalSize,
+    ) -> Result<(), String> {
+        self.action(
+            "set_snap_bounds",
+            json!({"x":position.x,"y":position.y,"width":size.width,"height":size.height}),
+        )
+        .map(drop)
+    }
     pub fn hide(&self) -> Result<(), String> {
         self.action("hide", ()).map(drop)
     }

@@ -32,8 +32,11 @@
   --ui-border: var(--cat-surface-1);
   --ui-divider: color-mix(in srgb, var(--cat-surface-1) 54%, var(--cat-base));
 }
-:root:root[data-app="micro-snap"], :root:root .settings-page-layout[data-settings-app="frame-snap"] { --app-on-accent: #11111B; }
-:root:root[data-theme="dark"][data-app="micro-snap"], :root:root[data-theme="dark"] .settings-page-layout[data-settings-app="frame-snap"] { --app-on-accent: #1E1E2E; }
+:root:root:root:is([data-app="micro-chat"], [data-app="micro-capture"], [data-app="micro-snap"]),
+:root:root:root .settings-page-layout:is([data-settings-app="micro-chat"], [data-settings-app="micro-capture"], [data-settings-app="frame-snap"]) {
+  --app-on-accent: #FFFFFF;
+  --app-accent-contrast: #FFFFFF;
+}
 
 body, button, input, select, textarea { font-family: var(--font-ui); }
 /* Do not override annotation font choices rendered inside the canvas. */
@@ -317,7 +320,27 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
   background: var(--status-error) !important; border-color: var(--status-error) !important; color: #FFFFFF !important;
 }
 :root:root[data-theme="dark"] :is(.small-button, .secondary-btn, .provider-delete-button).danger:hover:not(:disabled) { color: #11111B !important; }
-:root:root :is(.chat-window-actions .window-action, .mm-titlebar-actions .mm-icon-button, .titlebar-actions .window-action) { width: 35px; height: 35px; flex: 0 0 35px; min-height: 35px; }
+:root:root :is(.chat-window-actions, .mm-titlebar-actions, .titlebar-actions) { gap: 3px; }
+:root:root :is(.chat-window-actions .window-action, .mm-titlebar-actions .mm-icon-button, .titlebar-actions .window-action) {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  flex: 0 0 35px;
+  min-height: 35px;
+  padding: 0;
+  color: var(--ui-text-2);
+}
+:root:root :is(.chat-window-actions, .mm-titlebar-actions, .titlebar-actions) button svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+:root:root :is(.chat-titlebar, .titlebar, .mm-titlebar) {
+  height: var(--ui-titlebar-height);
+  flex-basis: var(--ui-titlebar-height);
+  padding-inline: 14px;
+}
 :root:root .composer-left .command-menu-button { width: 35px; height: 35px; min-height: 35px; }
 
 
@@ -326,6 +349,11 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
   :root:root select:not([hidden]):not([multiple]):not([size]):not(.sr-only):not(.control-compat-hidden):not(.inspector-select select) {
     appearance: base-select !important;
     -webkit-appearance: base-select !important;
+    align-items: center;
+    min-height: var(--ui-control-height);
+    padding-block: 0;
+    line-height: normal;
+    border-radius: var(--radius-control);
   }
   :root:root select::picker(select) {
     appearance: base-select;
@@ -338,6 +366,15 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
     background: var(--app-accent); color: var(--app-on-accent);
   }
   :root:root select option:disabled { color: var(--ui-text-muted); }
+  :root:root select::picker-icon {
+    content: "";
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+    background: currentColor;
+    mask: url("../../assets/icons/lucide/chevron-down.svg") center / contain no-repeat;
+  }
+  :root:root select:open::picker-icon { transform: rotate(180deg); }
   :root:root .select-wrap select::picker-icon { display: none; }
 }
 

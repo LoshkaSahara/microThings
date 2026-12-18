@@ -16,6 +16,8 @@ let backend;
 let tray;
 let stopping = false;
 let streamId = 0;
+let snapCropId = 0;
+let snapCrop;
 let themeMode = 'system';
 
 app.enableSandbox();
@@ -50,7 +52,7 @@ function dismissSnap() {
   void notify('closeSnap');
 }
 
-function guardSnap(win) {
+function guardSnap(win, label) {
   let timer;
   const cancel = () => clearTimeout(timer);
   const checkFocus = () => {
@@ -66,7 +68,12 @@ function guardSnap(win) {
   win.on('show', checkFocus);
   win.on('blur', checkFocus);
   win.on('focus', () => win.webContents.focus());
-  win.on('hide', cancel);
+  win.on('hide', () => {
+    cancel();
+    const record = windows.get(label);
+    if (snapCrop && (snapCrop.owner === record || snapCrop.peers.has(record))) finishSnapCrop(true);
+    deliver(record, 'snap-reset');
+  });
   win.once('closed', cancel);
   const failed = () => {
     if (!win.isDestroyed() && win.isVisible()) dismissSnap();
@@ -111,7 +118,10 @@ async function createWindow(options) {
     },
   });
   const wc = win.webContents;
-  if (onWindows && isSnap(label)) guardSnap(win);
+  if (isSnap(label)) {
+    if (onWindows) guardSnap(win, label);
+    else win.on('hide', () => deliver(windows.get(label), 'snap-reset'));
+  }
   if (onWindows && label === 'main') {
     init.__MICROCHAT_SPACE_UNAVAILABLE__ = !globalShortcut.isRegistered('Ctrl+Space');
   }
@@ -225,6 +235,57 @@ ipcMain.handle('desktop:invoke', async (event, command, args) => {
   }
 });
 
+function finishSnapCrop(cancelOwner = false) {
+  const request = snapCrop;
+  if (!request) return;
+  snapCrop = undefined;
+  for (const peer of request.peers) deliver(peer, 'snap-screen-image-end', { id: request.id });
+  if (cancelOwner) deliver(request.owner, 'snap-screen-image-end', { id: request.id });
+}
+
+function isSnapCropImage(image, width, height) {
+  const prefix = 'data:image/png;base64,';
+  if (typeof image !== 'string' || image.length > 32 * 1024 * 1024 || !image.startsWith(prefix) ||
+      !Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+      width < 4 || height < 4 || width * height > 32 * 1024 * 1024) return false;
+  const header = Buffer.from(image.slice(prefix.length, prefix.length + 32), 'base64');
+  return header.length === 24 && header.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) &&
+    header.readUInt32BE(8) === 13 && header.toString('ascii', 12, 16) === 'IHDR' &&
+    header.readUInt32BE(16) === width && header.readUInt32BE(20) === height;
+}
+
+function handleSnapCrop(record, { action, id, image, width, height }) {
+  const { win, label } = record;
+  if (!onWindows || !label.startsWith('micro-snap-overlay') || !win.isVisible()) return null;
+
+  if (action === 'begin') {
+    if (!win.isFocused()) return null;
+    const peers = new Set([...windows.values()].filter(peer => peer !== record &&
+      peer.label.startsWith('micro-snap-overlay') && !peer.win.isDestroyed() && peer.win.isVisible()));
+    if (!peers.size) return null;
+    finishSnapCrop(true);
+    snapCrop = { id: ++snapCropId, owner: record, peers };
+    for (const peer of peers) deliver(peer, 'snap-screen-image-begin', { id: snapCrop.id });
+    return snapCrop.id;
+  }
+
+  const request = snapCrop;
+  if (!request || request.id !== id || request.owner.win.isDestroyed() || !request.owner.win.isVisible()) return null;
+  const peer = request.peers.has(record);
+  if (action === 'cancel' && (record === request.owner || peer)) {
+    finishSnapCrop(peer);
+    if (peer) request.owner.win.focus();
+  } else if (action === 'complete' && peer && win.isFocused()) {
+    if (!isSnapCropImage(image, width, height)) {
+      throw new Error('Недопустимый размер изображения с экрана');
+    }
+    finishSnapCrop();
+    deliver(request.owner, 'snap-screen-image-complete', { id, image, width, height });
+    request.owner.win.focus();
+  }
+  return null;
+}
+
 async function invoke(event, command, args = {}) {
   const record = sender(event);
   if (typeof command !== 'string' || !/^[a-z_0-9]{1,80}$/.test(command)) throw new Error('Неверная команда');
@@ -233,6 +294,7 @@ async function invoke(event, command, args = {}) {
     return backend.invoke(record.label, command, {}, Buffer.from(args));
   }
   if (!args || Object.getPrototypeOf(args) !== Object.prototype) throw new Error('Ожидались параметры команды');
+  if (command === 'micro_snap_screen_image') return handleSnapCrop(record, args);
   let stream;
   if (command === 'generate_ai_response_stream') {
     if (record.label !== 'quick-chat' || !Number.isSafeInteger(args.onEvent)) throw new Error('Неверный канал');

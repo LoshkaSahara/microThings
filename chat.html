@@ -21,8 +21,8 @@
       </div>
       <div class="chat-drag-spacer" data-tauri-drag-region aria-label="Перетащить окно" title="Перетащить окно"></div>
       <div class="chat-window-actions" data-no-drag>
-        <button type="button" class="window-action" id="chat-settings" data-no-drag title="Настройки" aria-label="Настройки"><span data-icon="settings"></span></button>
-        <button type="button" class="window-action close" id="chat-close" data-no-drag title="Закрыть" aria-label="Закрыть"><span data-icon="close"></span></button>
+        <button type="button" class="window-action" id="chat-settings" data-no-drag aria-label="Настройки"><span data-icon="settings"></span></button>
+        <button type="button" class="window-action close" id="chat-close" data-no-drag aria-label="Закрыть"><span data-icon="close"></span></button>
       </div>
     </header>
     <section class="chat-scroll-area" id="chat-scroll-area">
@@ -58,7 +58,7 @@
         <div class="composer-bottom">
           <div class="composer-left">
             <div class="command-menu-wrap">
-              <button type="button" id="command-menu-button" class="command-menu-button" aria-label="Команды" title="Команды" aria-haspopup="menu" aria-expanded="false"><span data-icon="plus"></span></button>
+              <button type="button" id="command-menu-button" class="command-menu-button" aria-label="Команды" aria-haspopup="menu" aria-expanded="false"><span data-icon="plus"></span></button>
               <div id="command-menu" class="command-menu" role="menu" aria-label="Команды microChat" hidden></div>
               <select id="command-select" class="sr-only" aria-hidden="true" tabindex="-1"><option value="">Без команды</option></select>
             </div>

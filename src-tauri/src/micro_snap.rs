@@ -441,7 +441,6 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
             let window = WindowBuilder::new(label.as_str())
                 .title("microSnap — захват области")
                 .init(json!({"__MICROSNAP_INIT__":{"mode":"prewarm"}}))
-                .position(f64::from(position.x) / scale, f64::from(position.y) / scale)
                 .inner_size(
                     f64::from(size.width) / scale,
                     f64::from(size.height) / scale,
@@ -470,6 +469,10 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
             window
         };
 
+        window.set_snap_bounds(position, size).map_err(|error| {
+            format!("Не удалось разместить окно microSnap на экране {name}: {error}")
+        })?;
+
         let dispatch_started = Instant::now();
         window
             .emit("snap-start", payload)
@@ -477,20 +480,6 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
         eprintln!(
             "[microSnap][OPEN] frame payload dispatched to renderer after {:?}",
             dispatch_started.elapsed()
-        );
-
-        let position_started = Instant::now();
-        window
-            .set_position(crate::host::PhysicalPosition::new(position.x, position.y))
-            .map_err(|error| {
-                format!("Не удалось разместить microSnap на экране {name}: {error}")
-            })?;
-        window
-            .set_size(crate::host::PhysicalSize::new(size.width, size.height))
-            .map_err(|error| format!("Не удалось изменить размер окна microSnap: {error}"))?;
-        eprintln!(
-            "[microSnap][OPEN] window geometry set after {:?}",
-            position_started.elapsed()
         );
 
         let session_ready_started = Instant::now();
@@ -511,12 +500,15 @@ fn open_micro_snap_platform(app: &AppHandle) -> Result<(), String> {
     }
     // The one-shot frame lookup is scoped to the requesting overlay.
     // Every renderer has acknowledged its own frame before any overlay is shown.
-    for (_, window) in &prepared {
-        window
-            .show()
-            .map_err(|error| format!("Не удалось показать окно microSnap: {error}"))?;
+    for (index, window) in &prepared {
+        if *index != selected_index {
+            window
+                .show_inactive()
+                .map_err(|error| format!("Не удалось показать окно microSnap: {error}"))?;
+        }
     }
     if let Some((_, window)) = prepared.iter().find(|(index, _)| *index == selected_index) {
+        window.show()?;
         window
             .set_focus()
             .map_err(|error| format!("Не удалось активировать microSnap: {error}"))?;

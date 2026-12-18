@@ -28,12 +28,18 @@ impl AppHandle {
     }
 }
 
-// Electron only reports key down. Query just the registered trigger key until
-// release, never the keyboard as a whole. Keep a single waiter per binding.
+// Electron only reports key down. Track the trigger key and the modifiers
+// that could change microChat's Ctrl+C. Keep one waiter per binding.
 #[cfg(windows)]
 fn held(key: &str) -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     let vk = match key {
+        "alt" => 0x12,
+        "shift" => 0x10,
+        "ctrl" | "control" => 0x11,
+        "super" | "win" | "meta" => {
+            return unsafe { GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0 }
+        }
         "space" => 32,
         "enter" => 13,
         "tab" => 9,
@@ -66,8 +72,10 @@ pub fn trigger(shortcut: String, pressed: bool) -> Result<(), String> {
     };
     #[cfg(windows)]
     {
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
         static KEYS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-        if !pressed || KEYS.lock().unwrap().contains(&shortcut) {
+        if !pressed {
             return Ok(());
         }
         {
@@ -77,10 +85,34 @@ pub fn trigger(shortcut: String, pressed: bool) -> Result<(), String> {
             }
             keys.push(shortcut.clone());
         }
+        let source = if target == ShortcutTarget::QuickChat {
+            unsafe { GetForegroundWindow() }
+        } else {
+            std::ptr::null_mut()
+        };
         let result = run(target, true);
         let key = shortcut.rsplit('+').next().unwrap_or_default();
         while held(key) && !SHUTDOWN_REQUESTED.load(Ordering::Acquire) {
             thread::sleep(Duration::from_millis(12));
+        }
+        if target == ShortcutTarget::QuickChat {
+            let modifiers_held = || ["ctrl", "alt", "shift", "super"].into_iter().any(held);
+            let deadline = Instant::now() + Duration::from_millis(750);
+            while modifiers_held()
+                && Instant::now() < deadline
+                && !SHUTDOWN_REQUESTED.load(Ordering::Acquire)
+            {
+                thread::sleep(Duration::from_millis(8));
+            }
+            if !SHUTDOWN_REQUESTED.load(Ordering::Acquire)
+                && shortcut_for_target(&app, target) == shortcut
+            {
+                let source_still_focused =
+                    !source.is_null() && unsafe { GetForegroundWindow() == source };
+                toggle_quick_chat(&app, source_still_focused && !modifiers_held());
+            }
+            KEYS.lock().unwrap().retain(|s| s != &shortcut);
+            return result;
         }
         KEYS.lock().unwrap().retain(|s| s != &shortcut);
         result?;
@@ -123,7 +155,7 @@ fn run(target: ShortcutTarget, pressed: bool) -> Result<(), String> {
         ShortcutTarget::MicroDictate => micro_dictate::microdictate_toggle(app),
         ShortcutTarget::MicroRecord => micro_capture::open_capture_overlay(&app),
         ShortcutTarget::QuickChat => {
-            toggle_quick_chat(&app);
+            toggle_quick_chat(&app, true);
             Ok(())
         }
         ShortcutTarget::MicroMeet => runtime::block_on(open_micro_meet(app)),

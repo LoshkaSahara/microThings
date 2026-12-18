@@ -1829,7 +1829,7 @@ fn acknowledge_quick_chat_context(id: u64, state: host::State<'_, QuickChatState
     }
 }
 
-fn toggle_quick_chat(app: &AppHandle) {
+fn toggle_quick_chat(app: &AppHandle, capture_context: bool) {
     if let Some(window) = app.get_window("quick-chat") {
         if window.is_visible().unwrap_or(false) {
             if window.is_focused().unwrap_or(false) {
@@ -1845,7 +1845,8 @@ fn toggle_quick_chat(app: &AppHandle) {
         return;
     }
     // Read selection before showing the chat, otherwise focus would move away from the source app.
-    let selected_text = if setting_bool(app, "/quickChat/captureSelection", true) {
+    let selected_text = if capture_context && setting_bool(app, "/quickChat/captureSelection", true)
+    {
         capture_selected_text(app)
     } else {
         None

@@ -73,6 +73,8 @@ let imageScaleY = 1;
 let sourceRect = null;
 let sessionStartedAt = 0;
 let sessionSequence = 0;
+let ownCropId = null;
+let peerCrop = null;
 let sourceReadySequence = -1;
 let sessionAckSequence = -1;
 const undoStack = [];
@@ -972,7 +974,7 @@ function makeImageItem(x1, y1, x2, y2, src, preferenceTool = 'image') {
 // Вырезает выбранную область в картинку-элемент. Координаты области —
 // экранные (screenX*), относительно видимого снимка: область можно тянуть
 // и за пределами текущего региона, пиксели берутся из полного снимка экрана.
-function commitScreenImageCrop(drawItem) {
+function readScreenImageCrop(drawItem) {
   if (!refreshSourceMetrics()) return null;
   const values = [drawItem.screenX1, drawItem.screenY1, drawItem.screenX2, drawItem.screenY2];
   if (!values.every(Number.isFinite)) return null;
@@ -983,15 +985,18 @@ function commitScreenImageCrop(drawItem) {
   const cropped = document.createElement('canvas');
   cropped.width = crop.width; cropped.height = crop.height;
   cropped.getContext('2d').drawImage(sourceImage, crop.left, crop.top, crop.width, crop.height, 0, 0, crop.width, crop.height);
-  // Позиция элемента — в координатах региона (пиксели снимка), с клампом
-  // внутрь, чтобы элемент оставался видимым и доступным для захвата.
-  const origin = selection ? cropMetrics(selection) : { left: 0, top: 0 };
+  return { ...crop, image: cropped.toDataURL('image/png') };
+}
+
+function addScreenImage(crop, fromPeer = false) {
+  const origin = cropMetrics(selection);
+  const position = fromPeer ? { left: origin.left, top: origin.top } : crop;
   const placeScale = Math.min(1, annotationCanvas.width / crop.width, annotationCanvas.height / crop.height);
   const placeWidth = Math.max(1, Math.round(crop.width * placeScale));
   const placeHeight = Math.max(1, Math.round(crop.height * placeScale));
-  const x1 = clamp(crop.left - origin.left, 0, Math.max(0, annotationCanvas.width - placeWidth));
-  const y1 = clamp(crop.top - origin.top, 0, Math.max(0, annotationCanvas.height - placeHeight));
-  const item = makeImageItem(x1, y1, x1 + placeWidth, y1 + placeHeight, cropped.toDataURL('image/png'), 'screen-image');
+  const x1 = clamp(position.left - origin.left, 0, Math.max(0, annotationCanvas.width - placeWidth));
+  const y1 = clamp(position.top - origin.top, 0, Math.max(0, annotationCanvas.height - placeHeight));
+  const item = makeImageItem(x1, y1, x1 + placeWidth, y1 + placeHeight, crop.image, 'screen-image');
   pushUndoState('create-screen-image', true);
   annotations.push(item);
   selectedAnnotationIndex = annotations.length - 1;
@@ -1218,7 +1223,19 @@ function beginAnnotation(event) {
 
 function setTool(nextTool) {
   if (!TOOL_META[nextTool]) return;
+  const previousTool = activeTool;
   activeTool = nextTool;
+  if (previousTool !== nextTool && nextTool === 'screen-image' && mode === 'select' && selection) {
+    const sequence = sessionSequence;
+    invoke('micro_snap_screen_image', { action: 'begin' }).then(id => {
+      if (sequence === sessionSequence && activeTool === 'screen-image') ownCropId = id;
+      else if (id) void invoke('micro_snap_screen_image', { action: 'cancel', id }).catch(console.warn);
+    }).catch(console.warn);
+  } else if (nextTool !== 'screen-image' && ownCropId) {
+    const id = ownCropId;
+    ownCropId = null;
+    void invoke('micro_snap_screen_image', { action: 'cancel', id }).catch(console.warn);
+  }
   region.classList.toggle('region-resizable', Boolean(selection && mode === 'select' && nextTool === 'select'));
   if (nextTool !== 'screen-image') screenCropPreview.hidden = true;
   document.querySelectorAll('.snap-tool-button[data-tool]').forEach(button => button.classList.toggle('selected', button.dataset.tool === nextTool));
@@ -1398,6 +1415,15 @@ root.addEventListener('pointerdown', event => {
   if (event.target.closest('.snap-ui') || event.target.closest('#text-entry-wrap')) return;
   if (event.button !== 0) return;
   root.focus({ preventScroll: true });
+  if (peerCrop && refreshSourceMetrics()) {
+    const x = event.clientX - sourceRect.left;
+    const y = event.clientY - sourceRect.top;
+    peerCrop.draw = { screenX1: x, screenY1: y, screenX2: x, screenY2: y };
+    root.setPointerCapture?.(event.pointerId);
+    updateScreenCropPreview(peerCrop.draw);
+    event.preventDefault();
+    return;
+  }
   const handle = event.target.closest('[data-region-resize]');
   if (handle && selection && mode === 'select' && activeTool === 'select') {
     regionResize = { handle: handle.dataset.regionResize, original: { ...selection }, x: event.clientX, y: event.clientY, annotations: annotations.map(cloneAnnotation), changed: false };
@@ -1413,6 +1439,12 @@ root.addEventListener('pointerdown', event => {
   beginSelection(event);
 });
 root.addEventListener('pointermove', event => {
+  if (peerCrop?.draw) {
+    peerCrop.draw.screenX2 = event.clientX - sourceRect.left;
+    peerCrop.draw.screenY2 = event.clientY - sourceRect.top;
+    updateScreenCropPreview(peerCrop.draw);
+    return;
+  }
   if (regionResize) { updateRegionResize(event); return; }
   if (dragStart) {
     const point = { x: event.clientX - sourceRect.left, y: event.clientY - sourceRect.top };
@@ -1458,6 +1490,20 @@ root.addEventListener('pointermove', event => {
   }
 });
 root.addEventListener('pointerup', event => {
+  if (peerCrop?.draw) {
+    const { id, draw } = peerCrop;
+    peerCrop.draw = null;
+    screenCropPreview.hidden = true;
+    draw.screenX2 = event.clientX - sourceRect.left;
+    draw.screenY2 = event.clientY - sourceRect.top;
+    const crop = readScreenImageCrop(draw);
+    if (crop) {
+      const { image, width, height } = crop;
+      void invoke('micro_snap_screen_image', { action: 'complete', id, image, width, height })
+        .catch(error => showError(String(error)));
+    }
+    return;
+  }
   if (regionResize) { updateRegionResize(event); regionResize = null; updatePropertyPanel(); return; }
   if (dragStart) {
     const point = { x: event.clientX - sourceRect.left, y: event.clientY - sourceRect.top };
@@ -1490,7 +1536,8 @@ root.addEventListener('pointerup', event => {
       const screenDistance = Number.isFinite(Number(activeDraw.screenX1)) && Number.isFinite(Number(activeDraw.screenX2))
         ? Math.hypot(activeDraw.screenX2 - activeDraw.screenX1, activeDraw.screenY2 - activeDraw.screenY1)
         : dragDistance;
-      const cropped = screenDistance > 2 ? commitScreenImageCrop(activeDraw) : null;
+      const cropped = screenDistance > 2 ? readScreenImageCrop(activeDraw) : null;
+      if (cropped) addScreenImage(cropped);
       activeDraw = null; screenCropPreview.hidden = true; renderAnnotations(); updatePropertyPanel();
       if (cropped) {
         openPropertyPopover(); setTool('select');
@@ -1712,8 +1759,8 @@ function deleteSelectedAnnotation() {
 document.getElementById('property-delete').addEventListener('click', deleteSelectedAnnotation);
 
 async function cancelCapture() {
-  if (copyInProgress) return; closeTextEntry();
-  root.style.visibility = 'hidden';
+  if (copyInProgress) return;
+  clearSession();
   try { await flushToolPreferences(); await invoke('close_micro_snap'); } catch (error) { root.style.visibility = 'visible'; showError(`Не удалось закрыть microSnap: ${error}`); }
 }
 async function copyCapture() {
@@ -1746,7 +1793,7 @@ async function copyCapture() {
     await invoke('copy_micro_snap_frame', buffer);
     const ipcMs = performance.now() - ipcStarted;
     console.info(`[microSnap][COPY] clipboard-ipc=${ipcMs.toFixed(1)}ms total=${(performance.now() - totalStarted).toFixed(1)}ms`);
-    root.style.visibility = 'hidden';
+    clearSession();
     await flushToolPreferences();
     await invoke('close_micro_snap');
   } catch (error) {
@@ -1756,6 +1803,14 @@ async function copyCapture() {
 }
 
 window.addEventListener('keydown', event => {
+  const cropId = peerCrop?.id || ownCropId;
+  if (event.key === 'Escape' && cropId) {
+    event.preventDefault();
+    if (peerCrop) void invoke('micro_snap_screen_image', { action: 'cancel', id: cropId }).catch(console.warn);
+    else setTool('select');
+    return;
+  }
+  if (peerCrop) return;
   if (event.key === 'Escape') { event.preventDefault(); if (propertyPopoverOpen) closePropertyPopover(); else if (!textEntryWrap.hidden) closeTextEntry(); else cancelCapture(); return; }
   const active = document.activeElement;
   const editing = active === textEntry || active === propertyText || active?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(active?.tagName) || Boolean(active?.closest?.('.snap-ui'));
@@ -1768,6 +1823,7 @@ window.addEventListener('keydown', event => {
   if (!editing && !event.ctrlKey && !event.metaKey && !event.altKey && TOOL_SHORTCUTS.has(shortcut)) setTool(TOOL_SHORTCUTS.get(shortcut));
 });
 root.addEventListener('pointercancel', () => {
+  if (peerCrop) peerCrop.draw = null;
   if (regionResize?.changed) undoLastAction();
   regionResize = null;
   if (dragStart) { dragStart = null; region.hidden = true; }
@@ -1776,6 +1832,10 @@ root.addEventListener('pointercancel', () => {
 });
 window.addEventListener('resize', () => {
   if (!refreshSourceMetrics()) return;
+  if (sourceReadySequence !== sessionSequence) {
+    revealCurrentSourceImage();
+    return;
+  }
   if (mode === 'editor' && selection) { selection = { left: 0, top: 0, width: sourceRect.width, height: sourceRect.height }; updateRegion(selection); positionToolbarPopover(); }
   else if (selection) positionToolbarPopover();
 });
@@ -1787,10 +1847,10 @@ function acknowledgeCurrentSession() {
 
 function revealCurrentSourceImage() {
   if (!sourceImage.width || !sourceImage.height || sourceReadySequence === sessionSequence) return;
+  if (!refreshSourceMetrics()) return;
   sourceReadySequence = sessionSequence;
   const decodedAt = performance.now();
   if (sessionStartedAt) console.info(`[microSnap][WEBVIEW] frame ready after ${(decodedAt - sessionStartedAt).toFixed(1)}ms (${sourceImage.width}x${sourceImage.height})`);
-  if (!refreshSourceMetrics()) return;
   root.style.visibility = 'visible';
   if (mode === 'editor') { selection = { left: 0, top: 0, width: sourceRect.width, height: sourceRect.height }; updateRegion(selection); elementsPanel.hidden = false; selectionHint.hidden = true; positionToolbarPopover(); }
   else { selectionHint.hidden = false; console.info(`[microSnap][WEBVIEW] selection ready after ${(performance.now() - sessionStartedAt).toFixed(1)}ms`); }
@@ -1822,26 +1882,49 @@ function loadRawFrame(nextInit) {
 }
 
 function loadLegacyScreenshot(dataUrl) {
+  const sequence = sessionSequence;
   const image = new Image();
   image.onload = () => {
+    if (sequence !== sessionSequence) return;
     sourceImage.width = image.naturalWidth; sourceImage.height = image.naturalHeight;
     const context = sourceImage.getContext('2d', { alpha: false });
     context.clearRect(0, 0, sourceImage.width, sourceImage.height);
     context.drawImage(image, 0, 0);
     revealCurrentSourceImage();
   };
-  image.onerror = () => { root.style.visibility = 'visible'; showError('Не удалось загрузить снимок экрана. Нажми Esc для выхода.'); acknowledgeCurrentSession(); };
+  image.onerror = () => {
+    if (sequence !== sessionSequence) return;
+    root.style.visibility = 'visible'; showError('Не удалось загрузить снимок экрана. Нажми Esc для выхода.'); acknowledgeCurrentSession();
+  };
   image.src = dataUrl;
 }
 
-function startSession(nextInit = {}) {
+function clearSession() {
   sessionSequence += 1;
+  root.style.visibility = 'hidden';
+  ownCropId = null;
+  peerCrop = null;
+  selection = null; dragStart = null; regionResize = null; activeDraw = null; annotationTransform = null;
+  sourceRect = null;
+  annotations = []; undoStack.length = 0; lastUndoKey = ''; lastUndoAt = 0;
+  selectedAnnotationIndex = -1; copyInProgress = false; stepCounter = 1;
+  closeTextEntry();
+  region.hidden = true; elementsPanel.hidden = true; propertyPanel.hidden = true; screenCropPreview.hidden = true;
+  propertyPopoverOpen = false;
+  for (const canvas of [sourceImage, revealCanvas, annotationCanvas, selectionCanvas]) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+  clipboardImageCache.clear();
+}
+
+function startSession(nextInit = {}) {
+  clearSession();
   // Native snapshot contains preferences shared by all display-specific renderers.
   // Pending local changes win if a new session arrives before the debounce expires.
   toolPreferences = nextInit.toolPreferences || {};
   for (const [tool, patch] of pendingPreferences) toolPreferences = mergeToolPreferences(toolPreferences, tool, patch);
   void flushToolPreferences();
-  clipboardImageCache.clear();
   sourceReadySequence = -1;
   sessionAckSequence = -1;
   sessionStartedAt = performance.now();
@@ -1852,10 +1935,13 @@ function startSession(nextInit = {}) {
   console.info('[microSnap][WEBVIEW] startSession received; preparing screenshot frame');
   if (Number.isInteger(nextInit.dimPercent)) document.documentElement.style.setProperty('--snap-alpha', String(clamp(nextInit.dimPercent, 0, 100) / 100));
   else document.documentElement.style.removeProperty('--snap-alpha');
-  mode = nextInit.mode === 'editor' ? 'editor' : 'select'; selection = null; dragStart = null; regionResize = null; screenCropPreview.hidden = true; activeDraw = null; annotationTransform = null; annotations = []; undoStack.length = 0; lastUndoKey = ''; lastUndoAt = 0; selectedAnnotationIndex = -1; pendingText = null; copyInProgress = false; stepCounter = 1; sourceRect = null;
-  closeTextEntry(); root.classList.toggle('editor-mode', mode === 'editor'); root.classList.toggle('select-mode', mode === 'select');
+  mode = nextInit.mode === 'editor' ? 'editor' : 'select';
+  root.classList.toggle('editor-mode', mode === 'editor');
+  root.classList.toggle('select-mode', mode === 'select');
   editorHeader.hidden = mode !== 'editor'; document.querySelector('.screen-shade').hidden = mode === 'editor'; selectionHint.hidden = mode === 'editor';
-  elementsPanel.hidden = true; propertyPopoverOpen = false; propertyPanel.hidden = true; propertyPanel.style.left = ''; propertyPanel.style.top = ''; propertyPanel.style.transform = ''; propertyPanel.style.removeProperty('--snap-popover-max-height'); region.hidden = true; errorPanel.hidden = true; elementsPanel.style.pointerEvents = ''; propertyPanel.style.pointerEvents = '';
+  propertyPanel.style.left = ''; propertyPanel.style.top = ''; propertyPanel.style.transform = '';
+  propertyPanel.style.removeProperty('--snap-popover-max-height');
+  errorPanel.hidden = true; elementsPanel.style.pointerEvents = ''; propertyPanel.style.pointerEvents = '';
   selectionHint.innerHTML = '<span class="hint-dot"></span>Выдели область экрана <kbd>Esc</kbd> отмена';
   setTool('select');
   if (nextInit.frame && nextInit.windowLabel) loadRawFrame(nextInit);
@@ -1864,5 +1950,32 @@ function startSession(nextInit = {}) {
 }
 listen('utility-hub-theme-changed', ({ payload }) => window.__MICROTHINGS_SET_THEME_MODE__?.(payload.themeMode));
 listen('snap-start', ({ payload }) => startSession(payload));
+listen('snap-reset', clearSession);
+listen('snap-screen-image-begin', ({ payload: { id } }) => {
+  if (!sourceRect || copyInProgress) return;
+  peerCrop = { id, originalHint: selectionHint.innerHTML, originalHidden: selectionHint.hidden };
+  selectionHint.textContent = 'Выдели область для картинки · Esc отмена';
+  selectionHint.hidden = false;
+});
+listen('snap-screen-image-end', ({ payload: { id } }) => {
+  if (ownCropId === id) {
+    ownCropId = null;
+    setTool('select');
+  }
+  if (peerCrop?.id !== id) return;
+  selectionHint.innerHTML = peerCrop.originalHint;
+  selectionHint.hidden = peerCrop.originalHidden;
+  screenCropPreview.hidden = true;
+  peerCrop = null;
+});
+listen('snap-screen-image-complete', ({ payload }) => {
+  if (ownCropId !== payload.id || activeTool !== 'screen-image' || !selection) return;
+  ownCropId = null;
+  addScreenImage(payload, true);
+  setTool('select');
+  renderAnnotations();
+  updatePropertyPanel();
+  openPropertyPopover();
+});
 if (init.mode === 'prewarm') root.style.visibility = 'hidden'; else startSession(init);
 invoke('micro_snap_overlay_ready').catch(error => console.warn('[microSnap] frontend-ready handshake failed:', error));

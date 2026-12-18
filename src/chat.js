@@ -88,8 +88,7 @@ function updateCommandMenuButton() {
   if (!select || !button) return;
   const selected = appSettings.commands.find(command => command.id === select.value);
   button.classList.toggle('has-selection', Boolean(selected));
-  button.title = selected ? `Команда: ${selected.name}` : 'Команды';
-  button.setAttribute('aria-label', button.title);
+  button.setAttribute('aria-label', selected ? `Команда: ${selected.name}` : 'Команды');
 
   const activeCommandRow = $('#active-command-row');
   const activeCommandName = $('#active-command-name');
@@ -201,7 +200,7 @@ function updateThinkingModeButton() {
   const mode = getThinkingModeForModel();
   const labels = { default: 'Стандартный', low: 'Низкий', medium: 'Средний', high: 'Высокий', xhigh: 'XHigh', off: 'Выключено' };
   label.textContent = labels[mode];
-  button.title = mode === 'default' ? 'Стандартный: используется настройка модели' : 'Запрашиваемый уровень: поддержка зависит от модели и API';
+  button.setAttribute('aria-label', mode === 'default' ? 'Стандартный: используется настройка модели' : `Уровень рассуждения: ${labels[mode]}`);
   button.disabled = !selectedModelKey() || isGenerating;
   button.dataset.mode = mode;
   button.removeAttribute('aria-pressed');

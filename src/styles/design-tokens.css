@@ -44,9 +44,9 @@
   --product-snap: #FE640B;
   --product-meet: #179299;
   --product-chat-on: #FFFFFF;
-  --product-record-on: #11111B;
-  --product-snap-on: #11111B;
-  --product-meet-on: #11111B;
+  --product-record-on: #FFFFFF;
+  --product-snap-on: #FFFFFF;
+  --product-meet-on: #FFFFFF;
   --app-accent-secondary: #7287FD;
   --app-accent-hover: color-mix(in srgb, var(--app-accent) 88%, #000000);
   --app-accent-active: color-mix(in srgb, var(--app-accent) 78%, #000000);
@@ -127,10 +127,10 @@
   --product-record: #F38BA8;
   --product-snap: #FAB387;
   --product-meet: #94E2D5;
-  --product-chat-on: #1E1E2E;
-  --product-record-on: #11111B;
-  --product-snap-on: #1E1E2E;
-  --product-meet-on: #1E1E2E;
+  --product-chat-on: #FFFFFF;
+  --product-record-on: #FFFFFF;
+  --product-snap-on: #FFFFFF;
+  --product-meet-on: #FFFFFF;
   --app-accent-secondary: #B4BEFE;
   --app-accent-hover: color-mix(in srgb, var(--app-accent) 86%, #FFFFFF);
   --app-accent-active: color-mix(in srgb, var(--app-accent) 76%, #FFFFFF);

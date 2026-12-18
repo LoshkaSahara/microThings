@@ -101,6 +101,7 @@ body { min-height:0; }
 
 /* Command action buttons use exact square geometry so their SVG stays centered. */
 .commands-toolbar { display:flex; align-items:center; gap:8px; }
+.settings-title-row + .command-list { margin-top: 12px; }
 .small-button.icon-only { width:32px; height:32px; min-width:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; line-height:0; }
 .small-button.icon-only svg { display:block; width:14px; height:14px; flex:0 0 14px; }
 .small-button:disabled { opacity:.42; cursor:not-allowed; }
@@ -1791,9 +1792,8 @@ html[data-theme="dark"] .setting-group-state { background: var(--ui-surface-mute
 #mm-settings-content #mm-setting-transcription-model { width: 100%; max-width: none !important; }
 
 
-/* Fill colors stay identical in both themes; use foregrounds matched to them. */
+/* Keep the same white foreground on each accented app card. */
 .app-card { --card-on: #FFFFFF; }
-.app-card:is(.record, .meet, .frame-snap) { --card-on: #11111B; }
 .app-card:not(.is-disabled):hover :is(.app-brand-copy strong, .app-brand-copy small, .app-shortcut-label, .keycap, .key-plus, .app-card-open-hint) { color: var(--card-on); }
 
 .dim-control { display:flex; align-items:center; gap:12px; width:min(240px,100%); }
