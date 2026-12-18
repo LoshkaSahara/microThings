@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, clipboard, dialog, globalShortcut, Menu, nativeImage, screen, Tray } = require('electron');
+const { app, clipboard, ClipboardItem, dialog, globalShortcut, Menu, nativeImage, screen, Tray } = require('electron');
 const { existsSync, mkdirSync, writeFileSync, unlinkSync } = require('node:fs');
 const { dirname, join, isAbsolute } = require('node:path');
 const windows = process.platform === 'win32';
@@ -146,7 +146,9 @@ function handleClipboard({ action, text, width, height }, raw) {
   }
   const image = nativeImage.createFromBitmap(raw, { width, height });
   if (image.isEmpty()) throw new Error('Не удалось создать изображение');
-  clipboard.writeImage(image);
+  return clipboard.write([
+    new ClipboardItem({ 'image/png': new Blob([image.toPNG()], { type: 'image/png' }) }),
+  ]);
 }
 
 function handleShortcut({ action, shortcut }, notify) {

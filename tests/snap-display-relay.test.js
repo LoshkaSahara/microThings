@@ -68,6 +68,29 @@ test('screen image only routes from a visible peer to the active editor overlay'
   assert.equal(owner.events.length, 1);
 });
 
+test('Electron image fallback awaits clipboard.write with a PNG item', async () => {
+  const host = readFileSync(new URL('../electron/host.cjs', import.meta.url), 'utf8');
+  const module = { exports: {} };
+  const writes = [];
+  const png = Buffer.from([1, 2, 3]);
+  const electronHost = {
+    ClipboardItem: class { constructor(data) { this.data = data; } },
+    clipboard: { async write(items) { writes.push(...items); } },
+    nativeImage: { createFromBitmap: () => ({ isEmpty: () => false, toPNG: () => png }) },
+  };
+  vm.runInNewContext(host, {
+    Blob, process, module, require: name => name === 'electron' ? electronHost : require(name),
+  });
+  const result = module.exports.handleClipboard(
+    { action: 'image', width: 1, height: 1 },
+    Buffer.from([25, 50, 75, 255]),
+  );
+  assert.equal(typeof result.then, 'function');
+  await result;
+  assert.equal(writes.length, 1);
+  assert.deepEqual(Buffer.from(await writes[0].data['image/png'].arrayBuffer()), png);
+});
+
 test('closing a capture invalidates an outstanding screen-image request', () => {
   const { add, handleSnapCrop, finishSnapCrop } = fixture();
   const owner = add('micro-snap-overlay', true);
