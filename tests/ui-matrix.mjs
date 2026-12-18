@@ -13,7 +13,7 @@ app.on('window-all-closed', () => {});
 protocol.registerSchemesAsPrivileged([{scheme:'microthings', privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 const audit = readFileSync('tests/linux-ui-audit.js','utf8');
 const pages = [
-  ['main',1200,650,'.sidebar','[data-action=open-chat]','.apps-grid'],
+  ['main',1200,650,'.sidebar','.apps-grid [data-app-launch]','.apps-grid'],
   ['quick-chat',720,560,'#quick-chat','#user-message','#send-message'],
   ['micro-meet',1400,920,'#mm-search','#mm-record-btn'],
   ['micro-meet-recorder',370,76,'#mm-rw-timer','#mm-rw-stop','#mm-rw-pause'],

@@ -163,8 +163,7 @@ try {
       }
     }
     const chat = await openPage('/chat.html', async () => {
-      await until(() => main.eval("!!document.querySelector('[data-action=open-chat]')"), 'Missing chat launcher');
-      await main.eval("document.querySelector('[data-action=open-chat]').click()");
+      await main.invoke('open_quick_chat');
     });
     await check('direct chat launch is focusable and visible', async () => {
       await until(() => chat.win.isVisible() && chat.win.isFocusable(), 'Chat stayed hidden');
