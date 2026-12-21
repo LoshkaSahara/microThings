@@ -87,6 +87,10 @@ pub async fn start_region_recording(
     Err(DISABLED_MESSAGE.into())
 }
 
+pub fn set_capture_muted(_state: State<'_, CaptureState>, _muted: bool) -> Result<(), String> {
+    Err(DISABLED_MESSAGE.into())
+}
+
 pub fn set_capture_paused(_state: State<'_, CaptureState>, _paused: bool) -> Result<(), String> {
     Err(DISABLED_MESSAGE.into())
 }

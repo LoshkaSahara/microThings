@@ -743,7 +743,7 @@ function initializeInspectorSelectMenus() {
       else if (event.key === 'ArrowUp') next = Math.max(0, activeIndex - 1);
       else if (event.key === 'Home') next = 0;
       else if (event.key === 'End') next = options.length - 1;
-      else if (event.key === 'Escape') { event.preventDefault(); close(true); return; }
+      else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return; }
       else if (event.key === 'Tab') { close(false); return; }
       else return;
       event.preventDefault(); options[next]?.focus();
@@ -945,8 +945,6 @@ function saveTextEntry() {
     pushUndoState('create-text', true); annotations.push(item); selectedAnnotationIndex = annotations.length - 1; renderAnnotations(); updatePropertyPanel();
     // ShareX behavior: new element's properties show immediately.
     openPropertyPopover();
-    // Return to the select tool right away so the element can be moved/resized.
-    setTool('select');
   }
   closeTextEntry();
 }
@@ -1032,7 +1030,6 @@ function addImageAnnotation(dataUrl, center) {
     selectedAnnotationIndex = annotations.length - 1;
     renderAnnotations(); updatePropertyPanel();
     openPropertyPopover();
-    setTool('select');
   };
   image.onerror = () => showError('Не удалось прочитать картинку из буфера обмена');
   image.src = dataUrl;
@@ -1225,7 +1222,7 @@ function setTool(nextTool) {
   if (!TOOL_META[nextTool]) return;
   const previousTool = activeTool;
   activeTool = nextTool;
-  if (previousTool !== nextTool && nextTool === 'screen-image' && mode === 'select' && selection) {
+  if ((previousTool !== nextTool || !ownCropId) && nextTool === 'screen-image' && mode === 'select' && selection) {
     const sequence = sessionSequence;
     invoke('micro_snap_screen_image', { action: 'begin' }).then(id => {
       if (sequence === sessionSequence && activeTool === 'screen-image') ownCropId = id;
@@ -1238,7 +1235,11 @@ function setTool(nextTool) {
   }
   region.classList.toggle('region-resizable', Boolean(selection && mode === 'select' && nextTool === 'select'));
   if (nextTool !== 'screen-image') screenCropPreview.hidden = true;
-  document.querySelectorAll('.snap-tool-button[data-tool]').forEach(button => button.classList.toggle('selected', button.dataset.tool === nextTool));
+  document.querySelectorAll('.snap-tool-button[data-tool]').forEach(button => {
+    const selected = button.dataset.tool === nextTool;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
   annotationCanvas.style.cursor = nextTool === 'text' ? 'text' : nextTool === 'select' ? 'default' : 'crosshair';
 }
 
@@ -1540,8 +1541,8 @@ root.addEventListener('pointerup', event => {
       if (cropped) addScreenImage(cropped);
       activeDraw = null; screenCropPreview.hidden = true; renderAnnotations(); updatePropertyPanel();
       if (cropped) {
-        openPropertyPopover(); setTool('select');
-        showError('Область вырезана в картинку — её можно двигать и менять в размере.');
+        openPropertyPopover();
+        showError('Область добавлена. Выдели следующую или выбери инструмент перемещения.');
       }
       return;
     }
@@ -1582,12 +1583,8 @@ root.addEventListener('pointerup', event => {
       if (committed.type === 'step') stepCounter += 1;
     }
     activeDraw = null; renderAnnotations(); updatePropertyPanel();
-    // ShareX behavior: the freshly placed element stays selected and its
-    // properties appear right away.
+    // Keep the tool active for the next stroke while editing the last object's properties.
     if (shouldCommit) openPropertyPopover();
-    // After placing an element return to the select tool so
-    // the new element can be moved/resized immediately.
-    setTool('select');
   }
 });
 
@@ -1972,7 +1969,7 @@ listen('snap-screen-image-complete', ({ payload }) => {
   if (ownCropId !== payload.id || activeTool !== 'screen-image' || !selection) return;
   ownCropId = null;
   addScreenImage(payload, true);
-  setTool('select');
+  setTool('screen-image');
   renderAnnotations();
   updatePropertyPanel();
   openPropertyPopover();

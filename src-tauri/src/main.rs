@@ -297,6 +297,7 @@ fn validate_settings(settings: &Value) -> Result<(), String> {
         "darkTheme",
         "autostart",
         "showTray",
+        "closeOnRepeatShortcut",
         "logLevel",
         "deletedPresetCommands",
         "providers",
@@ -664,7 +665,7 @@ fn validate_settings(settings: &Value) -> Result<(), String> {
             return Err("Параметр «themeMode» должен быть «system», «light» или «dark».".into());
         }
     }
-    for key in ["darkTheme", "autostart", "showTray"] {
+    for key in ["darkTheme", "autostart", "showTray", "closeOnRepeatShortcut"] {
         if let Some(value) = settings.get(key) {
             if !value.is_boolean() {
                 return Err(format!(
@@ -1832,9 +1833,9 @@ fn acknowledge_quick_chat_context(id: u64, state: host::State<'_, QuickChatState
 fn toggle_quick_chat(app: &AppHandle, capture_context: bool) {
     if let Some(window) = app.get_window("quick-chat") {
         if window.is_visible().unwrap_or(false) {
-            if window.is_focused().unwrap_or(false) {
+            if setting_bool(app, "/closeOnRepeatShortcut", true) {
                 let _ = window.hide();
-            } else {
+            } else if !window.is_focused().unwrap_or(false) {
                 let _ = window.set_focus();
             }
             return;

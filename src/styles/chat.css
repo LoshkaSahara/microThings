@@ -1131,8 +1131,9 @@ html[data-theme="dark"] .file-drop-icon { color: var(--app-accent); background: 
 .chat-context[hidden] { display: none !important; }
 @media (max-width: 680px) {
   .composer-right { gap: 5px; }
-  .composer-right .thinking-mode-button { width: auto; max-width: 94px; padding-inline: 7px; }
-  .composer-right .thinking-mode-button #thinking-mode-label { display: inline; max-width: 55px; }
+  .composer-right .thinking-mode-button { width: auto; padding-inline: 7px; }
+  .composer-right .thinking-mode-button #thinking-mode-label { display: inline; }
+  .composer-right .thinking-mode-button .thinking-mode-chevron { display: inline-flex; }
   .composer-right .model-wrap { min-width: 108px; flex-basis: 0; }
   .composer-right .send-button { min-width: 86px; padding-inline: 8px; }
 }

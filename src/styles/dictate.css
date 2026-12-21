@@ -65,7 +65,7 @@ body {
 /* Пилюля: левый край у курсора, растёт вправо; отступы оставляют место
    под свечение этапа, чтобы оно не обрезалось границей прозрачного окна. */
 .pill-wrap {
-  margin: 44px 0 0 36px;
+  margin: min(44px, max(0px, (100vh - 52px) / 2)) 0 0 36px;
   display: block;
   transform-origin: left center;
 }
@@ -231,7 +231,24 @@ body {
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* Error text must fit the 380×140 logical-pixel native widget. */
+/* Center taller errors independently of the single-line recording indicator. */
+.pill-wrap:has(.widget.error) {
+  margin-top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
 .widget.error { box-sizing: border-box; max-width: calc(100vw - 72px); border-radius: 22px; }
 .widget.error .w-part { min-width: 0; }
-.widget.error .w-label { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.widget.error .w-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+@media (max-height: 130px) {
+  .widget.error .w-label { -webkit-line-clamp: 3; }
+}

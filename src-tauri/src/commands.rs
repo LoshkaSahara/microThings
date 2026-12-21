@@ -80,6 +80,10 @@ pub async fn dispatch(
             .await?;
             Ok(Value::Null)
         }
+        "set_capture_muted" => {
+            micro_capture::set_capture_muted(AppHandle.state(), arg(&mut args, "muted")?)?;
+            Ok(Value::Null)
+        }
         "set_capture_paused" => {
             micro_capture::set_capture_paused(AppHandle.state(), arg(&mut args, "paused")?)?;
             Ok(Value::Null)

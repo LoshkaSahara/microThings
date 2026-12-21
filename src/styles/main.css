@@ -983,10 +983,11 @@ html {
 
 /* Latte/Mocha palette and theme state are centralized in design-tokens.css. */
 
-/* microChat settings: show every section in one fixed row; no horizontal carousel. */
+/* Share the row equally between the current app's two to five tabs. */
 .chat-settings-tabs {
   display: grid !important;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   align-items: stretch;
   gap: 6px;
   width: 100%;
@@ -1445,8 +1446,8 @@ body,
   --app-accent-active: color-mix(in srgb, #1E66F5 78%, #000000);
   --app-accent-soft: color-mix(in srgb, var(--app-accent) 11%, var(--ui-surface));
   --app-accent-border: color-mix(in srgb, var(--app-accent) 34%, var(--ui-border));
-  --app-on-accent: #FFFFFF;
-  --app-accent-contrast: #FFFFFF;
+  --app-on-accent: var(--product-chat-on);
+  --app-accent-contrast: var(--app-on-accent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--app-accent) 24%, transparent);
 }
 html[data-theme="dark"] .settings-page-layout[data-settings-app="micro-chat"] {
@@ -1456,8 +1457,8 @@ html[data-theme="dark"] .settings-page-layout[data-settings-app="micro-chat"] {
   --app-accent-active: color-mix(in srgb, #89B4FA 76%, #FFFFFF);
   --app-accent-soft: color-mix(in srgb, var(--app-accent) 14%, var(--ui-surface));
   --app-accent-border: color-mix(in srgb, var(--app-accent) 42%, var(--ui-border));
-  --app-on-accent: #1E1E2E;
-  --app-accent-contrast: #1E1E2E;
+  --app-on-accent: var(--product-chat-on);
+  --app-accent-contrast: var(--app-on-accent);
 }
 .settings-page-layout[data-settings-app="micro-capture"] {
   --app-accent: #D94C5B;
@@ -1467,8 +1468,8 @@ html[data-theme="dark"] .settings-page-layout[data-settings-app="micro-chat"] {
   --app-accent-soft: color-mix(in srgb, var(--app-accent) 11%, var(--ui-surface));
   --app-accent-border: color-mix(in srgb, var(--app-accent) 34%, var(--ui-border));
   /* Тёмный текст на мягком красном: 4.6:1 (AA); белый давал лишь 4.1:1. */
-  --app-on-accent: #11111B;
-  --app-accent-contrast: #FFFFFF;
+  --app-on-accent: var(--product-record-on);
+  --app-accent-contrast: var(--app-on-accent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--app-accent) 24%, transparent);
 }
 html[data-theme="dark"] .settings-page-layout[data-settings-app="micro-capture"] {
@@ -1478,8 +1479,8 @@ html[data-theme="dark"] .settings-page-layout[data-settings-app="micro-capture"]
   --app-accent-active: color-mix(in srgb, #F38BA8 76%, #FFFFFF);
   --app-accent-soft: color-mix(in srgb, var(--app-accent) 14%, var(--ui-surface));
   --app-accent-border: color-mix(in srgb, var(--app-accent) 42%, var(--ui-border));
-  --app-on-accent: #1E1E2E;
-  --app-accent-contrast: #1E1E2E;
+  --app-on-accent: var(--product-record-on);
+  --app-accent-contrast: var(--app-on-accent);
 }
 
 /* Approved microThings Hub v8 app-card composition. The existing launch and
@@ -1640,8 +1641,8 @@ html[data-theme="dark"] .app-card .switch.on::after { background: #FFFFFF; }
   --app-accent-active: color-mix(in srgb, #FE640B 78%, #000000);
   --app-accent-soft: color-mix(in srgb, var(--app-accent) 11%, var(--ui-surface));
   --app-accent-border: color-mix(in srgb, var(--app-accent) 34%, var(--ui-border));
-  --app-on-accent: #FFFFFF;
-  --app-accent-contrast: #FFFFFF;
+  --app-on-accent: var(--product-snap-on);
+  --app-accent-contrast: var(--app-on-accent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--app-accent) 24%, transparent);
 }
 html[data-theme="dark"] .settings-page-layout[data-settings-app="frame-snap"] {
@@ -1651,8 +1652,8 @@ html[data-theme="dark"] .settings-page-layout[data-settings-app="frame-snap"] {
   --app-accent-active: color-mix(in srgb, #FAB387 76%, #FFFFFF);
   --app-accent-soft: color-mix(in srgb, var(--app-accent) 14%, var(--ui-surface));
   --app-accent-border: color-mix(in srgb, var(--app-accent) 42%, var(--ui-border));
-  --app-on-accent: #1E1E2E;
-  --app-accent-contrast: #1E1E2E;
+  --app-on-accent: var(--product-snap-on);
+  --app-accent-contrast: var(--app-on-accent);
 }
 
 .app-card.frame-snap { --card-accent: #FE640B; --card-fill: #FE640B; }

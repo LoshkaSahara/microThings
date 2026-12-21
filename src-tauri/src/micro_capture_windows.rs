@@ -56,6 +56,15 @@ pub struct CaptureState {
 }
 
 impl CaptureState {
+    pub fn is_recording(&self) -> bool {
+        self.starting.load(Ordering::SeqCst)
+            || self
+                .inner
+                .lock()
+                .map(|inner| inner.session_is_active())
+                .unwrap_or(true)
+    }
+
     pub fn is_busy(&self) -> bool {
         self.starting.load(Ordering::SeqCst)
             || self
@@ -201,6 +210,7 @@ impl WasapiAudioCaptureWorker {
         source: WasapiAudioSource,
         path: PathBuf,
         paused: Arc<AtomicBool>,
+        muted: Arc<AtomicBool>,
         device_name: String,
     ) -> Result<Self, String> {
         let stop_flag = Arc::new(AtomicBool::new(false));
@@ -216,6 +226,7 @@ impl WasapiAudioCaptureWorker {
                     path_for_thread,
                     stop_for_thread,
                     paused,
+                    muted,
                     ready_tx,
                     &device_name,
                 )
@@ -365,6 +376,7 @@ fn run_wasapi_audio_capture(
     path: PathBuf,
     stop_flag: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
+    muted: Arc<AtomicBool>,
     ready_tx: mpsc::SyncSender<Result<Instant, String>>,
     device_name: &str,
 ) -> Result<AudioCaptureResult, String> {
@@ -568,6 +580,10 @@ fn run_wasapi_audio_capture(
                 sample_queue.clear();
             } else if !sample_queue.is_empty() {
                 let chunk = sample_queue.make_contiguous();
+                // Keep both WAV tracks aligned with the video while muted.
+                if muted.load(Ordering::Acquire) {
+                    chunk.fill(0);
+                }
                 let bytes_per_frame = usize::from(channels) * 2;
                 for frame in chunk.chunks_exact(bytes_per_frame) {
                     for (channel_index, bucket_peak) in bucket_peaks.iter_mut().enumerate() {
@@ -744,6 +760,7 @@ struct RecordingSession {
     control: WindowsCaptureControl,
     stop_flag: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
+    muted: Arc<AtomicBool>,
     ticker_stop: Arc<AtomicBool>,
     ticker_thread: Option<JoinHandle<()>>,
     pipeline: Arc<CaptureFramePipeline>,
@@ -1076,6 +1093,10 @@ pub fn open_capture_overlay(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "Не удалось проверить состояние microCapture")?
         .session_is_active()
     {
+        if let Some(controls) = app.get_window("capture-controls") {
+            controls.show()?;
+            return controls.set_focus();
+        }
         return Err("Сначала заверши текущую запись microRecord".into());
     }
 
@@ -1794,6 +1815,7 @@ fn start_region_recording_inner(
         std::thread::sleep(Duration::from_millis(120));
 
         let paused = Arc::new(AtomicBool::new(false));
+        let muted = Arc::new(AtomicBool::new(false));
         let stop_flag = Arc::new(AtomicBool::new(false));
         let (system_audio_device, microphone_audio_device) = micro_record_audio_devices(&app);
         let mut audio_workers = Vec::new();
@@ -1806,6 +1828,7 @@ fn start_region_recording_inner(
                 WasapiAudioSource::System,
                 path,
                 paused.clone(),
+                muted.clone(),
                 system_audio_device,
             )?);
         }
@@ -1818,6 +1841,7 @@ fn start_region_recording_inner(
                 WasapiAudioSource::Microphone,
                 path,
                 paused.clone(),
+                muted.clone(),
                 microphone_audio_device,
             ) {
                 Ok(worker) => audio_workers.push(worker),
@@ -1924,6 +1948,7 @@ fn start_region_recording_inner(
             top,
             capture_width,
             capture_height,
+            !audio_workers.is_empty(),
         ) {
             ticker_stop.store(true, Ordering::SeqCst);
             let _ = ticker_thread.join();
@@ -1949,6 +1974,7 @@ fn start_region_recording_inner(
             control,
             stop_flag,
             paused,
+            muted,
             ticker_stop,
             ticker_thread: Some(ticker_thread),
             pipeline,
@@ -2021,6 +2047,7 @@ fn show_capture_controls(
     capture_y: u32,
     capture_width: u32,
     capture_height: u32,
+    has_audio: bool,
 ) -> Result<(), String> {
     let monitors = app
         .available_monitors()
@@ -2072,7 +2099,10 @@ fn show_capture_controls(
     controls.set_position(position)?;
     controls.set_size(size)?;
     controls.show().map_err(|error| error.to_string())?;
-    let _ = controls.emit("capture-controls-reset", ());
+    if !controls.is_visible()? {
+        return Err("Не удалось показать панель записи".into());
+    }
+    let _ = controls.emit("capture-controls-reset", has_audio);
 
     eprintln!(
         "[microCapture][CONTROLS][POSITION] device={} region={}x{}+{},{} panel_position={},{} panel_size={}x{} scale={:.2} placement=below_selection_or_above_if_needed capture_excluded=true",
@@ -2087,6 +2117,16 @@ fn show_capture_controls(
         size.height,
         monitor_scale,
     );
+    Ok(())
+}
+
+pub fn set_capture_muted(state: State<'_, CaptureState>, muted: bool) -> Result<(), String> {
+    let inner = state
+        .inner
+        .lock()
+        .map_err(|_| "Не удалось изменить звук записи")?;
+    let session = inner.session.as_ref().ok_or("Активная запись не найдена")?;
+    session.muted.store(muted, Ordering::Release);
     Ok(())
 }
 

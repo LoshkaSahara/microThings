@@ -142,6 +142,46 @@ fn run(target: ShortcutTarget, pressed: bool) -> Result<(), String> {
         }
         return Ok(());
     }
+    if matches!(
+        (target, pressed),
+        (ShortcutTarget::MicroSnap, true)
+            | (ShortcutTarget::MicroMeet | ShortcutTarget::MicroRecord, false)
+    ) && setting_bool(&app, "/closeOnRepeatShortcut", true)
+    {
+        let visible = |label: &str| {
+            app.get_window(label)
+                .filter(|window| window.is_visible().unwrap_or(false))
+        };
+        match target {
+            ShortcutTarget::MicroSnap => {
+                if app.windows().iter().any(|(label, window)| {
+                    label.starts_with("micro-snap-") && window.is_visible().unwrap_or(false)
+                }) {
+                    return micro_snap::close_micro_snap(app);
+                }
+            }
+            ShortcutTarget::MicroMeet => {
+                if let Some(window) = visible("micro-meet") {
+                    return window.hide();
+                }
+            }
+            ShortcutTarget::MicroRecord => {
+                #[cfg(windows)]
+                if app.state::<micro_capture::CaptureState>().is_recording() {
+                    return micro_capture::open_capture_overlay(&app);
+                }
+                if app.windows().iter().any(|(label, window)| {
+                    label.starts_with("capture-overlay") && window.is_visible().unwrap_or(false)
+                }) {
+                    return micro_capture::cancel_capture_selection(app);
+                }
+                if let Some(window) = visible("micro-capture") {
+                    return window.hide();
+                }
+            }
+            _ => {}
+        }
+    }
     match target {
         ShortcutTarget::MicroSnap if pressed => micro_snap::open_micro_snap(&app),
         ShortcutTarget::MicroDictate if stored_micro_dictate_push_to_talk(&app) => {

@@ -16,7 +16,6 @@ document.querySelectorAll('#widget .w-part').forEach((part) => { parts[part.data
 const PART_FOR = { recording: 'rec', processing: 'proc', done: 'done', error: 'err' };
 
 let timer = null;
-let timerStart = 0;
 
 function setParts(active) {
   for (const [name, el] of Object.entries(parts)) {
@@ -57,12 +56,13 @@ function toState(next, payload = {}) {
   setTimeout(() => pillWrap.classList.remove('swap'), 520);
 
   if (next === 'recording') {
-    timerStart = Number(payload.startedAtMs) || Date.now();
-    timeEl.textContent = '0:00';
-    timer = setInterval(() => {
+    const timerStart = Number(payload.startedAtMs) || Date.now();
+    const updateTime = () => {
       const seconds = Math.max(0, Math.floor((Date.now() - timerStart) / 1000));
       timeEl.textContent = formatSeconds(seconds);
-    }, 500);
+    };
+    updateTime();
+    timer = setInterval(updateTime, 500);
   }
   reportLayout();
 }

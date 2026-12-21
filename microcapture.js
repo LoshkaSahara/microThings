@@ -5462,7 +5462,11 @@ function secondsFromTimelineClientX(clientX) {
 function setTimelineTool(tool) {
   timelineTool = ['select', 'marker', 'razor'].includes(tool) ? tool : 'select';
   timelineStage.dataset.mode = timelineTool;
-  $$('.timeline-tool').forEach(button => button.classList.toggle('is-active', button.dataset.timelineTool === timelineTool));
+  $$('[data-timeline-tool]').forEach(button => {
+    const selected = button.dataset.timelineTool === timelineTool;
+    button.classList.toggle('is-active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
   if (timelineTool === 'marker') toast('Режим маркера: нажми на линейку, чтобы поставить метку.');
   else if (timelineTool === 'razor') toast('Режим «Разрезать»: нажми на видеоклип или аудиоклип в точке разреза.');
 }
@@ -6103,7 +6107,10 @@ videoTrack?.addEventListener('click', event => {
   seekTo(secondsFromTimelineClientX(event.clientX), true);
 });
 
-$$('[data-timeline-tool]').forEach(button => button.addEventListener('click', () => setTimelineTool(button.dataset.timelineTool)));
+$$('[data-timeline-tool]').forEach(button => button.addEventListener('click', () => {
+  const tool = button.dataset.timelineTool;
+  setTimelineTool(tool === timelineTool ? 'select' : tool);
+}));
 $('#timeline-zoom-in')?.addEventListener('click', () => setTimelineZoom(timelineZoom * 1.25));
 $('#timeline-zoom-out')?.addEventListener('click', () => setTimelineZoom(timelineZoom / 1.25));
 $('#timeline-zoom-fit')?.addEventListener('click', () => setTimelineZoom(1));
@@ -6603,14 +6610,14 @@ document.addEventListener('keydown', event => {
     };
     if (timelineShortcuts[physicalCode]) {
       event.preventDefault();
-      setTimelineTool(timelineShortcuts[physicalCode]);
+      if (!event.repeat) setTimelineTool(timelineShortcuts[physicalCode]);
       return;
     }
     if (elementShortcuts[physicalCode]) {
       const toolButton = document.querySelector(`[data-tool="${elementShortcuts[physicalCode]}"]`);
       if (toolButton) {
         event.preventDefault();
-        setTool(toolButton);
+        if (!event.repeat) setTool(toolButton);
         return;
       }
     }

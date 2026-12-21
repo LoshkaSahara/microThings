@@ -157,7 +157,9 @@ pub fn command_allowed(command: &str, window: &str) -> bool {
         | "capture_overlay_webview_ready"
         | "log_capture_overlay_diagnostic"
         | "start_region_recording" => matches!(role, "capture-overlay-*"),
-        "set_capture_paused" | "stop_region_recording" => matches!(role, "capture-controls"),
+        "set_capture_paused" | "set_capture_muted" | "stop_region_recording" => {
+            matches!(role, "capture-controls")
+        }
         "take_pending_capture_recording"
         | "create_export_session"
         | "log_export_diagnostic"

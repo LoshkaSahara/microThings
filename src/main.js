@@ -20,6 +20,7 @@ const defaults = {
   darkTheme: false,
   autostart: false,
   showTray: true,
+  closeOnRepeatShortcut: true,
   logLevel: 'normal',
   apps: { aiQuickChat: true, microRecord: false, microMeet: true, microSnap: false },
   shortcuts: { quickChat: 'ctrl+space', microRecord: 'ctrl+shift+f12', microSnap: 'ctrl+alt+1', microMeet: 'ctrl+alt+m', microDictate: 'alt+q' },
@@ -300,15 +301,15 @@ const themeLabel = () => settings.themeMode === 'light' ? 'Светлая' : set
 // Аккордеон-группы настроек (макет mockups/settings_sections.html, вариант A+D):
 // шапка группы кликабельна, справа — сводка текущих значений. Раскрытое состояние
 // запоминается, пока пользователь смотрит ту же вкладку; при смене вкладки — сброс.
-const settingsGroupsOpen = new Set();
+const settingsGroupStates = new Map();
 let settingsGroupsView = '';
 function resetSettingsGroups(viewKey) {
-  if (settingsGroupsView !== viewKey) { settingsGroupsView = viewKey; settingsGroupsOpen.clear(); }
+  if (settingsGroupsView !== viewKey) { settingsGroupsView = viewKey; settingsGroupStates.clear(); }
 }
 const settingGroupSummaries = new Map();
 function settingGroup(id, { ic, title, description, summary, open = false, body }) {
   if (typeof summary === 'function') settingGroupSummaries.set(id, summary);
-  const isOpen = settingsGroupsOpen.has(id) || (open && settingsGroupsOpen.size === 0);
+  const isOpen = settingsGroupStates.get(id) ?? open;
   return `<section class="setting-group${isOpen ? ' open' : ''}" data-group-id="${esc(id)}">
     <button type="button" class="setting-group-head" aria-expanded="${isOpen}">
       <span class="setting-group-chip" aria-hidden="true">${icon(ic, 17)}</span>
@@ -374,11 +375,12 @@ function renderSettingsSection() {
   if (settingsSection === 'general') return `<h2>Запуск и поведение</h2>
     ${settingGroup('general-system', { ic: 'sliders', title: 'Система', description: 'Автозапуск, сворачивание в трей и журнал приложения.', summary: () => `Автозапуск: ${onOff(settings.autostart)} · Трей: ${onOff(settings.showTray)}`, open: true, body:
       `${settingRow('Автозапуск при старте системы','После входа в систему запускается microThings. Мини-приложения открываются только через него.',switchButton('autostart',settings.autostart,'Автозапуск при старте системы'))}
+      ${settingRow('Закрывать повторным сочетанием','Повторное нажатие скрывает окно мини-приложения или отменяет выделение. Активная запись продолжается.',switchButton('closeOnRepeatShortcut',settings.closeOnRepeatShortcut,'Закрывать повторным сочетанием'))}
       ${settingRow('Свернуть в трей','Крестик скроет окно microThings, но приложение продолжит работать. Нажми на значок в области уведомлений, чтобы вернуть окно.',switchButton('showTray',settings.showTray,'Свернуть в трей'))}
       ${settingRow('Уровень логирования','Выбери объём диагностической информации для журнала приложения.',`<select class="select" style="max-width:230px" data-setting="logLevel"><option value="errors" ${settings.logLevel==='errors'?'selected':''}>Только ошибки</option><option value="normal" ${settings.logLevel==='normal'?'selected':''}>Обычный</option><option value="verbose" ${settings.logLevel==='verbose'?'selected':''}>Подробный</option><option value="debug" ${settings.logLevel==='debug'?'selected':''}>Отладка</option></select>`)}`
     })}
     ${settingGroup('general-appearance', { ic: 'appearance', title: 'Внешний вид', description: 'Единая тема для microThings и мини-приложений; «Системная» следует настройкам ОС.', summary: () => `Тема: ${themeLabel()}`, body:
-      settingRow('Тема оформления','Единая тема для microThings и microRecord. «Системная» автоматически следует настройкам операционной системы.',`<select class="select" data-setting="themeMode" aria-label="Тема оформления"><option value="system" ${settings.themeMode==='system'?'selected':''}>Системная</option><option value="light" ${settings.themeMode==='light'?'selected':''}>Светлая — Latte</option><option value="dark" ${settings.themeMode==='dark'?'selected':''}>Тёмная — Mocha</option></select>`)
+      settingRow('Тема оформления','Общая тема хаба и мини-приложений. Для microChat можно выбрать отдельную тему.',`<select class="select" data-setting="themeMode" aria-label="Тема оформления"><option value="system" ${settings.themeMode==='system'?'selected':''}>Системная</option><option value="light" ${settings.themeMode==='light'?'selected':''}>Светлая — Latte</option><option value="dark" ${settings.themeMode==='dark'?'selected':''}>Тёмная — Mocha</option></select>`)
     })}
     ${settingGroup('general-ai', { ic: 'models-configuration', title: 'Подключение к ИИ', description: 'Общий реестр для microChat, microMeet и диктовки.', open: true, body: renderProviderSettings() })}`;
   return renderChatSettings();
@@ -390,7 +392,9 @@ function renderMicroSnapSettings() {
     <div class="chat-settings-content">${renderMicroSnapSettingsContent()}</div>`;
 }
 function renderMicroSnapSettingsContent() {
-  if (microSnapSettingsSection === 'behavior') return `${settingGroup('snap-behavior', { ic: 'sliders', title: 'Параметры захвата', description: 'Поведение захвата скриншотов — настройки появятся по мере реализации microSnap.', open: true, body: `<div class="info-box">${icon('info',16)}<span>Настройки появятся по мере реализации microSnap.</span></div>` })}`;
+  if (microSnapSettingsSection === 'behavior') {
+    return `<div class="info-box" data-group-id="snap-behavior">${icon('info',16)}<span>Параметры захвата пока недоступны. На вкладке «Внешний вид» можно настроить затемнение экрана.</span></div>`;
+  }
   const previewScene = `<div class="microsnap-preview-desktop" aria-hidden="true">
       <div class="microrecord-preview-app-window">
         <div class="microrecord-preview-app-bar"><span></span><span></span><span></span></div>
@@ -509,7 +513,10 @@ function wireMicroMeetSettings() {
   void (async () => {
     let config = null;
     if (isDesktop) {
-      try { config = await invoke('micromeet_get_config'); } catch (error) { toast(String(error)); return; }
+      try { config = await invoke('micromeet_get_config'); }
+      catch (error) { if (root.isConnected) toast(String(error)); return; }
+      // Switching tabs replaces the root. Only wire the view that requested this config.
+      if (!root.isConnected) return;
     } else {
       const meet = settings.microMeet || {};
       config = { providerId: meet.providerId || '', chunkSeconds: meet.chunkSeconds ?? 8, language: meet.language || 'auto', transcriptionMode: meet.transcriptionMode || 'server', summaryModel: meet.summaryModel || '', transcriptionModel: meet.transcriptionModel || '', keepRecordings: meet.keepRecordings !== false, storageDir: meet.storageDir || '', defaultStorageDir: '' };
@@ -953,7 +960,7 @@ function updateAppearancePreviewInPlace() {
 
 function updateSettingInPlace(path, value) {
   const content = $('#page-content');
-  if (path.startsWith('apps.') || path.startsWith('quickChat.') && typeof value === 'boolean' || path.startsWith('microRecord.') && typeof value === 'boolean' || ['darkTheme', 'autostart', 'showTray'].includes(path)) {
+  if (path.startsWith('apps.') || path.startsWith('quickChat.') && typeof value === 'boolean' || path.startsWith('microRecord.') && typeof value === 'boolean' || ['darkTheme', 'autostart', 'showTray', 'closeOnRepeatShortcut'].includes(path)) {
     updateSwitchInPlace(path, Boolean(value));
   }
   const controls = $$('[data-setting]', content).filter(control => control.dataset.setting === path && !control.classList.contains('switch'));
@@ -1458,10 +1465,7 @@ $('#page-content').addEventListener('click', async (event) => {
     const group = groupHead.closest('.setting-group');
     const open = group.classList.toggle('open');
     groupHead.setAttribute('aria-expanded', String(open));
-    if (group.dataset.groupId) {
-      if (open) settingsGroupsOpen.add(group.dataset.groupId);
-      else settingsGroupsOpen.delete(group.dataset.groupId);
-    }
+    if (group.dataset.groupId) settingsGroupStates.set(group.dataset.groupId, open);
     return;
   }
   const settingSwitch = event.target.closest('[data-setting]');

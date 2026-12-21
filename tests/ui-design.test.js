@@ -5,6 +5,17 @@ import { createHash } from 'node:crypto';
 
 const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 
+test('microMeet uses Russian count forms for available audio tracks', async () => {
+  const { formatAudioTracks } = await import('../src/meet-format.js');
+  for (const [word, counts] of [
+    ['аудиодорожка', [1, 21, 101]],
+    ['аудиодорожки', [2, 4, 22]],
+    ['аудиодорожек', [0, 5, 11, 12, 14, 111]],
+  ]) {
+    for (const count of counts) assert.equal(formatAudioTracks(count), `${count} ${word}`);
+  }
+});
+
 test('vendored Lucide is pinned, original, local and deduplicated', () => {
   const manifest = JSON.parse(read('assets/icons/lucide/manifest.json'));
   assert.equal(manifest.version, '0.468.0');

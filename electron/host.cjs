@@ -62,7 +62,22 @@ function windowAction(record, action, value) {
   const { win } = record;
   const display = () => screen.getDisplayMatching(win.getBounds());
   switch (action) {
-    case 'show': return record.focused === false ? win.showInactive() : win.show();
+    case 'show':
+      if (windows && record.label === 'capture-controls') {
+        const { workArea } = display();
+        const { x, y, width, height } = win.getBounds();
+        win.setBounds({
+          x: Math.max(workArea.x, Math.min(x, workArea.x + workArea.width - width)),
+          y: Math.max(workArea.y, Math.min(y, workArea.y + workArea.height - height)),
+          width, height,
+        });
+        win.setIgnoreMouseEvents(false);
+        win.setAlwaysOnTop(true, 'screen-saver');
+        win.show();
+        win.moveTop();
+        return;
+      }
+      return record.focused === false ? win.showInactive() : win.show();
     case 'show_inactive': return win.showInactive();
     case 'set_snap_bounds':
       if (!windows || !record.label.startsWith('micro-snap-overlay')) throw new Error('Недопустимое окно захвата');
@@ -79,6 +94,7 @@ function windowAction(record, action, value) {
         try { win.moveTop(); } catch { /* The window manager may not support raising. */ }
       }
       win.focus();
+      if (record.label === 'quick-chat') win.webContents.focus();
       return;
     case 'is_focused': return win.isFocused();
     case 'is_visible': return win.isVisible();

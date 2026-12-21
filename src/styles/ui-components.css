@@ -32,11 +32,6 @@
   --ui-border: var(--cat-surface-1);
   --ui-divider: color-mix(in srgb, var(--cat-surface-1) 54%, var(--cat-base));
 }
-:root:root:root:is([data-app="micro-chat"], [data-app="micro-capture"], [data-app="micro-snap"]),
-:root:root:root .settings-page-layout:is([data-settings-app="micro-chat"], [data-settings-app="micro-capture"], [data-settings-app="frame-snap"]) {
-  --app-on-accent: #FFFFFF;
-  --app-accent-contrast: #FFFFFF;
-}
 
 body, button, input, select, textarea { font-family: var(--font-ui); }
 /* Do not override annotation font choices rendered inside the canvas. */
@@ -99,7 +94,7 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
 /* Saturated hover and persistent selection. Specificity counters old theme layers. */
 :root:root :is(.window-action, .tiny-icon, .command-menu-button, .thinking-mode-button,
   .secondary-btn, .small-button, .primary-btn, .primary-button, .send-button,
-  .control-button, .mm-btn, .mm-icon-button, .mm-rw-window-btn, .mm-rw-btn,
+  .control-button, .mm-btn, .mm-record-btn, .mm-audio-play, .mm-icon-button, .mm-rw-window-btn, .mm-rw-btn,
   .mm-rw-source-mini, .capture-button, .icon-button, .secondary-button, .ghost-button,
   .cancel-button, .pc, .pseg, .ppat, .inspector-select-trigger,
   .provider-key-toggle, .command-prompt-actions button,
@@ -324,12 +319,14 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
 :root:root :is(.chat-window-actions .window-action, .mm-titlebar-actions .mm-icon-button, .titlebar-actions .window-action) {
   display: grid;
   place-items: center;
-  width: 35px;
-  height: 35px;
-  flex: 0 0 35px;
-  min-height: 35px;
+  width: var(--ui-control-height);
+  height: var(--ui-control-height);
+  flex: 0 0 var(--ui-control-height);
+  min-height: var(--ui-control-height);
   padding: 0;
-  color: var(--ui-text-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--ui-text);
 }
 :root:root :is(.chat-window-actions, .mm-titlebar-actions, .titlebar-actions) button svg {
   display: block;
@@ -446,4 +443,4 @@ body, button, input, select, textarea { font-family: var(--font-ui); }
 
 /* Keep semantic status colors; use deeper text shades on Latte. */
 :root:root:not([data-theme="dark"]) :is(.provider-test-status[data-state="success"], .status-chip.is-enabled, .status-enabled) { color: #26751B; }
-:root:root:not([data-theme="dark"]) .recording-controls.is-paused .recording-status { color: #80500C; }
+:root:root:not([data-theme="dark"]) .recording-controls.is-paused :is(.recording-status, .recording-indicator) { color: #80500C; }

@@ -519,7 +519,7 @@ function startFreshContext(rawPayload = {}) {
   resizeComposerTextarea();
   $('#messages').replaceChildren();
   renderContext();
-  $('#user-message').focus({ preventScroll: true });
+  focusMessageInput();
 }
 function scrollMessagesToBottom() {
   const area = $('#chat-scroll-area');
@@ -1330,22 +1330,53 @@ $('#model-select').addEventListener('change', () => {
   void persistDefaultModel(selected);
   updateThinkingModeButton();
 });
-$('#command-menu-button')?.addEventListener('click', event => {
-  event.preventDefault();
-  event.stopPropagation();
-  const menu = $('#command-menu');
-  if (!menu) return;
-  $('#thinking-mode-menu')?.setAttribute('hidden', '');
-  $('#thinking-mode-button')?.setAttribute('aria-expanded', 'false');
-  menu.hidden = !menu.hidden;
-  $('#command-menu-button').setAttribute('aria-expanded', String(!menu.hidden));
-  if (!menu.hidden) menu.querySelector('[data-command-id]')?.focus();
-});
+function wireComposerMenu(button, menu) {
+  const options = () => [...menu.querySelectorAll('button:enabled')];
+  const close = (restoreFocus = false) => {
+    menu.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) button.focus();
+  };
+  const open = () => {
+    menu.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    const items = options();
+    (items.find(item => item.getAttribute('aria-checked') === 'true') || items[0])?.focus();
+  };
+  button.addEventListener('click', () => menu.hidden ? open() : close(true));
+  button.addEventListener('keydown', event => {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    open();
+  });
+  menu.addEventListener('keydown', event => {
+    if (event.key === 'Tab') { close(true); return; }
+    if (event.key === 'Escape') { event.preventDefault(); close(true); return; }
+    const items = options();
+    const index = items.indexOf(document.activeElement);
+    if (!items.length || index < 0) return;
+    let next;
+    if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = items.length - 1;
+    else if (event.key === 'ArrowDown') next = (index + 1) % items.length;
+    else if (event.key === 'ArrowUp') next = (index + items.length - 1) % items.length;
+    else return;
+    event.preventDefault();
+    items[next].focus();
+  });
+  const closeOutside = event => {
+    if (!menu.hidden && !button.contains(event.target) && !menu.contains(event.target)) close();
+  };
+  document.addEventListener('click', closeOutside);
+  document.addEventListener('focusin', closeOutside);
+  return close;
+}
+const closeCommandMenu = wireComposerMenu($('#command-menu-button'), $('#command-menu'));
+const closeThinkingMenu = wireComposerMenu($('#thinking-mode-button'), $('#thinking-mode-menu'));
 $('#command-menu')?.addEventListener('click', event => {
   const option = event.target.closest('[data-command-id]');
   if (!option) return;
-  $('#command-menu').hidden = true;
-  $('#command-menu-button')?.setAttribute('aria-expanded', 'false');
+  closeCommandMenu(true);
   const command = appSettings.commands.find(c => c.id === option.dataset.commandId);
   if (command) openCommandPrompt(command);
   else { selectedCommand = null; $('#command-select').value = ''; updateCommandMenuButton(); }
@@ -1380,35 +1411,11 @@ $('#command-prompt-form').addEventListener('submit', event => {
   $('#command-prompt-dialog').close();
   $('#user-message').focus();
 });
-$('#thinking-mode-button')?.addEventListener('click', event => {
-  event.preventDefault();
-  event.stopPropagation();
-  const menu = $('#thinking-mode-menu');
-  if (menu) {
-    $('#command-menu').hidden = true;
-    $('#command-menu-button')?.setAttribute('aria-expanded', 'false');
-    menu.hidden = !menu.hidden;
-    $('#thinking-mode-button')?.setAttribute('aria-expanded', String(!menu.hidden));
-  }
-});
 $('#thinking-mode-menu')?.addEventListener('click', event => {
   const option = event.target.closest('[data-thinking-mode]');
   if (!option || option.disabled) return;
   void persistThinkingMode(option.dataset.thinkingMode);
-  $('#thinking-mode-menu').hidden = true;
-  $('#thinking-mode-button')?.setAttribute('aria-expanded', 'false');
-});
-document.addEventListener('click', event => {
-  if (!event.target.closest('.thinking-mode-wrap')) {
-    const menu = $('#thinking-mode-menu');
-    if (menu) menu.hidden = true;
-    $('#thinking-mode-button')?.setAttribute('aria-expanded', 'false');
-  }
-  if (!event.target.closest('.command-menu-wrap')) {
-    const menu = $('#command-menu');
-    if (menu) menu.hidden = true;
-    $('#command-menu-button')?.setAttribute('aria-expanded', 'false');
-  }
+  closeThinkingMenu(true);
 });
 $('#add-first-model')?.addEventListener('click', () => openSettings('models'));
 function resizeComposerTextarea() {
@@ -1560,3 +1567,10 @@ async function init() {
   }
 }
 init();
+
+function focusMessageInput() {
+  if (document.querySelector('dialog[open], [role="dialog"]:not([hidden])')) return;
+  $('#user-message')?.focus({ preventScroll: true });
+}
+window.addEventListener('focus', focusMessageInput);
+focusMessageInput();

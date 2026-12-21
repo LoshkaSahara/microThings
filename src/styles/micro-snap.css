@@ -6,7 +6,7 @@
   --app-accent-active: #C94D00;
   --app-accent-soft: #FFF0E7;
   --app-accent-border: #F7C6A5;
-  --app-on-accent: #FFFFFF;
+  --app-on-accent: var(--product-snap-on);
   --snap-dim: rgba(21, 18, 18, var(--snap-alpha, .42));
 }
 :root[data-app="micro-snap"][data-theme="dark"] {
@@ -16,7 +16,7 @@
   --app-accent-active: #F1A477;
   --app-accent-soft: #49352D;
   --app-accent-border: #79513C;
-  --app-on-accent: #1E1E2E;
+  --app-on-accent: var(--product-snap-on);
   --snap-dim: rgba(8, 8, 12, var(--snap-alpha, .48));
 }
 * { box-sizing: border-box; }
@@ -345,6 +345,13 @@ button { cursor: pointer; }
 .editor-mark { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--app-accent-border); border-radius: 8px; background: var(--app-accent-soft); color: var(--app-accent); font-size: 15px; }
 .editor-subtitle { color: var(--ui-text-muted); font-size: 11px; font-weight: 400; }
 .editor-help { display: flex; align-items: center; gap: 7px; color: var(--ui-text-muted); font-size: 10px; }
+/* Reserve space for the fixed toolbar only in the standalone editor. */
+#snap-root.editor-mode { gap: 10px; padding-top: 12px; }
+.editor-mode .editor-header { min-height: 58px; border-radius: var(--radius-card); padding-inline: 10px; }
+@media (max-width: 1240px) {
+  .editor-mode .editor-header { min-height: 34px; margin-bottom: 66px; }
+  #snap-root.editor-mode .snap-toolbar { top: 54px; }
+}
 .text-entry-wrap { position: fixed; z-index: 30; width: min(280px, calc(100vw - 20px)); }
 .text-entry-wrap input { width: 100%; height: 34px; padding: 0 9px; border: 1px solid var(--app-accent); border-radius: 7px; outline: 2px solid color-mix(in srgb, var(--app-accent) 25%, transparent); background: var(--ui-surface); color: var(--ui-text); box-shadow: 0 5px 18px rgba(0,0,0,.2); font-size: 12px; user-select: text; -webkit-user-select: text; }
 .snap-error { position: fixed; z-index: 40; left: 50%; top: 18px; transform: translateX(-50%); max-width: min(560px, calc(100vw - 28px)); padding: 10px 13px; border: 1px solid var(--status-error); border-radius: 9px; background: var(--ui-surface); color: var(--ui-text); box-shadow: var(--ui-shadow); font-size: 11px; }

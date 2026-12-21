@@ -5,6 +5,7 @@ import { listenPrivateEvent } from './private-events.js';
 
 import { isDesktop, invoke, listen, emit, convertFileSrc } from './desktop.js';
 import { icon } from './meet-icons.js';
+import { formatAudioTracks } from './meet-format.js';
 import { icon as uiIcon } from './ui-icons.js';
 
 
@@ -47,6 +48,10 @@ const state = {
   liveLines: [],
   timerInterval: null,
   searchTimer: null,
+  searchRequest: 0,
+  searchResults: null,
+  searchFailed: false,
+  viewRequest: 0,
   summaryBusyId: null,   // id встречи, для которой готовится сводка
   summaryProgress: null, // сколько фрагментов сводки уже обработано
   summaryTotal: null,    // всего фрагментов сводки
@@ -357,14 +362,19 @@ function visibleMeetings() {
 function renderList() {
   const listEl = $('#mm-meeting-list');
   if (!listEl) return;
-  const query = state.query.trim().toLowerCase();
-  let items = visibleMeetings();
-  if (query) {
-    // micromeet_search уже ищет по названиям и расшифровкам; фильтры применяем локально.
-    items = items.filter((m) => state.searchResults?.includes(m.id));
-  }
+  const searching = state.query.trim().length >= 2;
   const head = $('#mm-count-pill');
   if (head) head.textContent = String(state.meetings.length);
+  if (searching && !state.searchResults) {
+    listEl.innerHTML = `<div class="mm-list-empty" role="status">${state.searchFailed
+      ? 'Не удалось выполнить поиск. Измени запрос и попробуй снова.' : 'Поиск…'}</div>`;
+    return;
+  }
+  let items = visibleMeetings();
+  if (searching) {
+    // micromeet_search уже ищет по названиям и расшифровкам; фильтры применяем локально.
+    items = items.filter((m) => state.searchResults.has(m.id));
+  }
   const groups = new Map();
   for (const meeting of items) {
     const date = formatDate(meeting.startedAtMs);
@@ -379,7 +389,7 @@ function renderList() {
   }
   listEl.innerHTML = [...groups.entries()].map(([date, group]) =>
     `<div class="mm-list-caption">${esc(date)}<span class="mm-date-count">${group.length}</span></div>` + group.map(meetingItemHtml).join('')
-  ).join('') || `<div class="mm-list-empty">${query ? 'Ничего не найдено' : (state.tagFilter || state.personFilter) ? 'Нет встреч по фильтру' : 'Пока нет встреч — нажми «Записать встречу»'}</div>`;
+  ).join('') || `<div class="mm-list-empty">${searching ? 'Ничего не найдено' : (state.tagFilter || state.personFilter) ? 'Нет встреч по фильтру' : 'Встреч пока нет'}</div>`;
   $$('.mm-meeting-item', listEl).forEach((btn) => {
     btn.addEventListener('click', () => {
       state.selectedId = btn.dataset.id;
@@ -409,20 +419,31 @@ function meetingItemHtml(m) {
 async function renderMeetingView() {
   const viewEl = $('#mm-view-col');
   if (!viewEl) return;
-  if (!state.selectedId) {
+  const id = state.selectedId;
+  const request = ++state.viewRequest;
+  if (!id) {
     state.detail = null;
-    viewEl.innerHTML = `<div class="mm-empty-state"><div><strong>Выбери встречу слева</strong>или запиши новую — кнопка «Записать встречу».</div></div>`;
+    viewEl.innerHTML = `<div class="mm-empty-state"><div><strong>${state.meetings.length ? 'Выбери встречу слева' : 'Здесь появятся расшифровка и сводка'}</strong>${state.recording ? 'Идёт запись встречи' : 'Чтобы начать новую запись, нажми «Записать встречу».'}</div></div>`;
     return;
+  }
+  // A later request can even be for the same meeting (A → B → A).
+  const isCurrent = () => request === state.viewRequest && id === state.selectedId && viewEl.isConnected;
+  if (state.detail?.id !== id) {
+    state.detail = null;
+    viewEl.innerHTML = '<div class="mm-empty-state" role="status">Загрузка встречи…</div>';
   }
   let detail;
   try {
-    detail = await invoke('micromeet_get_meeting', { id: state.selectedId });
+    detail = await invoke('micromeet_get_meeting', { id });
   } catch (error) {
+    if (!isCurrent()) return;
     state.selectedId = null;
     state.detail = null;
+    renderList();
     viewEl.innerHTML = `<div class="mm-empty-state"><div>${esc(String(error))}</div></div>`;
     return;
   }
+  if (!isCurrent()) return;
   state.detail = detail;
   if (state.tab !== 'transcript' && state.tab !== 'summary') state.tab = 'transcript';
 
@@ -434,14 +455,14 @@ async function renderMeetingView() {
         <div class="mm-meeting-title-row">
           <div style="flex:1;min-width:0"><input class="mm-title-input" id="mm-title-input" value="${esc(detail.title)}" title="${esc(detail.title)}" ${recordingNow ? 'readonly' : ''} aria-label="Название встречи" /></div>
           ${recordingNow ? '' : `<div class="mm-meeting-actions">
-            <button class="mm-btn mm-btn-quiet" id="mm-export-btn" title="Сохранить встречу в Markdown">${icon('download', 15)}<span>Экспорт .md</span></button>
-            <button class="mm-btn mm-btn-quiet mm-btn-danger" id="mm-delete-btn">${icon('trash', 15)}<span>Удалить</span></button>
+            <button class="mm-btn mm-btn-quiet" id="mm-export-btn" title="Сохранить встречу в Markdown" aria-label="Экспорт .md">${icon('download', 15)}<span>Экспорт .md</span></button>
+            <button class="mm-btn mm-btn-quiet mm-btn-danger" id="mm-delete-btn" title="Удалить встречу" aria-label="Удалить встречу">${icon('trash', 15)}<span>Удалить</span></button>
           </div>`}
         </div>
         <div class="mm-meeting-meta">
           <span class="mm-meta-item">${icon('calendar', 14)} ${formatDate(detail.startedAtMs)}, ${formatTimeOfDay(detail.startedAtMs)}</span>
           <span class="mm-meta-item">${icon('clock', 14)} ${detail.durationSec > 0 ? formatDuration(detail.durationSec) : recordingNow ? formatClock(recordingElapsedSec()) : '—'}</span>
-          <span class="mm-meta-item">${icon('folder', 14)} ${audioTracks} ${audioTracks === 1 ? 'аудиодорожка' : 'аудиодорожки'}</span>
+          <span class="mm-meta-item">${icon('folder', 14)} ${formatAudioTracks(audioTracks)}</span>
           ${detail.sourceApp ? `<span class="mm-meta-item">${icon('message', 14)} ${esc(detail.sourceApp)}</span>` : ''}
         </div>
         ${chipRow('tags', detail.tags)}
@@ -537,11 +558,14 @@ function wireMeetingHeader(detail) {
       try {
         await invoke('micromeet_delete_meeting', { id: detail.id, deleteAudio });
         toast('Встреча удалена');
-        state.selectedId = null;
-        state.detail = null;
+        if (state.selectedId === detail.id) {
+          state.selectedId = null;
+          state.meetings = state.meetings.filter(meeting => meeting.id !== detail.id);
+          renderList();
+          void renderMeetingView();
+        }
         await refreshMeetings();
         renderList();
-        renderMeetingView();
       } catch (error) { toast(String(error)); }
     });
   }
@@ -570,12 +594,8 @@ function wireChips(detail) {
       const value = btn.dataset.rm;
       try {
         await invoke(type === 'tags' ? 'micromeet_remove_meeting_tag' : 'micromeet_remove_meeting_person', { id: detail.id, value });
-        if (type === 'tags') detail.tags = detail.tags.filter((t) => t !== value);
-        else detail.people = detail.people.filter((p) => p !== value);
-        const meeting = state.meetings.find((m) => m.id === detail.id);
-        if (meeting) { if (type === 'tags') meeting.tags = detail.tags; else meeting.people = detail.people; }
+        updateMeetingChips(detail.id, type, value, false);
         await refreshRegistries();
-        renderMeetingChips(detail);
       } catch (error) { toast(String(error)); }
     });
   });
@@ -587,7 +607,19 @@ function wireChips(detail) {
   });
 }
 
-function renderMeetingChips(detail) {
+function updateMeetingChips(id, type, value, added) {
+  // The user may have left and reopened this meeting while the change was saved.
+  // Apply just the confirmed edit to the current copies, never the old card's arrays.
+  const key = type === 'tags' ? 'tags' : 'people';
+  const detail = state.detail;
+  const meeting = state.meetings.find(item => item.id === id);
+  for (const item of [meeting, detail]) {
+    if (item?.id !== id) continue;
+    if (!added) item[key] = item[key].filter(entry => entry !== value);
+    else if (!item[key].includes(value)) item[key].push(value);
+  }
+  renderList();
+  if (detail?.id !== id) return;
   const head = $('#mm-view-col .mm-meeting-head');
   if (!head) return;
   $$('#mm-view-col .mm-chip-block').forEach((node) => node.remove());
@@ -611,11 +643,12 @@ document.addEventListener('click', (event) => {
 // Прокрутка закрывает поповеры: иначе они «висят» над прокручиваемым контентом
 // (capture-фаза — скролл внутри контейнеров не всплывает до document).
 // Отдельно ловим wheel: он приходит даже когда контент прокрутить нельзя.
-document.addEventListener('scroll', (event) => {
-  if (event.target === document) return;
+function closeOnOutsideScroll(event) {
+  if (event.target.closest?.('.mm-ac-pop, .mm-filter-pop')) return;
   closeAllPopovers();
-}, true);
-document.addEventListener('wheel', () => closeAllPopovers(), { passive: true });
+}
+document.addEventListener('scroll', closeOnOutsideScroll, true);
+document.addEventListener('wheel', closeOnOutsideScroll, { passive: true });
 
 // ===== Поповер «Модели обработки» =====
 // Встроен в .mm-record-controls (как в макете): независимые селекты Сводка/Расшифровка
@@ -693,8 +726,9 @@ function openAutocomplete(anchor, type, detail) {
   const isTag = type === 'tags';
   const pop = document.createElement('div');
   pop.className = 'mm-ac-pop';
+  const label = isTag ? 'Новый тег' : 'Имя участника';
   pop.innerHTML = `
-    <input class="mm-chip-input" style="width:calc(100% - 8px);margin:4px;border-radius:6px" placeholder="${isTag ? 'Новый тег…' : 'Имя участника…'}" />
+    <input class="mm-chip-input mm-input" style="width:calc(100% - 8px);margin:4px;border-radius:6px" aria-label="${label}" placeholder="${label}…" />
     <div class="ac-sugs"></div>`;
   document.body.append(pop);
   const rect = anchor.getBoundingClientRect();
@@ -726,13 +760,9 @@ function openAutocomplete(anchor, type, detail) {
     if (!value) return;
     try {
       await invoke(isTag ? 'micromeet_add_meeting_tag' : 'micromeet_add_meeting_person', { id: detail.id, value });
-      if (isTag) detail.tags.push(value); else detail.people.push(value);
-      const meeting = state.meetings.find((m) => m.id === detail.id);
-      if (meeting) { if (isTag) meeting.tags = detail.tags.slice(); else meeting.people = detail.people.slice(); }
+      pop.remove();
+      updateMeetingChips(detail.id, type, value, true);
       await refreshRegistries();
-      closeAllPopovers();
-      renderMeetingChips(detail);
-      renderList();
       toast(isTag ? `Тег «${value}» добавлен` : `Участник «${value}» добавлен`);
     } catch (error) { toast(String(error)); }
   }
@@ -1200,7 +1230,7 @@ function renderMicroMeetPage() {
             </div>
             <div class="mm-search-wrap">
               <span class="mm-search-icon">${icon('search', 17)}</span>
-              <input class="mm-search" id="mm-search" type="search" placeholder="Поиск по встречам и расшифровкам…" value="${esc(state.query)}" autocomplete="off" aria-label="Поиск по встречам и расшифровкам" />
+              <input class="mm-search" id="mm-search" type="search" placeholder="Поиск по встречам" value="${esc(state.query)}" autocomplete="off" aria-label="Поиск по встречам и расшифровкам" title="Поиск по встречам и расшифровкам" />
             </div>
             <div class="mm-filter-block">
               <div class="mm-filter-row">
@@ -1224,16 +1254,21 @@ function wireMicroMeetPage() {
   if (search) {
     search.addEventListener('input', () => {
       state.query = search.value;
+      const q = state.query.trim();
+      const request = ++state.searchRequest;
       clearTimeout(state.searchTimer);
+      state.searchResults = null;
+      state.searchFailed = false;
+      renderList();
+      if (q.length < 2) return;
       state.searchTimer = setTimeout(async () => {
-        const q = state.query.trim();
-        if (q.length >= 2) {
-          try {
-            const results = await invoke('micromeet_search', { query: q });
-            state.searchResults = results.map((m) => m.id);
-          } catch { state.searchResults = null; }
-        } else {
-          state.searchResults = null;
+        try {
+          const results = await invoke('micromeet_search', { query: q });
+          if (request !== state.searchRequest) return;
+          state.searchResults = new Set(results.map(m => m.id));
+        } catch {
+          if (request !== state.searchRequest) return;
+          state.searchFailed = true;
         }
         renderList();
       }, 300);
@@ -1268,8 +1303,8 @@ function wireMicroMeetPage() {
   void (async () => {
     await refreshMeetings();
     if (!$('#mm-meeting-list')) return; // страница уже переключилась
-    renderList();
     if (!state.selectedId && state.meetings.length) state.selectedId = state.meetings[0].id;
+    renderList();
     await renderMeetingView();
   })();
 }

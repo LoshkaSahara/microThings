@@ -23,6 +23,7 @@ const panel = $('#recording-controls');
 const timer = $('#recording-timer');
 const pauseButton = $('#pause-recording');
 const pauseLabel = $('#pause-label');
+const muteButton = $('#mute-recording');
 const finishButton = $('#finish-recording');
 const status = $('#recording-status');
 const statusLabel = $('#recording-status-label');
@@ -38,7 +39,29 @@ let busy = false;
 let activeMilliseconds = 0;
 let lastResumeAt = performance.now();
 
-function resetControlsUi() {
+function displayMute(muted) {
+  muteButton.setAttribute('aria-pressed', String(muted));
+  muteButton.setAttribute('aria-label', muted ? 'Включить звук записи' : 'Выключить звук записи');
+}
+
+muteButton.addEventListener('click', async () => {
+  if (busy) return;
+  const muted = muteButton.getAttribute('aria-pressed') !== 'true';
+  muteButton.disabled = true;
+  try {
+    await invoke('set_capture_muted', { muted });
+    displayMute(muted);
+  } catch {
+    setRecordingStatus('Ошибка звука');
+  } finally {
+    muteButton.disabled = false;
+  }
+});
+
+function resetControlsUi(event) {
+  displayMute(false);
+  muteButton.disabled = event?.payload === false;
+  if (muteButton.disabled) muteButton.setAttribute('aria-label', 'Запись без звука');
   paused = false;
   busy = false;
   activeMilliseconds = 0;

@@ -28,8 +28,8 @@ html[data-app="micro-meet"],
   --app-accent-active: color-mix(in srgb, #179299 82%, #000000);
   --app-accent-soft: #E7F4F3;
   --app-accent-border: #B9DEDC;
-  --app-on-accent: #FFFFFF;
-  --app-accent-contrast: #FFFFFF;
+  --app-on-accent: var(--product-meet-on);
+  --app-accent-contrast: var(--app-on-accent);
   --status-success: #40A02B;
   --status-warning: #DF8E1D;
   --status-error: #D20F39;
@@ -65,8 +65,8 @@ html[data-theme="dark"] .settings-page-layout[data-settings-app="micro-meet"] {
   --app-accent-active: color-mix(in srgb, #94E2D5 76%, #FFFFFF);
   --app-accent-soft: #293E40;
   --app-accent-border: #426467;
-  --app-on-accent: #1E1E2E;
-  --app-accent-contrast: #1E1E2E;
+  --app-on-accent: var(--product-meet-on);
+  --app-accent-contrast: var(--app-on-accent);
   --status-success: #A6E3A1;
   --status-warning: #F9E2AF;
   --status-error: #F38BA8;
@@ -282,7 +282,7 @@ body.mm-app-page { margin: 0; height: 100vh; overflow: hidden; background: trans
   background: var(--ui-surface); border-color: var(--app-accent-border); border-left: 3px solid var(--app-accent);
   border-radius: 3px 10px 10px 3px; box-shadow: var(--shadow-sm);
 }
-.mm-mi-top { display: flex; align-items: flex-start; gap: 8px; }
+.mm-mi-top { display: flex; max-width: 100%; align-items: flex-start; gap: 8px; }
 .mm-mi-title {
   display: block; width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   color: var(--ui-text); font-size: 16px; line-height: 1.42; font-weight: 650;
@@ -333,6 +333,22 @@ body.mm-app-page { margin: 0; height: 100vh; overflow: hidden; background: trans
 
 /* ===== Встреча: правая колонка прозрачна, карточка — только шапка ===== */
 .mm-view-col { min-width: 0; display: flex; flex-direction: column; }
+/* The empty workspace should fit below the connection banner on small displays. */
+.mm-window-body:has(.mm-view-col > .mm-empty-state) {
+  display: flex;
+  flex-direction: column;
+}
+.mm-window-body:has(.mm-view-col > .mm-empty-state) :is(.mm-page, .mm-content-wrap) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 0;
+}
+.mm-window-body .mm-workspace:has(.mm-view-col > .mm-empty-state) {
+  flex: 1;
+  min-height: 0;
+}
+.mm-window-body .mm-workspace:has(.mm-view-col > .mm-empty-state) .mm-list-col { min-height: 0; }
 .mm-meeting-detail {
   display: flex; flex: 1; min-width: 0; min-height: 660px; flex-direction: column;
   padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
@@ -577,6 +593,7 @@ body.mm-app-page { margin: 0; height: 100vh; overflow: hidden; background: trans
 
 /* ===== Поповеры (автодополнение чипов, фильтры) ===== */
 .mm-ac-pop, .mm-filter-pop {
+  overscroll-behavior: contain;
   position: fixed; z-index: 90; min-width: 200px; max-height: 260px; overflow: auto; padding: 6px;
   border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-surface); box-shadow: var(--mm-shadow);
 }

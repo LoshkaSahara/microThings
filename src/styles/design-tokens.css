@@ -44,9 +44,9 @@
   --product-snap: #FE640B;
   --product-meet: #179299;
   --product-chat-on: #FFFFFF;
-  --product-record-on: #FFFFFF;
-  --product-snap-on: #FFFFFF;
-  --product-meet-on: #FFFFFF;
+  --product-record-on: #11111B;
+  --product-snap-on: #11111B;
+  --product-meet-on: #11111B;
   --app-accent-secondary: #7287FD;
   --app-accent-hover: color-mix(in srgb, var(--app-accent) 88%, #000000);
   --app-accent-active: color-mix(in srgb, var(--app-accent) 78%, #000000);
@@ -127,10 +127,10 @@
   --product-record: #F38BA8;
   --product-snap: #FAB387;
   --product-meet: #94E2D5;
-  --product-chat-on: #FFFFFF;
-  --product-record-on: #FFFFFF;
-  --product-snap-on: #FFFFFF;
-  --product-meet-on: #FFFFFF;
+  --product-chat-on: #1E1E2E;
+  --product-record-on: #11111B;
+  --product-snap-on: #1E1E2E;
+  --product-meet-on: #1E1E2E;
   --app-accent-secondary: #B4BEFE;
   --app-accent-hover: color-mix(in srgb, var(--app-accent) 86%, #FFFFFF);
   --app-accent-active: color-mix(in srgb, var(--app-accent) 76%, #FFFFFF);
@@ -157,7 +157,7 @@
 
 :root[data-app="micro-capture"] {
   --app-accent: #D94C5B;
-  --app-on-accent: #11111B;
+  --app-on-accent: var(--product-record-on);
   --app-accent-secondary: #E64553;
   --app-accent-hover: #B90E33;
   --app-accent-active: #9E0B2A;
@@ -172,11 +172,12 @@
   --app-accent-soft: #482D3A;
   --app-accent-border: #704452;
   /* Crust on the pink accent: 8.1:1 (AA), темнее прежнего #1E1E2E (7.1:1). */
-  --app-on-accent: #11111B;
+  --app-on-accent: var(--product-record-on);
 }
 
 :root[data-app="micro-chat"] {
   --app-accent: #1E66F5;
+  --app-on-accent: var(--product-chat-on);
   --app-accent-secondary: #04A5E5;
   --app-accent-hover: color-mix(in srgb, #1E66F5 88%, #000000);
   --app-accent-active: color-mix(in srgb, #1E66F5 78%, #000000);
@@ -190,22 +191,22 @@
 
 :root[data-app="micro-snap"], .settings-page-layout[data-settings-app="frame-snap"] {
   --app-accent: #FE640B;
-  --app-on-accent: #11111B;
+  --app-on-accent: var(--product-snap-on);
 }
 :root[data-app="micro-snap"][data-theme="dark"],
 :root[data-theme="dark"] .settings-page-layout[data-settings-app="frame-snap"] {
   --app-accent: #FAB387;
-  --app-on-accent: #1E1E2E;
+  --app-on-accent: var(--product-snap-on);
 }
 :root[data-app="micro-meet"], .mm-page, .mm-window,
 .settings-page-layout[data-settings-app="micro-meet"] {
   --app-accent: #179299;
-  --app-on-accent: #11111B;
+  --app-on-accent: var(--product-meet-on);
 }
 :root[data-app="micro-meet"][data-theme="dark"], :root[data-theme="dark"] .mm-page,
 :root[data-theme="dark"] .mm-window, :root[data-theme="dark"] .settings-page-layout[data-settings-app="micro-meet"] {
   --app-accent: #94E2D5;
-  --app-on-accent: #1E1E2E;
+  --app-on-accent: var(--product-meet-on);
 }
 
 :where(button, input, select, textarea, [tabindex]):focus-visible {

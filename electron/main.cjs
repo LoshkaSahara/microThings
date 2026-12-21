@@ -65,6 +65,15 @@ function guardSnap(win, label) {
       }
     }, 1500);
   };
+  // Activate the display under the pointer before the first drag. Windows
+  // otherwise leaves showInactive overlays behind the previous display.
+  win.webContents.on('before-mouse-event', (_event, input) => {
+    if (!win.isVisible() || win.isFocused() || !['mouseMove', 'mouseDown'].includes(input.type)) return;
+    if (input.type === 'mouseDown' || [...windows.values()].some(w =>
+      isSnap(w.label) && !w.win.isDestroyed() && w.win.isFocused())) {
+      win.focus();
+    }
+  });
   win.on('show', checkFocus);
   win.on('blur', checkFocus);
   win.on('focus', () => win.webContents.focus());
@@ -72,14 +81,17 @@ function guardSnap(win, label) {
     cancel();
     const record = windows.get(label);
     if (snapCrop && (snapCrop.owner === record || snapCrop.peers.has(record))) finishSnapCrop(true);
-    deliver(record, 'snap-reset');
+    // Only an explicit session close may discard the frozen frame.
   });
   win.once('closed', cancel);
   const failed = () => {
     if (!win.isDestroyed() && win.isVisible()) dismissSnap();
   };
   win.on('unresponsive', failed);
-  win.webContents.on('render-process-gone', failed);
+  win.webContents.on('render-process-gone', () => {
+    failed();
+    if (!win.isDestroyed()) win.destroy();
+  });
 }
 
 async function createWindow(options) {
@@ -118,6 +130,13 @@ async function createWindow(options) {
     },
   });
   const wc = win.webContents;
+  if (label === 'quick-chat') win.on('focus', () => wc.focus());
+  if (label === 'capture-controls') {
+    win.setMinimizable(false);
+    win.on('close', event => {
+      if (!stopping && win.isVisible()) event.preventDefault();
+    });
+  }
   if (isSnap(label)) {
     if (onWindows) guardSnap(win, label);
     else win.on('hide', () => deliver(windows.get(label), 'snap-reset'));
@@ -175,7 +194,12 @@ function host(op, args, raw) {
   switch (op) {
     case 'create': return createWindow(args);
     case 'windows': return [...windows.keys()];
-    case 'window': return windowAction(windows.get(args.label), args.action, args.value);
+    case 'window': {
+      const record = windows.get(args.label);
+      const result = windowAction(record, args.action, args.value);
+      if (onWindows && isSnap(args.label) && args.action === 'hide') deliver(record, 'snap-reset');
+      return result;
+    }
     case 'monitors': return screen.getAllDisplays().map(displayInfo);
     case 'shortcut': return handleShortcut(args, notify);
     case 'tray':
