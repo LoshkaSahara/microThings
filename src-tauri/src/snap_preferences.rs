@@ -99,6 +99,7 @@ fn read(path: &Path) -> Value {
     result
 }
 
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub(crate) fn load(app: &AppHandle) -> Value {
     let Ok(_guard) = LOCK.lock() else {
         return json!({});
