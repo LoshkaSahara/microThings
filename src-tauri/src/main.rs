@@ -665,7 +665,12 @@ fn validate_settings(settings: &Value) -> Result<(), String> {
             return Err("Параметр «themeMode» должен быть «system», «light» или «dark».".into());
         }
     }
-    for key in ["darkTheme", "autostart", "showTray", "closeOnRepeatShortcut"] {
+    for key in [
+        "darkTheme",
+        "autostart",
+        "showTray",
+        "closeOnRepeatShortcut",
+    ] {
         if let Some(value) = settings.get(key) {
             if !value.is_boolean() {
                 return Err(format!(

@@ -24,8 +24,9 @@ test('foreground request preserves overlay focus behavior', () => {
   assert.equal(focused, true);
 });
 test('focus still runs when the platform rejects moveTop', () => {
-  let focused = false;
+  const calls = [];
   windowAction({ label: 'quick-chat', win: { isMinimized: () => false, isVisible: () => true,
-    moveTop: () => { throw new Error('unsupported'); }, focus: () => { focused = true; } } }, 'set_focus');
-  assert.equal(focused, true);
+    moveTop: () => { throw new Error('unsupported'); }, focus: () => calls.push('window'),
+    webContents: { focus: () => calls.push('renderer') } } }, 'set_focus');
+  assert.deepEqual(calls, ['window', 'renderer']);
 });

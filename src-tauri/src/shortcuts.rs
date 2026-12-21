@@ -145,7 +145,10 @@ fn run(target: ShortcutTarget, pressed: bool) -> Result<(), String> {
     if matches!(
         (target, pressed),
         (ShortcutTarget::MicroSnap, true)
-            | (ShortcutTarget::MicroMeet | ShortcutTarget::MicroRecord, false)
+            | (
+                ShortcutTarget::MicroMeet | ShortcutTarget::MicroRecord,
+                false
+            )
     ) && setting_bool(&app, "/closeOnRepeatShortcut", true)
     {
         let visible = |label: &str| {
