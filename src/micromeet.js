@@ -389,7 +389,7 @@ function renderList() {
   }
   listEl.innerHTML = [...groups.entries()].map(([date, group]) =>
     `<div class="mm-list-caption">${esc(date)}<span class="mm-date-count">${group.length}</span></div>` + group.map(meetingItemHtml).join('')
-  ).join('') || `<div class="mm-list-empty">${searching ? 'Ничего не найдено' : (state.tagFilter || state.personFilter) ? 'Нет встреч по фильтру' : 'Встреч пока нет'}</div>`;
+  ).join('') || `<div class="mm-list-empty">${searching ? 'Ничего не найдено' : (state.tagFilter || state.personFilter) ? 'Нет встреч по фильтру' : 'Пока нет встреч'}</div>`;
   $$('.mm-meeting-item', listEl).forEach((btn) => {
     btn.addEventListener('click', () => {
       state.selectedId = btn.dataset.id;
