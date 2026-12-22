@@ -41,6 +41,7 @@ let monitorViewportReady = false;
 let resetGeneration = 0;
 let overlayHasInitialized = false;
 let visibleInitTimer = null;
+let viewportResizeTimer = null;
 let hudVisible = initialOverlay.showHud !== false;
 let dimScreen = initialOverlay.dimScreen !== false;
 
@@ -162,6 +163,7 @@ async function resetSelectionUi(payload = initialOverlay, options = {}) {
     lastResetSessionId = incomingSessionId;
   }
   const generation = ++resetGeneration;
+  window.clearTimeout(viewportResizeTimer);
   const monitorName = payload?.monitorName || initialOverlay.monitorName || null;
   overlayLabel = payload?.overlayLabel || initialOverlay.overlayLabel || overlayLabel;
   setHudVisibility(payload?.showHud ?? initialOverlay.showHud ?? true);
@@ -171,16 +173,8 @@ async function resetSelectionUi(payload = initialOverlay, options = {}) {
   });
   applyDimmingOption(payload?.dimScreen ?? initialOverlay.dimScreen ?? true, payload?.dimPercent ?? initialOverlay.dimPercent);
 
-  // Release a stale pointer capture as well as clearing the rectangle. This is
-  // important for reused secondary-monitor renderers, which keep their own DOM
-  // and pointer state after a recording ends.
-  if (pointerStart?.pointerId != null) {
-    try {
-      if (layer.hasPointerCapture(pointerStart.pointerId)) layer.releasePointerCapture(pointerStart.pointerId);
-    } catch {}
-  }
-  pointerStart = null;
-  currentSelection = null;
+  releaseSelectionPointer();
+  restoreSelectionSurface();
   isStarting = false;
   selectedMonitor = null;
   monitorViewportReady = false;
@@ -188,15 +182,17 @@ async function resetSelectionUi(payload = initialOverlay, options = {}) {
   layer.classList.remove('is-starting', 'is-recording');
   box.classList.remove('is-recording');
   sizeLabel.classList.remove('is-recording');
-  box.hidden = true;
   // A reused renderer can retain the last recording rectangle in inline styles.
   // Clear its geometry as well as its visibility before the next selection session.
   box.style.cssText = '';
   box.removeAttribute('data-session-id');
   sizeLabel.textContent = '';
-  shade.hidden = false;
   errorLabel.hidden = true;
 
+  await syncSelectionViewport(monitorName, generation);
+}
+
+async function syncSelectionViewport(monitorName, generation) {
   try {
     if (!monitorName) throw new Error('Нативное окно не передало экран, на котором открыто выделение.');
     const available = await invoke('list_capture_monitors');
@@ -287,11 +283,18 @@ function initializeVisibleOverlay(force = false) {
 }
 window.addEventListener('focus', () => initializeVisibleOverlay(false));
 window.addEventListener('resize', () => {
-  if (selectedMonitor) {
-    overlayHasInitialized = false;
-    monitorViewportReady = false;
-    initializeVisibleOverlay(true);
-  }
+  if (!selectedMonitor || isStarting || document.visibilityState !== 'visible') return;
+  cancelSelectionPointer();
+  overlayHasInitialized = false;
+  monitorViewportReady = false;
+  const { name } = selectedMonitor;
+  const generation = ++resetGeneration;
+  // Recheck geometry within the current session. A native session reset would
+  // repeat the same session ID and would be ignored by the reset listener.
+  window.clearTimeout(viewportResizeTimer);
+  viewportResizeTimer = window.setTimeout(() => {
+    void syncSelectionViewport(name, generation);
+  }, 120);
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') initializeVisibleOverlay(true);
@@ -306,6 +309,28 @@ function setSelection(rect) {
   box.style.height = `${rect.height}px`;
   box.classList.toggle('is-dimmed', dimScreen);
   sizeLabel.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)} px`;
+}
+
+function restoreSelectionSurface() {
+  currentSelection = null;
+  box.hidden = true;
+  shade.hidden = false;
+  hud.hidden = !hudVisible;
+}
+
+function releaseSelectionPointer() {
+  const pointerId = pointerStart?.pointerId;
+  pointerStart = null;
+  if (pointerId == null) return;
+  try {
+    if (layer.hasPointerCapture(pointerId)) layer.releasePointerCapture(pointerId);
+  } catch { /* The device may already have released the pointer. */ }
+}
+
+function cancelSelectionPointer(event) {
+  if (!pointerStart || (event && event.pointerId !== pointerStart.pointerId)) return;
+  releaseSelectionPointer();
+  restoreSelectionSurface();
 }
 
 function getRect(x1, y1, x2, y2) {
@@ -325,7 +350,7 @@ layer.addEventListener('pointerdown', event => {
     if (!isStarting) showError('Экран ещё синхронизируется. Подожди немного и попробуй снова.');
     return;
   }
-  if (isStarting || event.button !== 0 || event.target.closest('button, .selection-hud')) return;
+  if (isStarting || pointerStart || event.button !== 0 || event.target.closest('button, .selection-hud')) return;
   pointerStart = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
   currentSelection = null;
   shade.hidden = true;
@@ -340,14 +365,15 @@ layer.addEventListener('pointermove', event => {
   setSelection(getRect(pointerStart.x, pointerStart.y, event.clientX, event.clientY));
 });
 
+layer.addEventListener('pointercancel', cancelSelectionPointer);
+layer.addEventListener('lostpointercapture', cancelSelectionPointer);
+
 layer.addEventListener('pointerup', async event => {
   if (!pointerStart || event.pointerId !== pointerStart.pointerId) return;
   const rect = getRect(pointerStart.x, pointerStart.y, event.clientX, event.clientY);
   pointerStart = null;
   if (rect.width < 64 || rect.height < 64) {
-    box.hidden = true;
-    shade.hidden = false;
-    hud.hidden = !hudVisible;
+    restoreSelectionSurface();
     showError('Область слишком маленькая. Выдели не менее 64 × 64 пикселя.');
     return;
   }
@@ -382,9 +408,7 @@ layer.addEventListener('pointerup', async event => {
   } catch (error) {
     if (generation !== resetGeneration) return;
     isStarting = false;
-    box.hidden = true;
-    shade.hidden = false;
-    hud.hidden = !hudVisible;
+    restoreSelectionSurface();
     showError(`Не удалось начать запись: ${error}`);
   } finally {
     if (generation === resetGeneration) layer.classList.remove('is-starting');

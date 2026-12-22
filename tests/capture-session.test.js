@@ -24,6 +24,7 @@ function recordingRenderer(entry, invokeReply = () => undefined) {
     if (!nodes.has(id)) {
       const classes = new Set();
       const attributes = new Map();
+      let capturedPointer;
       nodes.set(id, {
         ...eventTarget(),
         hidden: false,
@@ -40,8 +41,12 @@ function recordingRenderer(entry, invokeReply = () => undefined) {
         getAttribute: name => attributes.get(name) ?? null,
         removeAttribute: name => attributes.delete(name),
         closest: () => null,
-        setPointerCapture() {},
-        hasPointerCapture: () => false,
+        setPointerCapture(pointerId) { capturedPointer = pointerId; },
+        hasPointerCapture: pointerId => capturedPointer === pointerId,
+        releasePointerCapture(pointerId) {
+          assert.equal(capturedPointer, pointerId);
+          capturedPointer = undefined;
+        },
       });
     }
     return nodes.get(id);
@@ -101,9 +106,9 @@ const session = {
 };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-async function selection(startRecording = () => undefined) {
+async function selection(startRecording = () => undefined, getMonitor = () => monitor) {
   const ui = recordingRenderer('capture-overlay.js', command => {
-    if (command === 'list_capture_monitors') return [monitor];
+    if (command === 'list_capture_monitors') return Promise.resolve(getMonitor()).then(value => [value]);
     if (command === 'start_region_recording') return startRecording();
     if (command === 'capture_overlay_webview_ready') ui.native('capture-selection-reset', session);
   });
@@ -113,8 +118,8 @@ async function selection(startRecording = () => undefined) {
 
   return {
     ...ui, layer,
-    pointer(type, clientX, clientY) {
-      return layer.dispatch(type, { clientX, clientY, pointerId: 1, button: 0, target: layer });
+    pointer(type, clientX, clientY, pointerId = 1) {
+      return layer.dispatch(type, { clientX, clientY, pointerId, button: 0, target: layer });
     },
     drag(x1, y1, x2, y2) {
       this.pointer('pointerdown', x1, y1);
@@ -177,30 +182,81 @@ test('Record Escape cancels selection, and a delayed start response cannot chang
   assert.equal(ui.node('#screen-shade').hidden, false);
 });
 
-test('Record can select again after a same-session viewport resize', {
-  todo: 'Same-session readiness reply is ignored after resize',
-}, async () => {
-  const ui = await selection();
+test('Record revalidates the latest viewport size without resetting audio options', async () => {
+  let currentMonitor = monitor;
+  const ui = await selection(undefined, () => currentMonitor);
   ui.document.visibilityState = 'visible';
+  const microphone = ui.node('#microphone-audio-toggle');
+  microphone.checked = true;
+  await microphone.dispatch('change');
+  ui.pointer('pointerdown', 24, 50);
+  ui.pointer('pointermove', 184, 146);
+  ui.window.dispatch('resize');
+  ui.pointer('pointerup', 184, 146);
+  assert.equal(ui.callsFor('start_region_recording').length, 0);
+  ui.window.innerWidth = 1600;
+  ui.window.innerHeight = 1000;
+  ui.window.devicePixelRatio = 1;
+  currentMonitor = { ...monitor, scaleFactor: 1 };
+  ui.window.dispatch('resize');
+  ui.native('capture-selection-reset', session);
+  ui.runTimeout(120);
+  await flush();
+  assert.equal(ui.callsFor('list_capture_monitors').length, 2);
+  await ui.drag(24, 50, 184, 146);
+  const requests = ui.callsFor('start_region_recording');
+  assert.equal(requests.length, 1, ui.node('#selection-error').textContent);
+  assert.equal(requests[0].scaleFactor, 1);
+  assert.equal(requests[0].microphoneAudio, true);
+});
+
+test('Record discards an older monitor refresh that resolves after a newer resize', async () => {
+  let currentMonitor = monitor;
+  const ui = await selection(undefined, () => currentMonitor);
+  ui.document.visibilityState = 'visible';
+  let resolveOlder;
+  currentMonitor = new Promise(resolve => { resolveOlder = resolve; });
+  ui.window.dispatch('resize');
+  ui.runTimeout(120);
+
+  currentMonitor = { ...monitor, scaleFactor: 1 };
+  ui.window.innerWidth = 1600;
+  ui.window.innerHeight = 1000;
+  ui.window.devicePixelRatio = 1;
   ui.window.dispatch('resize');
   ui.runTimeout(120);
   await flush();
-  assert.equal(ui.callsFor('capture_overlay_webview_ready').length, 1);
+  resolveOlder(monitor);
+  await flush();
   await ui.drag(24, 50, 184, 146);
-  assert.equal(ui.callsFor('start_region_recording').length, 1, ui.node('#selection-error').textContent);
+  assert.equal(ui.callsFor('start_region_recording').length, 1);
+  assert.equal(ui.callsFor('start_region_recording')[0].scaleFactor, 1);
 });
 
-test('Record restores the selection surface after pointer cancellation', {
-  todo: 'Selection has no pointercancel handler',
-}, async () => {
-  const ui = await selection();
-  ui.pointer('pointerdown', 24, 50);
-  ui.pointer('pointermove', 184, 146);
-  ui.pointer('pointercancel', 184, 146);
-  assert.equal(ui.callsFor('start_region_recording').length, 0);
-  assert.equal(ui.node('#selection-hud').hidden, false);
-  assert.equal(ui.node('#screen-shade').hidden, false);
-  assert.equal(ui.node('#selection-box').hidden, true);
+test('Record clears an interrupted drag and preserves the frame after normal pointer release', async () => {
+  for (const interruption of ['pointercancel', 'lostpointercapture']) {
+    const ui = await selection();
+    ui.pointer('pointerdown', 24, 50);
+    ui.pointer('pointermove', 184, 146);
+    ui.pointer(interruption, 184, 146, 2);
+    assert.equal(ui.node('#selection-box').hidden, false);
+    ui.pointer(interruption, 184, 146);
+    assert.equal(ui.layer.hasPointerCapture(1), false);
+    await ui.pointer('pointerup', 184, 146);
+    assert.equal(ui.callsFor('start_region_recording').length, 0);
+    assert.equal(ui.node('#selection-hud').hidden, false);
+    assert.equal(ui.node('#screen-shade').hidden, false);
+    assert.equal(ui.node('#selection-box').hidden, true);
+
+    await ui.drag(24, 50, 184, 146);
+    ui.pointer('lostpointercapture', 184, 146);
+    ui.document.visibilityState = 'visible';
+    ui.window.dispatch('resize');
+    assert.equal(ui.callsFor('start_region_recording').length, 1);
+    assert.equal(ui.callsFor('list_capture_monitors').length, 1);
+    assert.equal(ui.node('#selection-box').hidden, false);
+    assert.ok(ui.layer.classList.contains('is-recording'));
+  }
 });
 
 test('Record controls pause the clock and clear mute when reused for silent capture', async () => {
