@@ -26,9 +26,14 @@ const settings = {
 };
 const results = [];
 const start=performance.now();
+const captureViewport = new WeakMap();
 app.on('web-contents-created',(_e,wc)=>{
   wc.on('preload-error',(_e,_path,error)=>console.error('preload error',error.message));
   wc.on('did-fail-load',(_e,code,text)=>console.error('load error',code,text));
+  wc.on('console-message', (details, _level, legacyMessage) => {
+    const message = details.message ?? legacyMessage;
+    if (message?.startsWith('[microCapture][OVERLAY][READY]')) captureViewport.set(wc, message);
+  });
 });
 async function page(suffix, matches = () => true) {
   const deadline=Date.now()+20000;
@@ -325,14 +330,30 @@ try {
       let controls;
       try {
         overlay.win.focus();
+        await until(() => overlay.win.isFocused(), 'Capture overlay could not receive input focus');
         await until(() => overlay.eval(`(${isShaded}) && !document.querySelector('#selection-hud').hidden`), 'Selection did not dim the desktop');
-        drag(overlay.win, { x:24, y:96 }, { x:40, y:112 });
-        await until(() => overlay.eval(`(${isShaded}) && document.querySelector('#selection-error').textContent.includes('слишком маленькая')`), 'Small selection did not restore the shade');
+        const wc = overlay.win.webContents;
+        try {
+          await until(() => /\bready=true;/.test(captureViewport.get(wc)), 'Capture viewport did not become ready', 10000);
+        } catch (error) {
+          const selectionError = await overlay.eval("document.querySelector('#selection-error').textContent");
+          throw new Error(`${error.message}: ${captureViewport.get(wc) || selectionError || 'no renderer diagnostic'}`);
+        }
+        // Select below the HUD in CSS coordinates, including on smaller viewports.
+        const point = await overlay.eval(`(() => {
+          const hud = document.querySelector('#selection-hud').getBoundingClientRect();
+          const y = Math.max(24, Math.ceil(hud.bottom) + 8);
+          if (y + 96 >= innerHeight || innerWidth < 200) throw new Error('Viewport too small for capture fixture');
+          return { x:24, y };
+        })()`);
+        drag(overlay.win, point, { x:point.x + 16, y:point.y + 16 });
+        await until(() => overlay.eval(`(${isShaded}) && !document.querySelector('#screen-shade').hidden &&
+          document.querySelector('#selection-error').textContent.includes('слишком маленькая')`), 'Small selection did not restore the shade');
         await overlay.eval(`document.querySelectorAll('.audio-options input').forEach(input => {
           input.checked = false;
           input.dispatchEvent(new Event('change'));
         })`);
-        drag(overlay.win, { x:24, y:96 }, { x:216, y:240 });
+        drag(overlay.win, point, { x:point.x + 160, y:point.y + 96 });
         await until(async () => {
           const state = await overlay.eval(`({
             active: document.querySelector('#selection-layer').classList.contains('is-recording'),

@@ -206,14 +206,19 @@ try:
         assert len(window_ids) == 1, f"Expected one visible Snap window, got {len(window_ids)}"
         subprocess.run(["xdotool", "windowactivate", "--sync", window_ids[0]], check=True, timeout=5)
         subprocess.run(["xdotool", "key", "--clearmodifiers", "Return"], check=True)
-        png = wait_for(lambda: subprocess.run(
-            ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"], capture_output=True, timeout=3).stdout,
-            description="PNG copied to the clipboard")
+        wait_for(lambda: execute("return document.querySelector('#snap-root').style.visibility === 'hidden'"),
+                 description="Snap finished copying")
+
+        def clipboard_png():
+            result = subprocess.run(
+                ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"], capture_output=True, timeout=3)
+            if result.returncode == 0 and result.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
+                return result.stdout
+
+        png = wait_for(clipboard_png, description="PNG copied to the clipboard")
         with Image.open(io.BytesIO(png)) as image:
             assert image.size == (96, 72), f"Unexpected screenshot dimensions {image.size}"
             assert image.convert("RGB").getpixel((48, 36)) == (18, 52, 86), "Wrong screenshot pixels"
-        wait_for(lambda: execute("return document.querySelector('#snap-root').style.visibility === 'hidden'"),
-                 description="Snap editor cleared after copy")
     check("Snap captures from the synthetic GNOME service and copies PNG pixels", snap_clipboard)
 except Exception as error:
     results.append({"name": "integration setup", "status": "failed", "error": str(error)})
