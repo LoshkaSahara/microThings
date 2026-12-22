@@ -9,7 +9,7 @@ The [CI workflow](.github/workflows/ci.yml) runs for pushes, pull requests and m
 | Debian 13 build | JS syntax, Node and Python tests, Vite, Spec Kit smoke, Rust fmt/check/test/strict Clippy, release backend, Electron DEB and matching driver |
 | Installed Debian 13 | Install the DEB before adding test infrastructure, verify dependencies and linked libraries, run X11 functional integration and a simple native Weston smoke |
 | Windows 2025 | JS, Vite, Spec Kit smoke, Rust checks and release backend, pinned Electron, FFmpeg and functional integration |
-| Security on Ubuntu | Gitleaks working files and full public history, publication policy, actionlint, npm audit at moderate or higher, cargo audit, Semgrep for the app, Electron host and scripts |
+| Security on Ubuntu | Gitleaks working files and full public history, publication policy, actionlint, shared application npm audit at moderate or higher, cargo audit, Semgrep for the app, Electron host and scripts |
 
 Windows uses a disposable profile, loopback AI provider and synthetic media. The regression harness tests desktop screenshot selection, PNG pixels on the clipboard, chat input and the rendered response, a region recording with pause/resume, no shade after selection, and restoration of the video editor with playable output. The runner uses build 26100 for the recorder's [WGC secondary-window option](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.includesecondarywindows). The test invokes the registered Snap shortcut callback and sends the Record selection gesture through Electron's in-process debugger. Native foreground activation, actual OS hotkey delivery, mixed-DPI multi-monitor capture, taskbar shell and physical audio/GPU behavior need an interactive Windows system.
 
@@ -60,7 +60,7 @@ Windows portable includes verified FFmpeg, notices and `portable.flag`. Use a ne
 
 Debian 13 installs the runtime under `/opt/microThings` and exposes `/usr/bin/microthings`. The DEB declares GTK, PulseAudio, GLib and Chromium dependencies and installs the sandbox helper with root ownership. CI checks both executables with `ldd`. Install only on isolated test systems because package and profile identity match the existing app.
 
-The macOS DMG contains an Electron universal app merged from Intel and Apple Silicon distributions with their corresponding Rust binaries. Verification checks both architectures in the launcher and backend. The existing icon supplies the ICNS. Ad-hoc signing does not establish notarization or Gatekeeper acceptance.
+The macOS DMG contains an Electron universal app merged from Intel and Apple Silicon distributions with their corresponding Rust binaries. Its packaging tools use a separate locked dependency graph in `scripts/ci/macos`. The packaging security job audits it for macOS and all-platform dispatches, including reuse of a macOS artifact. Verification checks both architectures in the launcher and backend. The existing icon supplies the ICNS. Ad-hoc signing does not establish notarization or Gatekeeper acceptance.
 
 Release publication requires an explicit all-platform opt-in on main, successful platform and security jobs and verified assets. The experimental branch cannot run that job. Leave publishing and macOS artifact reuse disabled for this experiment.
 

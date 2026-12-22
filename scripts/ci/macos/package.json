@@ -1,0 +1,7 @@
+{
+  "name": "microthings-macos-packaging",
+  "private": true,
+  "devDependencies": {
+    "@electron/universal": "3.0.6"
+  }
+}

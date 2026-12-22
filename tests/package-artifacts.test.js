@@ -143,13 +143,34 @@ for (const ending of ['\n', '\r\n']) test(`workflow selection supports ${ending 
   assert.doesNotMatch(yaml, /nsis|--bundles msi|workflow run|linux-integration\.sh/);
 });
 
+test('only explicit macOS packaging uses and audits the universal merger dependencies', () => {
+  const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const root = JSON.parse(read('package-lock.json'));
+  const directory = 'scripts/ci/macos';
+  assert.equal(root.packages['node_modules/@electron/universal'], undefined);
+  assert.equal(root.packages['node_modules/plist'], undefined);
+  const mac = JSON.parse(read(`${directory}/package-lock.json`));
+  assert.equal(mac.packages['node_modules/@electron/universal'].version, '3.0.6');
+  assert.equal(mac.packages['node_modules/plist'].version, '3.1.1');
+  assert.doesNotMatch(read('.github/workflows/ci.yml'), /scripts\/ci\/macos|macos-\d/);
+
+  const yaml = read('.github/workflows/build-packages.yml');
+  assert.equal((yaml.match(/npm ci --prefix scripts\/ci\/macos/g) || []).length, 1);
+  assert.match(yaml, /^  macos:\n(?:(?!^  \w).|\n)*?npm ci --prefix scripts\/ci\/macos/m);
+  const audit = yaml.match(/- name: Locked macOS packaging dependency audit\n +if: \$\{\{ (.*?) \}\}\n +run: npm audit --prefix scripts\/ci\/macos --audit-level=moderate/);
+  assert.ok(audit, 'explicit macOS dependency audit missing');
+  for (const [platform, expected] of [['windows', false], ['linux', false], ['macos', true], ['all', true]]) {
+    assert.equal(vm.runInNewContext(audit[1], { inputs: { platform } }), expected);
+  }
+});
+
 test('release requires a successful security job for its own checkout', () => {
   const yaml = fs.readFileSync(new URL('../.github/workflows/build-packages.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const job = name => yaml.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [\\w-]+:|$(?![\\s\\S]))`, 'm'))?.[1];
   const security = job('security');
   assert.ok(security, 'same-workflow security job missing');
   assert.match(security, /actions\/checkout@/);
-  assert.doesNotMatch(security, /\bref:|run-id:|if:\s*\$\{\{/);
+  assert.doesNotMatch(security, /\bref:|run-id:|^    if:\s*\$\{\{/m);
   assert.match(security, /npm audit/);
   assert.match(security, /cargo audit/);
   const release = job('release');

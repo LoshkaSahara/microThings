@@ -239,6 +239,8 @@ jobs:
       - name: Resolve package identity and macOS config
         id: package
         run: node scripts/ci/package-artifacts.mjs prepare macos
+      - name: Install locked macOS packaging tools
+        run: npm ci --prefix scripts/ci/macos
       - name: Build Universal DMG
         run: |
           npm run build
@@ -294,6 +296,9 @@ jobs:
         run: |
           npm ci
           npm audit --audit-level=moderate
+      - name: Locked macOS packaging dependency audit
+        if: ${{ inputs.platform == 'macos' || inputs.platform == 'all' }}
+        run: npm audit --prefix scripts/ci/macos --audit-level=moderate
       - name: Rust dependency audit (warnings retained)
         run: |
           cargo install cargo-audit --version 0.23.0 --locked

@@ -62,7 +62,7 @@ Description: microThings experimental Electron desktop with native Rust backend
 }
 
 async function macos() {
-  const { makeUniversalApp } = await import('@electron/universal');
+  const { makeUniversalApp } = await import('./macos/universal.mjs');
   const image = path.join(stage, 'image');
   const app = path.join(image, 'microThings.app');
   fs.mkdirSync(image);
