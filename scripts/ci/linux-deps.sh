@@ -10,7 +10,9 @@ if [ "$mode" = build ]; then
   apt-get install -y --no-install-recommends build-essential pkg-config curl git ca-certificates \
     unzip \
     libssl-dev libdbus-1-dev libpulse-dev libicu-dev
-elif [ "$mode" != runtime ]; then
+elif [ "$mode" = runtime ]; then
+  apt-get install -y --no-install-recommends python3-gi
+else
   echo 'Unknown dependency mode' >&2
   exit 1
 fi

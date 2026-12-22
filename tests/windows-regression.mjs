@@ -20,7 +20,8 @@ const settings = {
   providers:[{id:'audit-synthetic-chat',name:'Synthetic',type:'openai-format',
     models:[{id:'audit-model',name:'Synthetic',enabled:true}]}],
   apps:{aiQuickChat:true,microRecord:true,microSnap:true,microMeet:true},
-  shortcuts:{quickChat:'ctrl+alt+shift+f10'},quickChat:{captureSelection:false,defaultModel:'audit-model'},
+  shortcuts:{quickChat:'ctrl+alt+shift+f10',microSnap:'ctrl+alt+shift+f9'},quickChat:{captureSelection:false,defaultModel:'audit-model'},
+  microRecord:{dimPercent:70},
   microMeet:{providers:[]},showTray:false,themeMode:'light'
 };
 const results = [];
@@ -29,10 +30,10 @@ app.on('web-contents-created',(_e,wc)=>{
   wc.on('preload-error',(_e,_path,error)=>console.error('preload error',error.message));
   wc.on('did-fail-load',(_e,code,text)=>console.error('load error',code,text));
 });
-async function page(suffix) {
+async function page(suffix, matches = () => true) {
   const deadline=Date.now()+20000;
   do {
-    const win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL()==='microthings://app'+suffix);
+    const win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL()==='microthings://app'+suffix && matches(w));
     if(win && !win.webContents.isLoading()){
       const wc=win.webContents;
       const client={
@@ -47,8 +48,8 @@ async function page(suffix) {
   }while(Date.now()<deadline);
   throw new Error('Missing test page: '+suffix);
 }
-async function until(predicate, description) {
-  const deadline = Date.now() + 4000;
+async function until(predicate, description, timeout = 4000) {
+  const deadline = Date.now() + timeout;
   do {
     if (await predicate()) return;
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -71,6 +72,12 @@ async function openPage(suffix, prepare = async () => {}) {
 }
 async function denied(client, command, args={}) {
   await assert.rejects(client.invoke(command,args), /Операция недоступна/);
+}
+function drag(win, start, end) {
+  win.webContents.sendInputEvent({ type:'mouseMove', ...start });
+  win.webContents.sendInputEvent({ type:'mouseDown', button:'left', clickCount:1, ...start });
+  win.webContents.sendInputEvent({ type:'mouseMove', ...end });
+  win.webContents.sendInputEvent({ type:'mouseUp', button:'left', clickCount:1, ...end });
 }
 const requests = [];
 const server = http.createServer(async (req,res) => {
@@ -95,11 +102,21 @@ const server = http.createServer(async (req,res) => {
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
 settings.providers[0].baseUrl = 'http://127.0.0.1:' + server.address().port;
 writeFileSync(path.join(root,'data/settings.json'),JSON.stringify(settings));
+// Exercise the real registered callback without depending on OS key injection
+// in the hosted desktop session.
+const register = globalShortcut.register;
+let snapHotkey;
+globalShortcut.register = function (accelerator, callback) {
+  const registered = register.call(this, accelerator, callback);
+  if (registered && accelerator.toLowerCase() === settings.shortcuts.microSnap) snapHotkey = callback;
+  return registered;
+};
 createRequire(import.meta.url)('../electron/main.cjs');
 async function run(){
 await app.whenReady();
 try {
   const main = await page('/index.html');
+  globalShortcut.register = register;
   console.log('Hub ready ms', Math.round(performance.now()-start), 'working set KiB',app.getAppMetrics().reduce((n,p)=>n+p.memory.workingSetSize,0));
   if(process.argv.includes('--startup-only')) return;
   if(process.argv.includes('--inspect')) {
@@ -117,6 +134,40 @@ try {
       assert.ok(main.win.isFocusable() && main.win.isMovable() && main.win.isResizable());
       assert.equal(dictate.win.isFocusable(), false);
       assert.ok(globalShortcut.isRegistered(settings.shortcuts.quickChat));
+    });
+    await check('Snap hotkey captures the desktop and copies the selected pixels', async () => {
+      assert.equal(typeof snapHotkey, 'function', 'Snap shortcut was not registered');
+      await clipboard.clear();
+      await snapHotkey();
+      const live = await page('/micro-snap.html', win => win.isVisible() && win.isFocused());
+      try {
+        await until(() => live.eval("document.hasFocus() && document.querySelector('#source-image').width > 0"), 'Missing frozen frame');
+        const bounds = await live.eval(`(() => {
+          const canvas = document.querySelector('#source-image');
+          return { width: canvas.width / innerWidth, height: canvas.height / innerHeight };
+        })()`);
+        drag(live.win, { x:24, y:96 }, { x:120, y:168 });
+        await until(() => live.eval("!document.querySelector('#selection-region').hidden && document.querySelector('#selection-reveal').width > 0"), 'Snap did not select a region');
+        const expected = await live.eval(`(() => {
+          const canvas = document.querySelector('#selection-reveal');
+          return { width:canvas.width, height:canvas.height,
+            pixel:[...canvas.getContext('2d').getImageData(0,0,1,1).data] };
+        })()`);
+        assert.ok(Math.abs(expected.width - 96 * bounds.width) <= 1);
+        assert.ok(Math.abs(expected.height - 72 * bounds.height) <= 1);
+        live.win.webContents.sendInputEvent({type:'keyDown', keyCode:'Enter'});
+        live.win.webContents.sendInputEvent({type:'keyUp', keyCode:'Enter'});
+        await until(() => !live.win.isVisible(), 'Snap did not complete');
+        const item = (await clipboard.read()).find(entry => entry.types.includes('image/png'));
+        assert.ok(item, 'Snap did not copy PNG');
+        const image = nativeImage.createFromBuffer(Buffer.from(await (await item.getType('image/png')).arrayBuffer()));
+        assert.deepEqual(image.getSize(), { width:expected.width, height:expected.height });
+        const [r, g, b, a] = expected.pixel;
+        assert.deepEqual([...image.toBitmap().subarray(0, 4)], [b, g, r, a]);
+      } finally {
+        if (live.win.isVisible()) await live.invoke('close_micro_snap');
+        main.win.show();
+      }
     });
     if (process.env.GITHUB_ACTIONS === 'true') {
       for (const keyCode of ['Escape', 'Enter', 'unresponsive']) {
@@ -247,6 +298,65 @@ try {
     });
     await check('unknown command fails closed',async()=>await denied(main,'unregistered_security_probe'));
     const record = await openPage('/microcapture.html', () => main.invoke('open_micro_capture'));
+    await check('Record minimizes and restores the same editor', async () => {
+      assert.equal(await main.eval("typeof window.microThings.minimize"), 'undefined');
+      await record.eval(`(() => {
+        const button = document.querySelector('[data-action="minimize"]');
+        if (button.hidden || !button.getClientRects().length) throw new Error('Missing Minimize button');
+        window.__editorState = 'same-editor';
+        button.click();
+      })()`);
+      await until(() => record.win.isMinimized(), 'Editor did not minimize');
+      await main.invoke('open_micro_capture');
+      await until(() => !record.win.isMinimized() && record.win.isVisible(), 'Hub did not restore the editor');
+      assert.equal(await record.eval('window.__editorState'), 'same-editor');
+    });
+    await check('Record selects, clears shade, pauses and restores editor with a playable recording', async () => {
+      await record.eval("window.microThings.minimize()");
+      await main.invoke('open_capture_selection');
+      const overlay = await page('/capture-overlay.html', win => win.isVisible() && win.isFocused());
+      const isShaded = "getComputedStyle(document.querySelector('#screen-shade')).backdropFilter !== 'none'";
+      let controls;
+      try {
+        await until(() => overlay.eval(`(${isShaded}) && !document.querySelector('#selection-hud').hidden && document.hasFocus()`), 'Selection did not dim the desktop');
+        drag(overlay.win, { x:24, y:96 }, { x:40, y:112 });
+        await until(() => overlay.eval(`(${isShaded}) && document.querySelector('#selection-error').textContent.includes('слишком маленькая')`), 'Small selection did not restore the shade');
+        await overlay.eval(`document.querySelectorAll('.audio-options input').forEach(input => {
+          input.checked = false;
+          input.dispatchEvent(new Event('change'));
+        })`);
+        drag(overlay.win, { x:24, y:96 }, { x:216, y:240 });
+        await until(async () => {
+          const state = await overlay.eval(`({
+            active: document.querySelector('#selection-layer').classList.contains('is-recording'),
+            error: document.querySelector('#selection-error').hidden ? '' : document.querySelector('#selection-error').textContent
+          })`);
+          assert.equal(state.error, '');
+          return state.active;
+        }, 'Recording did not start', 15000);
+        controls = await page('/capture-controls.html', win => win.isVisible());
+        const assertUnshaded = async () => {
+          assert.equal(await overlay.eval(isShaded), false);
+          assert.doesNotMatch(await overlay.eval("getComputedStyle(document.querySelector('#selection-box')).boxShadow"), /99999px/);
+        };
+        await assertUnshaded();
+        await controls.eval("document.querySelector('#pause-recording').click()");
+        await until(() => controls.eval("document.querySelector('#pause-recording').classList.contains('is-paused')"), 'Record did not pause');
+        await assertUnshaded();
+        await controls.eval("document.querySelector('#pause-recording').click()");
+        await until(() => controls.eval("!document.querySelector('#pause-recording').classList.contains('is-paused')"), 'Record did not resume');
+        // Deliberate sample duration for the real capture pipeline.
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        await controls.eval("document.querySelector('#finish-recording').click()");
+        await until(() => !record.win.isMinimized() && record.win.isVisible(), 'Recording did not restore the editor', 15000);
+        await until(() => record.eval("document.querySelector('#recorded-video').readyState >= 1 && document.querySelector('#recorded-video').duration > 0"), 'No recording in the editor');
+        await record.eval("document.querySelector('#preview-play').click()");
+        await until(() => record.eval("document.querySelector('#recorded-video').currentTime > 0.1"), 'Recorded video did not play');
+      } finally {
+        if (controls && !controls.win.isDestroyed() && controls.win.isVisible()) await controls.invoke('stop_region_recording');
+        else if (overlay.win.isVisible()) await overlay.invoke('cancel_capture_selection');
+      }
+    });
     await check('renderer isolation and cross-window theme updates', async()=>{
       const clients = [chat, meet, record, snap];
       for (const client of [main, dictate, ...clients]) {

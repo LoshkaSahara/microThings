@@ -27,6 +27,12 @@ function applyTheme(theme) {
 applyTheme(window.__MICROCAPTURE_INITIAL_THEME__ || readCachedTheme());
 console.info('[microCapture][INSPECTOR][BUILD] ui=2026-11-06-r71.9; icon_pack=user_icon2s_audio_pause; recording_controls=equal_grid_500px; text_edge_reflow=disabled; text_intrinsic_child_width=locked; multi_monitor_dpi_sync=ready_gate; marker=stroke_only_hit_area; marker_inspector=line_left_opacity_right; element_color_control=shape_blur_hidden; step_number_tool=removed; blur=unchanged; audio_track_controls=two_rows_svg_lock_volume; playback_toggle=global_capture_space_keydown_keypress_fallback_keyup; timeline_selection=ctrl_multi_clip; timeline_wheel=vertical_shift_horizontal; delete_undo=30; inspector=sticky_full_width_delete');
 applyMicroCaptureIcons();
+const minimizeButton = $('[data-action="minimize"]');
+minimizeButton.hidden = typeof window.microThings?.minimize !== 'function';
+minimizeButton.addEventListener('click', async () => {
+  try { await window.microThings.minimize(); }
+  catch (error) { toast(`Не удалось свернуть microRecord: ${error}`); }
+});
 
 let toastTimer;
 function toast(message) {

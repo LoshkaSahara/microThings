@@ -185,7 +185,7 @@ async function resetSelectionUi(payload = initialOverlay, options = {}) {
   selectedMonitor = null;
   monitorViewportReady = false;
   overlayHasInitialized = false;
-  layer.classList.remove('is-recording');
+  layer.classList.remove('is-starting', 'is-recording');
   box.classList.remove('is-recording');
   sizeLabel.classList.remove('is-recording');
   box.hidden = true;
@@ -359,6 +359,8 @@ layer.addEventListener('pointerup', async event => {
 
   currentSelection = rect;
   isStarting = true;
+  const generation = resetGeneration;
+  layer.classList.add('is-starting');
   sizeLabel.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)} px · запуск...`;
   try {
     await invoke('start_region_recording', {
@@ -372,16 +374,20 @@ layer.addEventListener('pointerup', async event => {
       systemAudio: audioOptions.systemAudio,
       microphoneAudio: audioOptions.microphoneAudio,
     });
+    if (generation !== resetGeneration) return;
     layer.classList.add('is-recording');
     box.classList.add('is-recording');
     sizeLabel.classList.add('is-recording');
     sizeLabel.textContent = `● ЗАПИСЬ · ${Math.round(rect.width)} × ${Math.round(rect.height)} px`;
   } catch (error) {
+    if (generation !== resetGeneration) return;
     isStarting = false;
     box.hidden = true;
     shade.hidden = false;
     hud.hidden = !hudVisible;
     showError(`Не удалось начать запись: ${error}`);
+  } finally {
+    if (generation === resetGeneration) layer.classList.remove('is-starting');
   }
 });
 

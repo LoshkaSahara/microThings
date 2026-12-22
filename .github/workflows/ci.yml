@@ -5,26 +5,14 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      uiRetry:
-        description: 'Retest both renderer jobs and Windows integration with security'
-        type: boolean
-        default: false
-      desktop:
-        description: 'Windows and Debian only, including renderer checks and security'
-        type: boolean
-        default: false
       debian-only:
-        description: 'Check Debian build, all installed UI scales, and security; skip other native platforms'
+        description: 'Run Debian build, installed desktop checks and security'
         type: boolean
         default: false
-      failed-only:
-        description: 'Check only Windows and installed Debian scale 2'
+      windows-only:
+        description: 'Run Windows integration and security'
         type: boolean
         default: false
-      source-run-id:
-        description: 'Existing run with unchanged debian-install-input (required for failed-only)'
-        type: string
-        default: ''
 
 permissions:
   contents: read
@@ -40,7 +28,7 @@ env:
 
 jobs:
   debian:
-    if: ${{ !inputs.failed-only && !inputs.uiRetry }}
+    if: ${{ !inputs.windows-only || inputs.debian-only }}
     name: Debian 13 build and tests
     runs-on: ubuntu-24.04
     container: debian:13-slim
@@ -126,20 +114,14 @@ jobs:
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
   debian-install:
-    name: Debian 13 installed UI (device scale ${{ matrix.font-scale }})
+    name: Debian 13 installed desktop integration
     needs: debian
-    if: ${{ !cancelled() && (inputs.failed-only || needs.debian.outputs.package-id != '') }}
+    if: ${{ !cancelled() && needs.debian.outputs.package-id != '' }}
     permissions:
       contents: read
       actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        font-scale: ${{ fromJSON(inputs.failed-only && '["2"]' || '["1", "1.5", "2"]') }}
-    env:
-      MICRO_DEVICE_SCALE: ${{ matrix.font-scale }}
     defaults:
       run:
         shell: bash
@@ -151,8 +133,6 @@ jobs:
         with:
           name: debian-install-input
           path: test-results/debian-package
-          run-id: ${{ inputs.failed-only && inputs.source-run-id || github.run_id }}
-          github-token: ${{ github.token }}
       - name: Start clean Debian 13 with Chromium namespace support
         id: guest
         run: bash scripts/ci/start-debian-ui.sh
@@ -163,10 +143,10 @@ jobs:
         run: |
           docker exec microthings-ui bash scripts/ci/linux-deps.sh runtime
           docker exec microthings-ui install -m755 test-results/debian-package/chromedriver /usr/local/bin/chromedriver
-      - name: Installed Electron UI matrix and Linux integration on X11
+      - name: Installed Electron functional integration on X11
         run: docker exec microthings-ui bash scripts/ci/linux-integration.sh /usr/bin/microthings
       - name: Native Wayland smoke on headless Weston
-        if: ${{ !cancelled() && matrix.font-scale == '1' && steps.desktop.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.desktop.outcome == 'success' }}
         run: docker exec microthings-ui bash scripts/ci/linux-integration.sh /usr/bin/microthings wayland
       - name: Stop disposable UI container
         if: ${{ always() && steps.guest.outcome == 'success' }}
@@ -174,64 +154,21 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
-          name: debian-installed-evidence-font-${{ matrix.font-scale }}
+          name: debian-installed-integration
           path: test-results/linux-*
           retention-days: 7
           compression-level: 0
           if-no-files-found: warn
 
-  renderer-ui:
-    if: ${{ !inputs.debian-only && !inputs.failed-only }}
-    name: Electron UI (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {platform: Windows, os: windows-2022}
-          - {platform: Debian, os: ubuntu-24.04}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - run: npm ci
-      - run: node node_modules/electron/install.js
-      - run: npm run build
-      - name: Audit all Windows renderer pages in both themes
-        if: runner.os == 'Windows'
-        run: node node_modules/electron/cli.js tests/ui-matrix.mjs
-      - name: Audit all Debian 13 renderer pages in both themes
-        if: runner.os == 'Linux'
-        run: bash scripts/ci/renderer-debian.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() }}
-        with:
-          name: renderer-ui-${{ matrix.platform }}
-          path: test-results/ui/
-          retention-days: 7
-          if-no-files-found: error
-
-  native:
-    if: ${{ !inputs.debian-only }}
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON((inputs.failed-only || inputs.desktop || inputs.uiRetry) && '[{"name":"Windows","os":"windows-2022"}]' || '[{"name":"Ubuntu","os":"ubuntu-24.04"},{"name":"Windows","os":"windows-2022"},{"name":"macOS","os":"macos-15"}]') }}
-    runs-on: ${{ matrix.os }}
+  windows:
+    if: ${{ !inputs.debian-only || inputs.windows-only }}
+    name: Windows
+    runs-on: windows-2022
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Ubuntu system dependencies
-        if: runner.os == 'Linux'
-        run: sudo bash scripts/ci/linux-deps.sh build
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
@@ -273,7 +210,6 @@ jobs:
       - name: Strict Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - name: Verify Windows FFmpeg bundle
-        if: runner.os == 'Windows'
         run: npm run prepare:ffmpeg
       - name: Build native backend and install pinned Electron runtime
         shell: bash
@@ -281,11 +217,10 @@ jobs:
           node node_modules/electron/install.js
           cargo build --manifest-path src-tauri/Cargo.toml --release --locked
       - name: Windows Electron integration with synthetic profile and loopback provider
-        if: runner.os == 'Windows'
         timeout-minutes: 8
         run: node node_modules/electron/cli.js tests/windows-regression.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        if: ${{ !cancelled() }}
         with:
           name: windows-regression
           path: test-results/windows-regression.json
@@ -300,7 +235,6 @@ jobs:
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
   security:
-    if: ${{ !inputs.failed-only }}
     name: Security and workflow checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30

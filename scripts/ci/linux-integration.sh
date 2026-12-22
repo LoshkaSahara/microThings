@@ -26,13 +26,15 @@ export XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" XDG_CACHE
 mkdir -p "$XDG_CONFIG_HOME/com.utilityhub.desktop" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 cat > "$XDG_CONFIG_HOME/com.utilityhub.desktop/settings.json" <<'JSON'
-{"providers":[{"id":"synthetic-ci","name":"Synthetic CI","type":"openai","baseUrl":"https://example.invalid","models":[]}],"apps":{"microRecord":true},"quickChat":{"captureSelection":false,"enterToSend":false},"microMeet":{"providers":[],"keepRecordings":true},"showTray":false}
+{"providers":[{"id":"synthetic-ci","name":"Synthetic CI","type":"openai","baseUrl":"https://example.invalid","models":[{"id":"synthetic-no-key","enabled":true}]}],"apps":{"microRecord":true,"microSnap":true},"shortcuts":{"microSnap":"ctrl+alt+shift+f9"},"quickChat":{"captureSelection":false,"enterToSend":false,"defaultModel":"synthetic-ci::synthetic-no-key"},"microMeet":{"providers":[],"keepRecordings":true},"showTray":false}
 JSON
 driver_pid=''
+screenshot_pid=''
 audio_pid=''
 wm_pid=''
 compositor_pid=''
 cleanup() {
+  if [ -n "$screenshot_pid" ]; then kill "$screenshot_pid" 2>/dev/null || true; wait "$screenshot_pid" 2>/dev/null || true; fi
   if [ -n "$driver_pid" ]; then kill "$driver_pid" 2>/dev/null || true; wait "$driver_pid" 2>/dev/null || true; fi
   if [ -n "$audio_pid" ]; then kill "$audio_pid" 2>/dev/null || true; wait "$audio_pid" 2>/dev/null || true; fi
   if [ -n "$compositor_pid" ]; then kill "$compositor_pid" 2>/dev/null || true; wait "$compositor_pid" 2>/dev/null || true; fi
@@ -127,4 +129,14 @@ pactl set-default-source ci-synthetic.monitor
 # Deterministic silence from a virtual sink: no host microphone or API access.
 pacat --playback --raw --rate=16000 --channels=1 --format=s16le < /dev/zero &
 audio_pid=$!
+python3 tests/gnome-screenshot-fixture.py > test-results/linux-gnome-fixture.log 2>&1 &
+screenshot_pid=$!
+# Synchronize with ownership of the name on this private D-Bus session.
+for _ in {1..100}; do
+  kill -0 "$screenshot_pid"
+  if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+      --method org.freedesktop.DBus.NameHasOwner org.gnome.Shell | grep -Fxq '(true,)'; then break; fi
+  sleep 0.1
+done
+gdbus introspect --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Screenshot > /dev/null
 run_integration 4444 "$MICROTHINGS_CI_WORKSPACE/test-results/linux-driver.log"

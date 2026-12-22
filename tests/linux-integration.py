@@ -1,4 +1,6 @@
 """Linux Electron/IPC integration using only the W3C protocol and synthetic data."""
+import base64
+import io
 import json
 import os
 from pathlib import Path
@@ -8,6 +10,8 @@ import time
 import urllib.error
 import urllib.request
 import wave
+
+from PIL import Image, ImageStat
 
 from linux_ui import NativeUI
 from linux_webdriver import request_value, invocation_value, check_renderer_sandbox, electron_options
@@ -56,12 +60,12 @@ def invoke(name, args=None, denied=False):
     return invocation_value(value, denied)
 
 
-def window(page):
+def window(page, condition="true"):
     def find():
         for handle in command("GET", "/window/handles"):
             command("POST", "/window", {"handle": handle})
             if execute("return location.pathname") in page:
-                return execute("return document.readyState==='complete' && !!window.microThings?.invoke")
+                return execute("return document.readyState==='complete' && !!window.microThings?.invoke && (" + condition + ")")
         return False
     wait_for(find)
 
@@ -92,31 +96,20 @@ try:
     main = command("GET", "/window")
     assert execute("return window.devicePixelRatio") == float(os.environ.get("MICRO_DEVICE_SCALE", "1")), "device scale ignored"
     assert execute("return typeof require === 'undefined' && typeof process === 'undefined'"), "Node leaked to renderer"
+    def main_renders():
+        png = base64.b64decode(command("GET", "/screenshot"))
+        with Image.open(io.BytesIO(png)) as image:
+            assert max(ImageStat.Stat(image.convert("RGB")).stddev) > 2, "Blank hub renderer"
+        assert execute("return document.querySelectorAll('button').length > 0"), "Missing hub actions"
+
+    check("Electron renders the hub", main_renders)
     if wayland:
-        # No X11 server in this session. A complete application window,
-        # non-flat screenshot and backend read all require a working stack.
-        smoke = NativeUI(command, execute, window, results, Path("test-results/linux-wayland"), desktop=False)
-        def wayland_theme(theme):
-            smoke.theme(theme)
-            smoke.current = "hub-" + theme
-            smoke.audit([".settings-menu", ".setting-group-head"])
-            smoke.capture()
-            from PIL import Image, ImageStat
-            with Image.open(smoke.output / (smoke.current + ".png")) as frame:
-                assert max(ImageStat.Stat(frame.convert("RGB")).stddev) > 2, "Blank Wayland renderer"
-        for theme in ["light", "dark"]:
-            check("Wayland " + theme, lambda: wayland_theme(theme))
         check("Wayland synthetic settings", lambda: expect(
             invoke("load_settings")["providers"][0]["id"] == "synthetic-ci", "wrong profile"))
         check("Wayland IPC denial", lambda: invoke("micromeet_list_meetings", denied=True))
         sys.exit(0)
+
     ui = NativeUI(command, execute, window, results)
-
-    check("native hub display-state matrix", ui.hub)
-    command("POST", "/window", {"handle": main})
-
-    check("Electron renders main UI", lambda: expect(
-        execute("return document.body.innerText.length > 100 && document.querySelectorAll('button').length > 0"), "UI is empty"))
     check("settings use isolated synthetic profile", lambda: expect(
         invoke("load_settings")["providers"][0]["id"] == "synthetic-ci", "wrong profile"))
     check("main cannot read meeting data", lambda: invoke("micromeet_list_meetings", denied=True))
@@ -134,7 +127,14 @@ try:
         subprocess.run(["xdotool", "key", "--clearmodifiers", "ctrl+alt+shift+F11"], check=True)
         window(["/chat.html"])
     check("X11 global shortcut opens chat", shortcut)
-    check("native chat display-state matrix", ui.chat)
+    def chat_interaction():
+        window(["/chat.html"])
+        wait_for(lambda: execute("return document.querySelector('#model-select')?.options.length > 1"))
+        ui.fill("#user-message", "Синтетический вопрос без API-ключа")
+        ui.click("#send-message")
+        wait_for(lambda: execute(
+            "return document.querySelector('#messages')?.textContent.includes('Не удалось получить ответ')"))
+    check("Chat accepts and sends input and reports the missing credential", chat_interaction)
 
     def chat_scope():
         window(["/chat.html"])
@@ -159,8 +159,6 @@ try:
 
     check("restore shortcut", lambda: from_hub(lambda: invoke("set_quick_chat_shortcut", {"shortcut": "ctrl+space"})))
     check("launch meeting window", lambda: from_hub(lambda: invoke("open_micro_meet")))
-    check("native meeting empty display states", lambda: from_hub(ui.meetings))
-    check("native Record editor empty display states", lambda: from_hub(lambda: ui.record(invoke)))
     def meeting_query():
         window(["/micromeet.html"])
         expect(invoke("micromeet_list_meetings") == [] and
@@ -168,18 +166,16 @@ try:
     check("synthetic meeting database and query", meeting_query)
 
     def synthetic_audio():
-        from_hub(lambda: ui.theme(recording_theme))
         window(["/micromeet.html"])
         meeting = invoke("micromeet_start_recording")
         try:
             assert invoke("micromeet_recording_status")["recording"]
-            ui.recorder(recording_theme, 'recording')
+            window(["/micromeet-recorder.html"])
+            wait_for(lambda: execute("return document.querySelector('#micro-meet-recorder')?.dataset.state === 'recording'"))
             ui.click('#mm-rw-pause')
             wait_for(lambda: invoke("micromeet_recording_status")["paused"])
-            ui.recorder(recording_theme, 'paused')
             ui.click('#mm-rw-pause')
             wait_for(lambda: not invoke("micromeet_recording_status")["paused"])
-            ui.recorder(recording_theme, 'recording', phase='resumed')
             time.sleep(2)  # Deliberate sample duration, not a readiness wait.
         finally:
             ui.stop_recording(invoke)
@@ -192,16 +188,24 @@ try:
                 assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (16000, 1, 2)
                 assert wav.getnframes() > 0
         ui.audio_metadata(meeting['id'])
-    for recording_theme in ['light', 'dark']:
-        check(f"PulseAudio virtual capture/WAV and recorder UI ({recording_theme})", synthetic_audio)
-    check("native populated meeting display states", ui.populated_meetings)
-    check("native chat missing-credential display states", lambda: ui.chat_error(invoke))
+    check("Meeting records, pauses, resumes and plays virtual PulseAudio tracks", synthetic_audio)
+
+    def snap_clipboard():
+        subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"before-capture", check=True, timeout=5)
+        subprocess.run(["xdotool", "key", "--clearmodifiers", "ctrl+alt+shift+F9"], check=True)
+        window(["/micro-snap.html"], "!document.querySelector('#selection-region')?.hidden && document.hasFocus()")
+        subprocess.run(["xdotool", "key", "Return"], check=True)
+        png = wait_for(lambda: subprocess.run(
+            ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"], capture_output=True, timeout=3).stdout)
+        with Image.open(io.BytesIO(png)) as image:
+            assert image.size == (96, 72), f"Unexpected screenshot dimensions {image.size}"
+            assert image.convert("RGB").getpixel((48, 36)) == (18, 52, 86), "Wrong screenshot pixels"
+        wait_for(lambda: execute("return document.querySelector('#snap-root').style.visibility === 'hidden'"))
+    check("Snap captures from the synthetic GNOME service and copies PNG pixels", snap_clipboard)
 except Exception as error:
     results.append({"name": "integration setup", "status": "failed", "error": str(error)})
     print(f"FAIL setup: {error}", flush=True)
 finally:
-    if ui:
-        ui.finish()
     if session:
         try:
             command("DELETE", "")

@@ -35,6 +35,9 @@ if (process.isMainFrame) {
       };
     },
     close: () => ipcRenderer.invoke('desktop:window', 'close'),
+    ...(process.platform === 'win32' && location.pathname === '/microcapture.html' ? {
+      minimize: () => ipcRenderer.invoke('desktop:window', 'minimize'),
+    } : {}),
     setSize: (width, height) => ipcRenderer.invoke('desktop:window', 'size', width, height),
   });
 

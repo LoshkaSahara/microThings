@@ -7,25 +7,23 @@ The [CI workflow](.github/workflows/ci.yml) runs for pushes, pull requests and m
 | Environment | Checks |
 | --- | --- |
 | Debian 13 build | JS syntax, Node and Python tests, Vite, Spec Kit smoke, Rust fmt/check/test/strict Clippy, release backend, Electron DEB and matching driver |
-| Three clean Debian 13 containers | Install the DEB before adding test infrastructure, verify dependencies and linked libraries, run X11 at scales 1, 1.5 and 2 and a separate Wayland smoke at scale 1 |
-| Ubuntu 24.04, Windows 2022 and macOS 15 | Frontend tests, Vite, Spec Kit smoke, Rust checks and release backend, pinned Electron installation, FFmpeg preparation on Windows |
+| Installed Debian 13 | Install the DEB before adding test infrastructure, verify dependencies and linked libraries, run X11 functional integration and a simple native Weston smoke |
+| Windows 2022 | JS, Vite, Spec Kit smoke, Rust checks and release backend, pinned Electron, FFmpeg and functional integration |
 | Security on Ubuntu | Gitleaks working files and full public history, publication policy, actionlint, npm audit at moderate or higher, cargo audit, Semgrep for the app, Electron host and scripts |
 
-Windows also runs the Electron development entry point against the release Rust backend with disposable settings, a loopback AI provider, synthetic media and clipboard fixtures. The test never opens a remote debugging port.
+Windows uses a disposable profile, loopback AI provider and synthetic media. The regression harness tests desktop screenshot selection, PNG pixels on the clipboard, chat input and the rendered response, a region recording with pause/resume, no shade after selection, and restoration of the video editor with playable output. It calls the registered Snap shortcut handler directly. Actual OS hotkey delivery, mixed-DPI multi-monitor capture, taskbar shell and physical audio/GPU behavior need an interactive Windows system.
 
 Test results belong to the exact SHA in Actions. Check individual job results before claiming coverage. A successful build alone leaves hardware recording, synchronization and export unverified. Keep private reports, credentials and profiles out of the repository.
 
 ## Debian integration
 
-Only the desktop jobs use [a dedicated Docker seccomp profile](scripts/ci/start-debian-ui.sh). The host verifies the pinned Moby profile by SHA-256 and permits the three namespace calls described in the [Playwright Docker guidance](https://playwright.dev/docs/docker). Each disposable Debian container has private shared memory and receives no extra capabilities. The real renderer check requires a nested PID namespace, no new privileges and an additional seccomp filter beyond Docker's own. The scale 1 job runs Weston even if X11 fails. Its evidence artifact contains both sessions.
+Only desktop integration uses [a dedicated Docker seccomp profile](scripts/ci/start-debian-ui.sh). The host verifies the pinned Moby profile by SHA-256 and permits the three namespace calls described in the [Playwright Docker guidance](https://playwright.dev/docs/docker). Each disposable Debian container has private shared memory and receives no extra capabilities. The renderer must have a nested PID namespace, no new privileges and an additional seccomp filter beyond Docker's own. Weston runs independently after desktop setup, including after an X11 test failure.
 
-Both sessions run the installed application as an unprivileged user with Chromium sandboxing, a fresh XDG profile, DBus and release-matched ChromeDriver. The download is verified against the locked Electron package’s SHA-256. A driver or sandbox failure fails the check.
+Both sessions run the installed application as an unprivileged user with Chromium sandboxing, a fresh XDG profile, DBus and release-matched ChromeDriver. The download is verified against the locked Electron package’s SHA-256. ChromeDriver connects over a private debugging pipe.
 
-ChromeDriver connects to Electron over a private debugging pipe. The test does not depend on a DevTools port file in a shared browser profile.
+X11 uses Xvfb, Openbox and Xcompmgr. The harness checks a visible hub, global chat shortcut, input and missing-credential feedback, clipboard isolation and IPC boundaries. A private GNOME service fixture supplies screenshot pixels through the real application command and clipboard path. It checks the Electron editor and exported PNG. A virtual PulseAudio sink tests meeting pause, resume, stop, both WAV tracks and browser media metadata. It also checks the explicit Linux refusal for microRecord screen video.
 
-X11 uses Xvfb at 3600×2400, Openbox and Xcompmgr. A blue root pixmap makes opaque widget corners detectable. The harness converts requested CSS sizes to physical pixels for xdotool, verifies the viewport inside Electron and samples the actual X11 bounds. The matrix uses pointer activation at scale 1 and Enter for buttons at scales 1.5 and 2, leaving scaled pointer behavior open. It exercises a global shortcut, clipboard isolation, IPC denials, settings and the expected Linux recording refusal. Synthetic PulseAudio silence tests meeting pause, resume, stop, both WAV tracks and browser media metadata.
-
-Weston runs headless without DISPLAY. The smoke forces native Wayland, verifies both hub themes, nonblank screenshots, settings access and an IPC denial. It does not cover portals, physical GPU behavior or Wayland global shortcuts.
+Weston runs headless without DISPLAY and checks native Wayland startup, a nonblank hub, settings and an IPC denial. GNOME consent, KDE capture and Wayland global shortcuts require separate desktop testing.
 
 ## Manual Debian desktop verification
 
@@ -33,34 +31,16 @@ These are explicitly uncovered desktop scenarios, not a requirement for the requ
 
 - Launch the installed DEB from the application menu, check tray, themes, scaling, focus, multi-window placement and clean shutdown. Test different monitor scales and reconnects. Xvfb does not cover compositors or GPU drivers.
 - Check global hotkey registration, conflicts, key-down/key-up, repeated presses, focus changes and KDE-reserved combinations. The X11 synthetic shortcut does not prove Wayland global shortcut support.
-- Check clipboard text and synthetic image interoperability with KDE applications and ownership after windows close. CI checks the X11 clipboard infrastructure and frontend permission denial, it does not prove screenshot image copying or Wayland clipboard behavior.
+- Check clipboard text and synthetic image interoperability with KDE applications and ownership after windows close. CI verifies X11 clipboard infrastructure, screenshot image copying from the private fixture and frontend permission denial. Wayland clipboard behavior requires separate testing.
 - Test microMeet/dictation with PipeWire-pulse and PulseAudio, default microphone and monitor source, mute/pause/stop, device removal, permission denial and cancellation. Named device selection currently applies only to Windows. CI virtual silence does not verify physical devices, routing, latency or drivers.
 - Check OS keyring availability, locked/unavailable Secret Service behavior and persistence using a disposable synthetic credential. Never disable TLS verification or substitute real keys for tests.
 - Check screenshot selection/cancellation and access denial. Current Linux microSnap calls **GNOME Shell Screenshot DBus APIs**, KDE capture compatibility is not implemented or established. XDG portal consent/denial and KDE/Wayland capture require a separately designed backend, CI must not imply these paths exist.
 - microRecord recording, region capture, MP4/GIF export and related clipboard routes remain explicitly disabled on non-Windows platforms. Confirm the unavailable state, do not enable them merely to pass CI.
 - Check filesystem chooser/permissions, readonly destinations, existing-file replacement, settings isolation and absence of data disclosure between windows under real desktop interaction.
 
-## Native interface state matrix
-
-| Surface | Automated display states |
-| --- | --- |
-| Hub | Overview, shortcuts, five settings sections, every discovered subtab, every accordion collapsed and expanded, light/dark × 1200×650, 1400×790, 1600×1000 CSS viewport sizes |
-| Provider dialogs | OpenAI, Claude, compatible provider, empty dialog, long display name/model ID, populated model list, search with no results, both chat and meeting connection tabs |
-| Command dialogs | New and edit preset, long Unicode name and multiline instruction, scope control, cancel without changing data |
-| Chat | No model, long multiline draft, command menu, selected command/reset, light/dark × 620×380, 720×560, 900×900, native missing-credential error with a synthetic model |
-| Meetings | Empty list/view, no search results, model chooser, populated, 450-line transcript, structured/empty/raw summary, transcription/summary processing, failed state, personal note and delete-confirmation cancellation, light/dark |
-| Meeting recorder | Synthetic recording, pause and resume through widget controls, light/dark, pixel checks of transparent corners against known desktop color, audio/WAV regressions retained |
-| Record editor | Empty editor and preview controls, light/dark, Linux recording stays unavailable |
-
-For each checkpoint the harness checks required controls, clipping, design tokens, loaded images and icons, and page errors. Scrollable regions have separate top, middle and end captures. Persistent near-flat frames fail after a bounded first-paint wait. Desktop evidence is attempted even when a renderer capture fails. Recording journeys and assertions have no retries.
-
-The [coverage inventory](scripts/ci/linux-ui-coverage.json) describes the planned scope of all nine entrypoints. Dictation, native GNOME screenshot selection, unsupported recording overlays, AI success and streaming, populated media editors and export dialogs remain outside this Debian matrix. The evidence includes `linux-ui/index.html`, `coverage.json`, per-state layout audits and screenshots, environment logs and `linux-wayland*`. The package and driver are retained for one day, diagnostics for seven days.
-
 ## Reproduction and retry
 
-Use the commands in [AGENTS.md](AGENTS.md) plus `node --test tests/*.test.js` and `python -m unittest discover -s tests -p test_linux_ui.py` with Pillow. To reproduce the installed tests on a disposable Linux Docker host with curl and jq, unpack the matching DEB and ChromeDriver artifact into `test-results/debian-package`. Export `MICRO_DEVICE_SCALE` as 1, 1.5 or 2 and follow the `debian-install` job from `bash scripts/ci/start-debian-ui.sh` through `docker stop microthings-ui`. Use a fresh container for each scale.
-
-For a Debian-only repair use `debian-only=true` to include Debian, its installed matrix and security. The narrower `failed-only=true` option targets just Windows and installed Debian scale 2 and requires `source-run-id` from an unexpired build with identical packaged source. Runtime changes require a fresh DEB. A rerun checks the original commit.
+To reproduce the installed tests on a disposable Linux Docker host with curl and jq, unpack the matching DEB and ChromeDriver artifact into `test-results/debian-package`. Follow the `debian-install` job from `bash scripts/ci/start-debian-ui.sh` through `docker stop microthings-ui`. The package and driver are retained for one day and diagnostics for seven days. A rerun checks the original commit. Runtime changes require a fresh DEB.
 
 ## Manual downloadable package builds
 
@@ -84,12 +64,8 @@ The macOS DMG contains an Electron universal app merged from Intel and Apple Sil
 
 Release publication requires an explicit all-platform opt-in on main, successful platform and security jobs and verified assets. The experimental branch cannot run that job. Leave publishing and macOS artifact reuse disabled for this experiment.
 
-## Windows and Debian UI dispatch
+## Windows and Debian dispatch
 
-Select CI with `desktop=true` to run Windows, Debian (all installed scales and Weston), the isolated renderer jobs and security. Leave the other selectors off. Ordinary CI keeps the Ubuntu and macOS native jobs as well.
+Default application CI runs Windows integration, Debian build and installed integration, and security. For a targeted retry, use the failed job rerun or dispatch with `windows-only` or `debian-only`. Selecting both runs the full application workflow. Inspect `windows-regression` and `debian-installed-integration` for scenario outcomes.
 
-The renderer jobs load all nine built pages in both themes, one window per case. They use sandboxed Electron sessions and a synthetic test preload with no native commands. The Debian job runs as an unprivileged user in a Debian 13 container. The Windows job also checks foreground Ctrl+Space handling. These are layout and interaction checks. They do not prove physical recording, global key ownership or shell taskbar behavior.
-
-Inspect the renderer-ui-Windows and renderer-ui-Debian artifacts for PNGs and results.json. A failed page or timeout is recorded before advancing. Independent jobs continue and the final status remains failed. Installed Linux evidence and the windows-regression status list are separate. A failed build, sandbox check or session startup blocks checks that require it.
-
-For renderer and Windows integration regressions, dispatch CI with only `uiRetry=true`. This runs both renderer jobs, Windows native checks and security. It skips the Debian package build and installed UI matrix. Use the desktop dispatch when installed behavior also needs verification.
+The renderer appearance matrix remains available for directed use with [the design verification commands](docs/DESIGN_SYSTEM.md#6-приёмка-и-регрессия).

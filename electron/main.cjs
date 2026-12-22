@@ -18,6 +18,7 @@ let stopping = false;
 let streamId = 0;
 let snapCropId = 0;
 let snapCrop;
+let snapFocusTimer;
 let themeMode = 'system';
 
 app.enableSandbox();
@@ -46,44 +47,36 @@ async function notify(system, args) {
 // A frozen or unfocused topmost capture must not trap the Windows desktop.
 // Hide locally first, even if the native process cannot reply immediately.
 function dismissSnap() {
+  clearTimeout(snapFocusTimer);
   for (const {win, label} of windows.values()) {
     if (isSnap(label) && !win.isDestroyed() && win.isVisible()) win.hide();
   }
   void notify('closeSnap');
 }
 
+function checkSnapFocus() {
+  clearTimeout(snapFocusTimer);
+  snapFocusTimer = setTimeout(() => {
+    const visible = [...windows.values()].filter(({ win, label }) =>
+      isSnap(label) && !win.isDestroyed() && win.isVisible());
+    if (visible.length && !visible.some(({ win }) => win.isFocused())) dismissSnap();
+  }, 1500);
+}
+
 function guardSnap(win, label) {
-  let timer;
-  const cancel = () => clearTimeout(timer);
-  const checkFocus = () => {
-    cancel();
-    timer = setTimeout(() => {
-      if (win.isDestroyed() || !win.isVisible()) return;
-      // Focus can legitimately move between displays.
-      if (![...windows.values()].some(w => isSnap(w.label) && !w.win.isDestroyed() && w.win.isFocused())) {
-        dismissSnap();
-      }
-    }, 1500);
-  };
-  // Activate the display under the pointer before the first drag. Windows
-  // otherwise leaves showInactive overlays behind the previous display.
-  win.webContents.on('before-mouse-event', (_event, input) => {
-    if (!win.isVisible() || win.isFocused() || !['mouseMove', 'mouseDown'].includes(input.type)) return;
-    if (input.type === 'mouseDown' || [...windows.values()].some(w =>
-      isSnap(w.label) && !w.win.isDestroyed() && w.win.isFocused())) {
-      win.focus();
-    }
+  // Use native click activation. Cursor travel between capture surfaces must
+  // neither transfer focus nor affect visibility.
+  win.on('show', checkSnapFocus);
+  win.on('blur', checkSnapFocus);
+  win.on('focus', () => {
+    clearTimeout(snapFocusTimer);
+    win.webContents.focus();
   });
-  win.on('show', checkFocus);
-  win.on('blur', checkFocus);
-  win.on('focus', () => win.webContents.focus());
   win.on('hide', () => {
-    cancel();
     const record = windows.get(label);
     if (snapCrop && (snapCrop.owner === record || snapCrop.peers.has(record))) finishSnapCrop(true);
     // Only an explicit session close may discard the frozen frame.
   });
-  win.once('closed', cancel);
   const failed = () => {
     if (!win.isDestroyed() && win.isVisible()) dismissSnap();
   };
@@ -112,6 +105,7 @@ async function createWindow(options) {
   // A separate session prevents a different role from requesting
   // this window's media or accessing its browser storage.
   const partition = session.fromPartition(label === 'main' ? 'persist:microthings-hub' : 'microthings-' + label);
+  const windowsSnapOverlay = onWindows && label.startsWith('micro-snap-overlay');
   const win = new BrowserWindow({
     ...dimensions, title: options.title, icon: profile.icon, frame: options.decorations !== false,
     show: false, center, useContentSize: true, transparent: options.transparent,
@@ -122,6 +116,8 @@ async function createWindow(options) {
       movable: true, resizable: true, focusable: true, skipTaskbar: false, hasShadow: true,
     } : {}),
     ...(onWindows && (isSnap(label) || label === 'quick-chat') ? { focusable: true } : {}),
+    ...(windowsSnapOverlay ? { transparent: false } : {}),
+    ...(onWindows && label === 'micro-capture' ? { minimizable: true, skipTaskbar: false } : {}),
     ...(label === 'micro-meet-recorder' ? { maximizable: false, minimizable: false } : {}),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'), session: partition,
@@ -130,6 +126,7 @@ async function createWindow(options) {
     },
   });
   const wc = win.webContents;
+  if (windowsSnapOverlay) win.setAlwaysOnTop(true, 'screen-saver');
   if (label === 'quick-chat') win.on('focus', () => wc.focus());
   if (label === 'capture-controls') {
     win.setMinimizable(false);
@@ -356,6 +353,7 @@ ipcMain.handle('desktop:drop', (event, paths) => {
 ipcMain.handle('desktop:window', (event, action, width, height) => {
   const { label, win } = sender(event);
   if (action === 'close' && ['micro-capture', 'micro-meet', 'quick-chat'].includes(label)) return win.close();
+  if (action === 'minimize' && onWindows && label === 'micro-capture') return win.minimize();
   if (action === 'size' && ['quick-chat', 'micro-capture'].includes(label) &&
       [width, height].every(value => Number.isInteger(value) && value > 0 && value <= 16384)) {
     return win.setContentSize(width, height);

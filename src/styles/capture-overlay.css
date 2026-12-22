@@ -13,7 +13,7 @@ body { user-select: none; -webkit-user-select: none; cursor: crosshair; }
 button { font: inherit; cursor: pointer; }
 .selection-layer { position: fixed; inset: 0; overflow: hidden; background: transparent; }
 .screen-shade { position: absolute; inset: 0; background: transparent; backdrop-filter: none; }
-.screen-shade.is-active { background: rgba(13, 14, 23, var(--dim-alpha, .72)); backdrop-filter: blur(1.5px); }
+.selection-layer:not(.is-starting, .is-recording) .screen-shade.is-active { background: rgba(13, 14, 23, var(--dim-alpha, .72)); backdrop-filter: blur(1.5px); }
 .selection-hud {
   position: absolute;
   top: 26px;
@@ -114,9 +114,8 @@ kbd { min-width: 26px; padding: 4px 7px; border: 1px solid var(--ui-border); bor
   box-shadow: 0 0 0 1px var(--cat-base);
   pointer-events: none;
 }
-.selection-box.is-dimmed { box-shadow: 0 0 0 99999px rgba(13, 14, 23, var(--dim-alpha, .72)), 0 0 0 1px var(--cat-base); }
+.selection-layer:not(.is-starting, .is-recording) .selection-box.is-dimmed { box-shadow: 0 0 0 99999px rgba(13, 14, 23, var(--dim-alpha, .72)), 0 0 0 1px var(--cat-base); }
 .selection-box.is-recording { border-color: var(--status-success); box-shadow: 0 0 0 1px var(--cat-base); }
-.selection-box.is-recording.is-dimmed { box-shadow: 0 0 0 99999px rgba(13, 14, 23, var(--dim-alpha, .58)), 0 0 0 1px var(--cat-base); }
 .selection-size {
   position: absolute;
   top: -32px;

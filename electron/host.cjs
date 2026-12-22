@@ -63,6 +63,7 @@ function windowAction(record, action, value) {
   const display = () => screen.getDisplayMatching(win.getBounds());
   switch (action) {
     case 'show':
+      if (windows && record.label === 'micro-capture' && win.isMinimized()) win.restore();
       if (windows && record.label === 'capture-controls') {
         const { workArea } = display();
         const { x, y, width, height } = win.getBounds();
@@ -79,9 +80,19 @@ function windowAction(record, action, value) {
       }
       return record.focused === false ? win.showInactive() : win.show();
     case 'show_inactive': return win.showInactive();
-    case 'set_snap_bounds':
+    case 'set_snap_bounds': {
       if (!windows || !record.label.startsWith('micro-snap-overlay')) throw new Error('Недопустимое окно захвата');
-      return win.setBounds(screen.screenToDipRect(null, value));
+      // Rust sends the physical bounds returned by the monitors operation.
+      // Reuse the matching display's DIP bounds instead of scaling a rectangle
+      // across displays or against the window's previous monitor.
+      const target = screen.getAllDisplays().find(candidate => {
+        const { position, size } = displayInfo(candidate);
+        return position.x === value.x && position.y === value.y &&
+          size.width === value.width && size.height === value.height;
+      });
+      if (!target) throw new Error('Экран захвата больше недоступен');
+      return win.setBounds(target.bounds);
+    }
     case 'hide': return win.hide();
     case 'close': return win.close();
     case 'destroy': return win.destroy();
