@@ -27,6 +27,7 @@ function fixture() {
       webContents: { send: (...event) => events.push(event.slice(1)) },
       isDestroyed: () => false, isVisible: () => visible, isFocused: () => focused,
       focus: () => { focused = true; },
+      blur: () => { focused = false; },
     };
     const record = { label, win, events };
     windows.set(label, record);
@@ -100,4 +101,68 @@ test('closing a capture invalidates an outstanding screen-image request', () => 
   assert.equal(owner.events[0][0], 'snap-screen-image-end');
   handleSnapCrop(peer, { action: 'complete', id, image: imageHeader(8, 8), width: 8, height: 8 });
   assert.equal(owner.events.length, 1);
+});
+
+test('Windows Snap preserves negative monitor origins and the physical-to-DIP fallback', () => {
+  const host = readFileSync(new URL('../electron/host.cjs', import.meta.url), 'utf8');
+  const module = { exports: {} };
+  const displays = [
+    { id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
+    { id: 2, scaleFactor: 1.25, bounds: { x: -1536, y: 0, width: 1536, height: 864 } },
+    { id: 3, scaleFactor: 1.5, bounds: { x: 0, y: -1440, width: 2560, height: 1440 } },
+  ];
+  const origins = new Map([
+    [displays[0].bounds, { x: 0, y: 0 }],
+    [displays[1].bounds, { x: -1920, y: 0 }],
+    [displays[2].bounds, { x: 0, y: -2160 }],
+  ]);
+  const fallback = [];
+  const screen = {
+    getAllDisplays: () => displays,
+    getPrimaryDisplay: () => displays[0],
+    dipToScreenPoint: bounds => origins.get(bounds),
+    screenToDipRect(window, rectangle) {
+      assert.equal(window, null);
+      fallback.push(rectangle);
+      return displays[1].bounds;
+    },
+  };
+  vm.runInNewContext(host, {
+    process: { platform: 'win32' }, module,
+    require: name => name === 'electron' ? { screen } : require(name),
+  });
+  const applied = [];
+  const target = { label: 'micro-snap-overlay-display', win: { setBounds: bounds => applied.push(bounds) } };
+  const setBounds = value => module.exports.windowAction(target, 'set_snap_bounds', value);
+
+  setBounds({ x: -1920, y: 0, width: 1920, height: 1080 });
+  setBounds({ x: 0, y: -2160, width: 3840, height: 2160 });
+  assert.deepEqual(applied, [displays[1].bounds, displays[2].bounds]);
+  assert.deepEqual(fallback, []);
+  const fractionalMismatch = { x: -1920, y: 0, width: 1919, height: 1080 };
+  setBounds(fractionalMismatch);
+  assert.deepEqual(fallback, [fractionalMismatch]);
+  assert.deepEqual(applied.at(-1), displays[1].bounds);
+});
+
+test('Snap peer cancellation returns focus and a fresh crop ignores a delayed completion', () => {
+  const { add, handleSnapCrop } = fixture();
+  const owner = add('micro-snap-overlay', true);
+  const peer = add('micro-snap-overlay-secondary', true);
+  const third = add('micro-snap-overlay-third', true);
+  const firstId = handleSnapCrop(owner, { action: 'begin' });
+  owner.win.blur();
+  handleSnapCrop(peer, { action: 'cancel', id: firstId });
+  assert.equal(owner.win.isFocused(), true);
+  assert.equal(owner.events[0][0], 'snap-screen-image-end');
+
+  const nextId = handleSnapCrop(owner, { action: 'begin' });
+  assert.notEqual(nextId, firstId);
+  const image = imageHeader(20, 12);
+  handleSnapCrop(peer, { action: 'complete', id: firstId, image, width: 20, height: 12 });
+  assert.equal(owner.events.length, 1);
+  handleSnapCrop(third, { action: 'complete', id: nextId, image, width: 20, height: 12 });
+  assert.equal(owner.events.length, 2);
+  assert.equal(owner.events[1][0], 'snap-screen-image-complete');
+  assert.equal(owner.events[1][1].id, nextId);
 });

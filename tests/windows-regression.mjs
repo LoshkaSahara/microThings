@@ -186,6 +186,29 @@ try {
         main.win.show();
       }
     });
+    await check('Snap cancels a native selection without copying and reopens without the previous crop', async () => {
+      const marker = 'Snap clipboard before cancellation';
+      await clipboard.writeText(marker);
+      for (const selectFirst of [true, false]) {
+        await snapHotkey();
+        const live = await page('/micro-snap.html', win => win.isVisible() && win.isFocused());
+        try {
+          await until(() => live.eval("document.hasFocus() && document.querySelector('#source-image').width > 0"),
+            'Snap did not receive a new frozen frame');
+          assert.equal(await live.eval("document.querySelector('#selection-region').hidden"), true);
+          if (selectFirst) {
+            drag(live.win, { x:24, y:96 }, { x:120, y:168 });
+            await until(() => live.eval("!document.querySelector('#selection-region').hidden"), 'Snap did not select a region');
+          }
+        } finally {
+          // Wait for the backend to release the native session before reopening.
+          await live.invoke('close_micro_snap');
+          main.win.show();
+        }
+        assert.equal(live.win.isVisible(), false);
+        assert.equal(clipboard.readText(), marker);
+      }
+    });
     if (process.env.GITHUB_ACTIONS === 'true') {
       for (const keyCode of ['Escape', 'Enter', 'unresponsive']) {
         await check('Snap recovery: ' + keyCode, async () => {
@@ -393,6 +416,24 @@ try {
         if (!wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach();
         if (controls && !controls.win.isDestroyed() && controls.win.isVisible()) await controls.invoke('stop_region_recording');
         else if (overlay.win.isVisible()) await overlay.invoke('cancel_capture_selection');
+      }
+    });
+    await check('Record starts a fresh selection after stop and can cancel it without changing the clip', async () => {
+      const videoSource = await record.eval("document.querySelector('#recorded-video').currentSrc");
+      assert.ok(videoSource, 'Prerequisite failed: the previous capture must be loaded');
+      await main.invoke('open_capture_selection');
+      const overlay = await page('/capture-overlay.html', win => win.isVisible());
+      try {
+        await until(() => overlay.eval(`(() => {
+          const shade = document.querySelector('#screen-shade');
+          return !shade.hidden && getComputedStyle(shade).backdropFilter !== 'none' &&
+            !document.querySelector('#selection-hud').hidden && document.querySelector('#selection-box').hidden;
+        })()`), 'The next selection did not restore dimming or clear the previous region');
+        await overlay.eval("document.querySelector('#cancel-selection').click()");
+        await until(() => !overlay.win.isVisible(), 'Record selection did not close');
+        assert.equal(await record.eval("document.querySelector('#recorded-video').currentSrc"), videoSource);
+      } finally {
+        if (overlay.win.isVisible()) await overlay.invoke('cancel_capture_selection');
       }
     });
     await check('renderer isolation and cross-window theme updates', async()=>{
