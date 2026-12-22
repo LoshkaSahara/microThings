@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { packageName, readVersion, stagePortable, collectPackage, checksumPackage, cleanNativeOutputs } from '../scripts/ci/package-artifacts.mjs';
 
 function fixture(t) {
@@ -36,6 +38,26 @@ function portable(t) {
   f.put('data/settings.json', 'must not copy');
   return f;
 }
+test('prepare accepts release jobs for the platform set selected in Actions', t => {
+  const { root } = fixture(t);
+  const script = fileURLToPath(new URL('../scripts/ci/package-artifacts.mjs', import.meta.url));
+  const output = path.join(root, 'github-output');
+  const prepare = (selection, platform) => spawnSync(process.execPath, [script, 'prepare', platform], {
+    cwd: root,
+    env: { ...process.env, GITHUB_OUTPUT: output, PUBLISH_RELEASE: 'true', PLATFORM_SELECTION: selection },
+    encoding: 'utf8',
+  });
+  for (const [selection, platform] of [['windows-linux', 'windows'], ['windows-linux', 'linux'], ['all', 'macos']]) {
+    const result = prepare(selection, platform);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(fs.readFileSync(output, 'utf8'), new RegExp(`^name=${packageName(platform, '0.5.2')}$`, 'm'));
+  }
+  for (const [selection, platform] of [['windows-linux', 'macos'], ['windows', 'windows'], ['unknown', 'linux']]) {
+    const result = prepare(selection, platform);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /release platform/i);
+  }
+});
 test('manifest versions must agree and filenames are safe and architecture-specific', t => {
   const f = fixture(t);
   assert.equal(readVersion(f.root), '0.5.2');

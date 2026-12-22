@@ -20,6 +20,11 @@ export function packageName(platform, version) {
   if (!suffix) throw new Error('Unknown packaging platform');
   return `microThings-${version}-${suffix}`;
 }
+export function releasePlatforms(selection) {
+  if (selection === 'windows-linux') return ['windows', 'linux'];
+  if (selection === 'all') return ['windows', 'linux', 'macos'];
+  throw new Error('Unsupported release platform selection');
+}
 function regular(file) {
   const stat = fs.lstatSync(file);
   if (stat.isSymbolicLink() || !stat.isFile() || stat.size === 0) throw new Error(`Missing, empty or linked package input: ${path.basename(file)}`);
@@ -141,7 +146,9 @@ export function checksumPackage(file) {
   return output;
 }
 function prepare(root, platform) {
-  if (process.env.PUBLISH_RELEASE === 'true' && process.env.PLATFORM_SELECTION !== 'all') throw new Error('Release publication requires platform=all');
+  if (process.env.PUBLISH_RELEASE === 'true' && !releasePlatforms(process.env.PLATFORM_SELECTION).includes(platform)) {
+    throw new Error('Package is outside the selected release platforms');
+  }
   const version = readVersion(root);
   cleanNativeOutputs(root, platform);
   const output = outputPath(root, platform);

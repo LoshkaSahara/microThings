@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { packageName, readVersion } from './package-artifacts.mjs';
+import { packageName, readVersion, releasePlatforms } from './package-artifacts.mjs';
 
 function regular(file) {
   const stat = fs.lstatSync(file);
@@ -20,9 +20,8 @@ function digest(file) {
   return hash.digest('hex');
 }
 export function verifyReleaseAssets(root, version, selection = 'all') {
-  if (!['all', 'windows-linux'].includes(selection)) throw new Error('Unsupported release platform selection');
+  const platforms = releasePlatforms(selection);
   if (fs.lstatSync(root).isSymbolicLink()) throw new Error('Linked artifact root');
-  const platforms = selection === 'all' ? ['windows', 'linux', 'macos'] : ['windows', 'linux'];
   const expected = platforms.map(platform => packageName(platform, version));
   const folders = expected.map(name => name.slice(0, -path.extname(name).length));
   if (fs.readdirSync(root).sort().join('\n') !== [...folders].sort().join('\n')) {
