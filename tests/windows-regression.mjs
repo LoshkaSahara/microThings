@@ -206,7 +206,7 @@ try {
           main.win.show();
         }
         assert.equal(live.win.isVisible(), false);
-        assert.equal(clipboard.readText(), marker);
+        assert.equal(await clipboard.readText(), marker);
       }
     });
     if (process.env.GITHUB_ACTIONS === 'true') {
