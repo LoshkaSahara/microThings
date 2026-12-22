@@ -8,10 +8,10 @@ The [CI workflow](.github/workflows/ci.yml) runs for pushes, pull requests and m
 | --- | --- |
 | Debian 13 build | JS syntax, Node and Python tests, Vite, Spec Kit smoke, Rust fmt/check/test/strict Clippy, release backend, Electron DEB and matching driver |
 | Installed Debian 13 | Install the DEB before adding test infrastructure, verify dependencies and linked libraries, run X11 functional integration and a simple native Weston smoke |
-| Windows 2022 | JS, Vite, Spec Kit smoke, Rust checks and release backend, pinned Electron, FFmpeg and functional integration |
+| Windows 2025 | JS, Vite, Spec Kit smoke, Rust checks and release backend, pinned Electron, FFmpeg and functional integration |
 | Security on Ubuntu | Gitleaks working files and full public history, publication policy, actionlint, npm audit at moderate or higher, cargo audit, Semgrep for the app, Electron host and scripts |
 
-Windows uses a disposable profile, loopback AI provider and synthetic media. The regression harness tests desktop screenshot selection, PNG pixels on the clipboard, chat input and the rendered response, a region recording with pause/resume, no shade after selection, and restoration of the video editor with playable output. It calls the registered Snap shortcut handler directly. Actual OS hotkey delivery, mixed-DPI multi-monitor capture, taskbar shell and physical audio/GPU behavior need an interactive Windows system.
+Windows uses a disposable profile, loopback AI provider and synthetic media. The regression harness tests desktop screenshot selection, PNG pixels on the clipboard, chat input and the rendered response, a region recording with pause/resume, no shade after selection, and restoration of the video editor with playable output. The runner uses build 26100 for the recorder's [WGC secondary-window option](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.includesecondarywindows). The test invokes the registered Snap shortcut callback and sends the Record selection gesture through Electron's in-process debugger. Native foreground activation, actual OS hotkey delivery, mixed-DPI multi-monitor capture, taskbar shell and physical audio/GPU behavior need an interactive Windows system.
 
 Test results belong to the exact SHA in Actions. Check individual job results before claiming coverage. A successful build alone leaves hardware recording, synchronization and export unverified. Keep private reports, credentials and profiles out of the repository.
 

@@ -201,13 +201,23 @@ try:
         window(["/micro-snap.html"])
         wait_for(lambda: execute("return document.querySelector('#selection-region')?.hidden === false"),
                  description="Snap preview decoded")
-        window_ids = subprocess.check_output(
-            ["xdotool", "search", "--onlyvisible", "--name", "^microSnap"], text=True, timeout=5).split()
-        assert len(window_ids) == 1, f"Expected one visible Snap window, got {len(window_ids)}"
-        subprocess.run(["xdotool", "windowactivate", "--sync", window_ids[0]], check=True, timeout=5)
-        subprocess.run(["xdotool", "key", "--clearmodifiers", "Return"], check=True)
-        wait_for(lambda: execute("return document.querySelector('#snap-root').style.visibility === 'hidden'"),
-                 description="Snap finished copying")
+        # The hotkey above is a native X11 action. Send Enter to the editor
+        # surface through WebDriver so it cannot land in another window.
+        root = ui.element("#snap-root")
+        execute("""window.addEventListener('keydown', event => {
+            if (event.key === 'Enter') window.__ciSnapEnter = event.target.id;
+        }, {capture:true, once:true})""")
+        command("POST", f"/element/{root}/value", {"text": "\ue007"})
+        try:
+            wait_for(lambda: execute("return document.querySelector('#snap-root').style.visibility === 'hidden'"),
+                     timeout=8, description="Snap finished copying")
+        except AssertionError as error:
+            state = execute("""return {
+              enterTarget: window.__ciSnapEnter ?? null,
+              activeElement: document.activeElement?.id,
+              copyError: document.querySelector('#snap-error').textContent
+            }""")
+            raise AssertionError(f"{error}: {state}") from error
 
         def clipboard_png():
             result = subprocess.run(

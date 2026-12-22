@@ -88,6 +88,14 @@ function drag(win, start, end) {
   win.webContents.sendInputEvent({ type:'mouseMove', ...end });
   win.webContents.sendInputEvent({ type:'mouseUp', button:'left', clickCount:1, ...end });
 }
+async function dragCaptureViewport(debuggerClient, start, end) {
+  const mouse = (type, point, button, buttons, clickCount = 0) =>
+    debuggerClient.sendCommand('Input.dispatchMouseEvent', { type, ...point, button, buttons, clickCount });
+  await mouse('mouseMoved', start, 'none', 0);
+  await mouse('mousePressed', start, 'left', 1, 1);
+  await mouse('mouseMoved', end, 'none', 1);
+  await mouse('mouseReleased', end, 'left', 0, 1);
+}
 const requests = [];
 const server = http.createServer(async (req,res) => {
   let body=''; for await (const chunk of req) body+=chunk;
@@ -327,12 +335,13 @@ try {
       await main.invoke('open_capture_selection');
       const overlay = await page('/capture-overlay.html', win => win.isVisible());
       const isShaded = "getComputedStyle(document.querySelector('#screen-shade')).backdropFilter !== 'none'";
+      const wc = overlay.win.webContents;
       let controls;
       try {
-        overlay.win.focus();
-        await until(() => overlay.win.isFocused(), 'Capture overlay could not receive input focus');
+        // Drive the real pointer handlers and backend without relying on the
+        // hosted Windows shell granting foreground activation to the overlay.
+        wc.debugger.attach();
         await until(() => overlay.eval(`(${isShaded}) && !document.querySelector('#selection-hud').hidden`), 'Selection did not dim the desktop');
-        const wc = overlay.win.webContents;
         try {
           await until(() => /\bready=true;/.test(captureViewport.get(wc)), 'Capture viewport did not become ready', 10000);
         } catch (error) {
@@ -346,14 +355,14 @@ try {
           if (y + 96 >= innerHeight || innerWidth < 200) throw new Error('Viewport too small for capture fixture');
           return { x:24, y };
         })()`);
-        drag(overlay.win, point, { x:point.x + 16, y:point.y + 16 });
+        await dragCaptureViewport(wc.debugger, point, { x:point.x + 16, y:point.y + 16 });
         await until(() => overlay.eval(`(${isShaded}) && !document.querySelector('#screen-shade').hidden &&
           document.querySelector('#selection-error').textContent.includes('слишком маленькая')`), 'Small selection did not restore the shade');
         await overlay.eval(`document.querySelectorAll('.audio-options input').forEach(input => {
           input.checked = false;
           input.dispatchEvent(new Event('change'));
         })`);
-        drag(overlay.win, point, { x:point.x + 160, y:point.y + 96 });
+        await dragCaptureViewport(wc.debugger, point, { x:point.x + 160, y:point.y + 96 });
         await until(async () => {
           const state = await overlay.eval(`({
             active: document.querySelector('#selection-layer').classList.contains('is-recording'),
@@ -381,6 +390,7 @@ try {
         await record.eval("document.querySelector('#preview-play').click()");
         await until(() => record.eval("document.querySelector('#recorded-video').currentTime > 0.1"), 'Recorded video did not play');
       } finally {
+        if (!wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach();
         if (controls && !controls.win.isDestroyed() && controls.win.isVisible()) await controls.invoke('stop_region_recording');
         else if (overlay.win.isVisible()) await overlay.invoke('cancel_capture_selection');
       }

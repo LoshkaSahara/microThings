@@ -27,7 +27,7 @@ function selected({ windowsOnly = false, debianOnly = false, cancelled = false, 
 
 test('default CI runs functional Windows and Debian jobs without an appearance matrix', () => {
   assert.deepEqual(selected(), { debian: true, 'debian-install': true, windows: true, security: true });
-  assert.match(job('windows'), /runs-on: windows-2022[\s\S]*tests\/windows-regression\.mjs/);
+  assert.match(job('windows'), /runs-on: windows-2025[\s\S]*tests\/windows-regression\.mjs/);
   assert.match(job('debian-install'), /linux-integration\.sh \/usr\/bin\/microthings\n/);
   assert.doesNotMatch(workflow, /renderer-ui:|ui-matrix\.mjs|font-scale:|macos-\d/);
 });
