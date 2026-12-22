@@ -82,16 +82,14 @@ function windowAction(record, action, value) {
     case 'show_inactive': return win.showInactive();
     case 'set_snap_bounds': {
       if (!windows || !record.label.startsWith('micro-snap-overlay')) throw new Error('Недопустимое окно захвата');
-      // Rust sends the physical bounds returned by the monitors operation.
-      // Reuse the matching display's DIP bounds instead of scaling a rectangle
-      // across displays or against the window's previous monitor.
+      // Rust sends Win32 physical bounds. Prefer Chromium's own DIP bounds
+      // for that monitor, with the original conversion for rounding differences.
       const target = screen.getAllDisplays().find(candidate => {
         const { position, size } = displayInfo(candidate);
         return position.x === value.x && position.y === value.y &&
           size.width === value.width && size.height === value.height;
       });
-      if (!target) throw new Error('Экран захвата больше недоступен');
-      return win.setBounds(target.bounds);
+      return win.setBounds(target?.bounds ?? screen.screenToDipRect(null, value));
     }
     case 'hide': return win.hide();
     case 'close': return win.close();
