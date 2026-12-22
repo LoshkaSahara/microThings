@@ -57,6 +57,9 @@ run_integration() {
   python3 tests/linux-integration.py "$MICROTHINGS_CI_BINARY" || {
     status=$?
     tail -n 50 "$log" >&2
+    if [ "$XDG_SESSION_TYPE" = x11 ]; then
+      tail -n 20 test-results/linux-gnome-fixture.log >&2
+    fi
     return "$status"
   }
 }

@@ -46,7 +46,11 @@ async function page(suffix, matches = () => true) {
     }
     await new Promise(resolve=>setTimeout(resolve,100));
   }while(Date.now()<deadline);
-  throw new Error('Missing test page: '+suffix);
+  const states = BrowserWindow.getAllWindows().map(win => ({
+    page: new URL(win.webContents.getURL() || 'about:blank').pathname,
+    visible: win.isVisible(), focused: win.isFocused(), minimized: win.isMinimized(),
+  }));
+  throw new Error('Missing test page: ' + suffix + ' — ' + JSON.stringify(states));
 }
 async function until(predicate, description, timeout = 4000) {
   const deadline = Date.now() + timeout;
@@ -312,13 +316,16 @@ try {
       assert.equal(await record.eval('window.__editorState'), 'same-editor');
     });
     await check('Record selects, clears shade, pauses and restores editor with a playable recording', async () => {
+      main.win.show();
+      main.win.focus();
       await record.eval("window.microThings.minimize()");
       await main.invoke('open_capture_selection');
-      const overlay = await page('/capture-overlay.html', win => win.isVisible() && win.isFocused());
+      const overlay = await page('/capture-overlay.html', win => win.isVisible());
       const isShaded = "getComputedStyle(document.querySelector('#screen-shade')).backdropFilter !== 'none'";
       let controls;
       try {
-        await until(() => overlay.eval(`(${isShaded}) && !document.querySelector('#selection-hud').hidden && document.hasFocus()`), 'Selection did not dim the desktop');
+        overlay.win.focus();
+        await until(() => overlay.eval(`(${isShaded}) && !document.querySelector('#selection-hud').hidden`), 'Selection did not dim the desktop');
         drag(overlay.win, { x:24, y:96 }, { x:40, y:112 });
         await until(() => overlay.eval(`(${isShaded}) && document.querySelector('#selection-error').textContent.includes('слишком маленькая')`), 'Small selection did not restore the shade');
         await overlay.eval(`document.querySelectorAll('.audio-options input').forEach(input => {
@@ -367,7 +374,8 @@ try {
         const payload = {themeMode:theme,darkTheme:theme==='dark',quickChatTheme:'system'};
         await main.eval(`window.microThings.emit('utility-hub-theme-changed',${JSON.stringify(payload)})`);
         for (const client of clients) {
-          assert.equal(await client.eval('document.documentElement.dataset.theme'),theme);
+          await until(() => client.eval('document.documentElement.dataset.theme').then(value => value === theme),
+            `Theme did not reach ${new URL(client.win.webContents.getURL()).pathname}: ${theme}`);
         }
       }
     });

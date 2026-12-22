@@ -26,6 +26,7 @@ NODE = Gio.DBusNodeInfo.new_for_xml("""
 
 
 def screenshot_call(_bus, _sender, _path, _interface, method, parameters, reply):
+    print(method, flush=True)
     if method == "SelectArea":
         reply.return_value(GLib.Variant("(iiii)", BOUNDS))
         return
