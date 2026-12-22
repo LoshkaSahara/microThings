@@ -44,7 +44,7 @@ To reproduce the installed tests on a disposable Linux Docker host with curl and
 
 ## Manual downloadable package builds
 
-The [packaging workflow](.github/workflows/build-packages.yml) accepts manual dispatch for all platforms or a single target. Each build uploads its package and SHA256SUMS for 14 days. The npm and Cargo version must agree. Build jobs have read-only access.
+The [packaging workflow](.github/workflows/build-packages.yml) accepts manual dispatch for all platforms, the Windows and Debian pair, or a single target. Each build uploads its package and SHA256SUMS for 14 days. The npm and Cargo version must agree. Build jobs have read-only access.
 
 | Platform | Primary file | Package checks |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ Debian 13 installs the runtime under `/opt/microThings` and exposes `/usr/bin/mi
 
 The macOS DMG contains an Electron universal app merged from Intel and Apple Silicon distributions with their corresponding Rust binaries. Its packaging tools use a separate locked dependency graph in `scripts/ci/macos`. The packaging security job audits it for macOS and all-platform dispatches, including reuse of a macOS artifact. Verification checks both architectures in the launcher and backend. The existing icon supplies the ICNS. Ad-hoc signing does not establish notarization or Gatekeeper acceptance.
 
-Release publication requires an explicit all-platform opt-in on main, successful platform and security jobs and verified assets. The experimental branch cannot run that job. Leave publishing and macOS artifact reuse disabled for this experiment.
+Release publication requires an explicit opt-in on main, successful platform and security jobs, and verified assets from the release run. Select `windows-linux` to publish the Windows ZIP and Debian DEB with one SHA256SUMS file. Select `all` for the three-platform release, including verified macOS artifact reuse when requested. Single-platform selections produce downloadable Actions artifacts.
 
 ## Windows and Debian dispatch
 

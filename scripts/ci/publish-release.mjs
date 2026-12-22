@@ -19,11 +19,15 @@ function digest(file) {
   } finally { fs.closeSync(fd); }
   return hash.digest('hex');
 }
-export function verifyReleaseAssets(root, version) {
+export function verifyReleaseAssets(root, version, selection = 'all') {
+  if (!['all', 'windows-linux'].includes(selection)) throw new Error('Unsupported release platform selection');
   if (fs.lstatSync(root).isSymbolicLink()) throw new Error('Linked artifact root');
-  const expected = ['windows', 'linux', 'macos'].map(platform => packageName(platform, version));
+  const platforms = selection === 'all' ? ['windows', 'linux', 'macos'] : ['windows', 'linux'];
+  const expected = platforms.map(platform => packageName(platform, version));
   const folders = expected.map(name => name.slice(0, -path.extname(name).length));
-  if (fs.readdirSync(root).sort().join('\n') !== [...folders].sort().join('\n')) throw new Error('Expected exactly three release artifact folders');
+  if (fs.readdirSync(root).sort().join('\n') !== [...folders].sort().join('\n')) {
+    throw new Error('Unexpected release artifact folders for ' + selection);
+  }
   return expected.map((name, index) => {
     const dir = path.join(root, folders[index]);
     if (!fs.lstatSync(dir).isDirectory() || fs.lstatSync(dir).isSymbolicLink()) throw new Error('Invalid artifact directory');
@@ -76,15 +80,22 @@ function publish(root) {
   const tag = `v${version}`;
   const repo = process.env.GITHUB_REPOSITORY;
   const commit = process.env.GITHUB_SHA;
+  const selection = process.env.PLATFORM_SELECTION || '';
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '') || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(commit || '') || !process.env.GH_TOKEN) throw new Error('Missing trusted GitHub release context');
-  const assets = verifyReleaseAssets(path.join(root, 'test-results/release-inputs'), version);
+  if (process.env.GITHUB_REF !== 'refs/heads/main' || process.env.PUBLISH_RELEASE !== 'true') {
+    throw new Error('Publication must be explicitly enabled on main');
+  }
+  if (selection !== 'all' && process.env.REUSE_MACOS_RUN) throw new Error('macOS artifact reuse requires all platforms');
+  const assets = verifyReleaseAssets(path.join(root, 'test-results/release-inputs'), version, selection);
   const reused = process.env.REUSE_MACOS_RUN ? reuseContext(root) : null;
   const output = path.join(root, 'test-results/release');
   fs.mkdirSync(output, { recursive: true });
   const sums = path.join(output, 'SHA256SUMS');
   fs.writeFileSync(sums, assets.map(asset => `${asset.checksum}  ${asset.name}\n`).join(''));
   const notes = path.join(output, 'notes.md');
-  fs.writeFileSync(notes, `# microThings ${version}\n\n- Windows x64: portable ZIP, без установки; распакуйте всю папку и запустите microThings.exe.\n- Linux amd64: DEB для Debian 13; устанавливайте через apt для разрешения зависимостей.\n- macOS Universal: DMG для Apple Silicon и Intel. Ad-hoc подпись, без нотариализации Apple; Gatekeeper может запросить разрешение.\n\nРевизия релиза: ${commit}. Пакеты собраны и проверены в GitHub Actions. Для проверки файлов приложен SHA256SUMS. Ключи API не входят в сборки и остаются в системном keyring.\n` +
+  const macNotes = selection === 'all' ?
+    '- macOS Universal: DMG для Apple Silicon и Intel. Подпись ad-hoc. Gatekeeper может запросить разрешение, поскольку у сборки нет нотариализации Apple.\n' : '';
+  fs.writeFileSync(notes, `# microThings ${version}\n\n- Windows x64. Распакуйте портативный ZIP целиком и запустите microThings.exe.\n- Linux amd64. Установите пакет DEB на Debian 13 через apt, чтобы подтянуть зависимости.\n${macNotes}\nРевизия релиза ${commit}. Пакеты собраны и проверены в GitHub Actions. Контрольные суммы приведены в SHA256SUMS. Ключи API хранятся в системном keyring.\n` +
     (reused ? `\nmacOS повторно использован из успешного прогона https://github.com/${repo}/actions/runs/${reused.runId}, исходная ревизия ${reused.source}. Подтверждено отсутствие изменений исходников, ресурсов и manifests приложения; последующие изменения относятся только к упаковке/проверкам.\n` : ''));
   let ref = gh(['api', `repos/${repo}/git/ref/tags/${tag}`], true);
   if (!ref) ref = gh(['api', '--method', 'POST', `repos/${repo}/git/refs`, '-f', `ref=refs/tags/${tag}`, '-f', `sha=${commit}`]);

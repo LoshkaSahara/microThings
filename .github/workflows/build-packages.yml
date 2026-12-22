@@ -7,11 +7,11 @@ on:
       platform:
         description: Platform to package
         type: choice
-        options: [all, windows, linux, macos]
+        options: [all, windows-linux, windows, linux, macos]
         default: all
         required: true
       publish-release:
-        description: Publish verified packages to GitHub Releases (requires all)
+        description: Publish verified packages to GitHub Releases (all or windows-linux)
         type: boolean
         default: false
       reuse-macos-run:
@@ -32,7 +32,7 @@ env:
 jobs:
   windows:
     name: Windows x64 portable ZIP
-    if: ${{ inputs.platform == 'all' || inputs.platform == 'windows' }}
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'windows-linux' || inputs.platform == 'windows' }}
     runs-on: windows-2022
     timeout-minutes: 90
     defaults:
@@ -127,7 +127,7 @@ jobs:
 
   linux:
     name: Debian amd64 DEB
-    if: ${{ inputs.platform == 'all' || inputs.platform == 'linux' }}
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'windows-linux' || inputs.platform == 'linux' }}
     runs-on: ubuntu-24.04
     container: debian:13-slim
     timeout-minutes: 90
@@ -313,7 +313,7 @@ jobs:
   release:
     name: Publish verified release
     needs: [security, windows, linux, macos]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && inputs.publish-release && inputs.platform == 'all' && needs.security.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.reuse-macos-run != '')) }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && inputs.publish-release && needs.security.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' && ((inputs.platform == 'windows-linux' && needs.macos.result == 'skipped' && inputs.reuse-macos-run == '') || (inputs.platform == 'all' && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.reuse-macos-run != '')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -336,12 +336,12 @@ jobs:
           merge-multiple: false
       - name: Validate reused macOS provenance
         id: reuse
-        if: ${{ inputs.reuse-macos-run != '' }}
+        if: ${{ inputs.platform == 'all' && inputs.reuse-macos-run != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish-release.mjs --validate-reused-macos
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        if: ${{ inputs.reuse-macos-run != '' }}
+        if: ${{ inputs.platform == 'all' && inputs.reuse-macos-run != '' }}
         with:
           name: ${{ steps.reuse.outputs.artifact }}
           path: test-results/release-inputs/${{ steps.reuse.outputs.artifact }}

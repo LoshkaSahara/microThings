@@ -126,11 +126,13 @@ for (const ending of ['\n', '\r\n']) test(`workflow selection supports ${ending 
   assert.equal((yaml.match(/if-no-files-found: error/g) || []).length, 3);
   const gates = [...yaml.matchAll(/^    if: \$\{\{ (.*?) \}\}/gm)].map(match => match[1]);
   assert.equal(gates.length, 4);
-  for (const selection of ['all', 'windows', 'linux', 'macos']) {
+  for (const selection of ['all', 'windows-linux', 'windows', 'linux', 'macos']) {
     const selected = ['windows', 'linux', 'macos'].filter((_, index) =>
       vm.runInNewContext(gates[index].replaceAll('inputs.publish-release', 'inputs.publishRelease').replaceAll('inputs.reuse-macos-run', 'inputs.reuseMacosRun'),
         { inputs: { platform: selection, publishRelease: false, reuseMacosRun: '' } }));
-    assert.deepEqual(selected, selection === 'all' ? ['windows', 'linux', 'macos'] : [selection]);
+    const expected = selection === 'all' ? ['windows', 'linux', 'macos'] :
+      selection === 'windows-linux' ? ['windows', 'linux'] : [selection];
+    assert.deepEqual(selected, expected);
   }
   const retry = ['windows', 'linux', 'macos'].filter((_, index) =>
     vm.runInNewContext(gates[index].replaceAll('inputs.publish-release', 'inputs.publishRelease').replaceAll('inputs.reuse-macos-run', 'inputs.reuseMacosRun'),
@@ -138,7 +140,6 @@ for (const ending of ['\n', '\r\n']) test(`workflow selection supports ${ending 
   assert.deepEqual(retry, ['windows', 'linux']);
   assert.match(yaml, /publish-release:[\s\S]*?default: false/);
   assert.match(yaml, /needs: \[security, windows, linux, macos\]/);
-  assert.match(yaml, /inputs\.publish-release && inputs\.platform == 'all'/);
   assert.equal((yaml.match(/contents: write/g) || []).length, 1);
   assert.doesNotMatch(yaml, /nsis|--bundles msi|workflow run|linux-integration\.sh/);
 });
@@ -159,7 +160,7 @@ test('only explicit macOS packaging uses and audits the universal merger depende
   assert.match(yaml, /^  macos:\n(?:(?!^  \w).|\n)*?npm ci --prefix scripts\/ci\/macos/m);
   const audit = yaml.match(/- name: Locked macOS packaging dependency audit\n +if: \$\{\{ (.*?) \}\}\n +run: npm audit --prefix scripts\/ci\/macos --audit-level=moderate/);
   assert.ok(audit, 'explicit macOS dependency audit missing');
-  for (const [platform, expected] of [['windows', false], ['linux', false], ['macos', true], ['all', true]]) {
+  for (const [platform, expected] of [['windows-linux', false], ['windows', false], ['linux', false], ['macos', true], ['all', true]]) {
     assert.equal(vm.runInNewContext(audit[1], { inputs: { platform } }), expected);
   }
 });
@@ -183,4 +184,22 @@ test('release requires a successful security job for its own checkout', () => {
       needs: { security: { result: status }, windows: { result: 'success' }, linux: { result: 'success' }, macos: { result: 'success' } } });
     assert.equal(result, status === 'success', status);
   }
+  const ready = {
+    cancelled: () => false,
+    github: { ref: 'refs/heads/main' },
+    inputs: { publishRelease: true, platform: 'windows-linux', reuseMacosRun: '' },
+    needs: { security: { result: 'success' }, windows: { result: 'success' }, linux: { result: 'success' }, macos: { result: 'skipped' } },
+  };
+  const canRelease = changes => vm.runInNewContext(expression, { ...ready, ...changes });
+  assert.equal(canRelease({}), true);
+  assert.equal(canRelease({ github: { ref: 'refs/heads/codex/testing' } }), false);
+  for (const inputs of [{ publishRelease: false }, { platform: 'windows' }, { platform: 'linux' },
+    { platform: 'all' }, { reuseMacosRun: '123' }]) {
+    assert.equal(canRelease({ inputs: { ...ready.inputs, ...inputs } }), false);
+  }
+  for (const job of ['security', 'windows', 'linux']) {
+    assert.equal(canRelease({ needs: { ...ready.needs, [job]: { result: 'failure' } } }), false);
+  }
+  assert.equal(canRelease({ needs: { ...ready.needs, macos: { result: 'success' } } }), false);
+  assert.equal(canRelease({ inputs: { ...ready.inputs, platform: 'all', reuseMacosRun: '123' } }), true);
 });
